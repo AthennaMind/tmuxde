@@ -26,6 +26,8 @@ Closing browser or locking UI leaves tmux running. Stopping or recreating dev co
 | `internal/protocol` | Go wire types, registries and contract tests |
 | `ui/src/protocol` | Zod schemas, fixtures and `PROTOCOL.md` |
 | `ui` | React, Vite, React Router, xterm.js and Zustand |
+| `ui/src/shared/ui/kit` | UI kit on Base UI: primitives, overlay recipe, `toast()`, README |
+| `ui/src/theme` | Design tokens (`tokens.css`), theme provider and theme setting |
 | `web` | Embeds production UI from `web/dist` |
 | `cmd/tmuxde-stt`, `internal/stt` | Optional speech binary and engine |
 | `cmd/tmuxde-stt/internal/bundle` | Command-owned model embedding and extraction |
@@ -34,7 +36,7 @@ Closing browser or locking UI leaves tmux running. Stopping or recreating dev co
 | `desktop/build/darwin` | macOS `Info.plist`, entitlements and public signing certificate |
 | `ui/src/shared/desktop.ts` | UI side of desktop bridge and app detection |
 
-UI layout: `ui/src/main.tsx` bootstraps React. `ui/src` holds `app` (router, routes, layouts and providers), `features` (one flat folder per feature with its components, stores, hooks, helpers and tests), `shared` (cross-cutting helpers), `components/ui` (shadcn primitives) and `protocol`. Features import each other directly and never import `app`. `shared`, `components/ui` and `protocol` never import features or `app`. `protocol` imports only zod. oxlint enforces these layers. Component files use PascalCase, hooks `useX`, other modules and tests camelCase; oxlint allows only camelCase and PascalCase file names in `ui/src`. Only connection helpers and `ui/src/features/files/fileUrl.ts` call `fetch`.
+UI layout: `ui/src/main.tsx` bootstraps React. `ui/src` holds `app` (router, routes, layouts and providers), `features` (one flat folder per feature with its components, stores, hooks, helpers and tests), `shared` (cross-cutting helpers, with the UI kit in `shared/ui/kit`), `theme` (tokens and theme provider) and `protocol`. Features import each other directly and never import `app`. `shared` and `protocol` never import features or `app`. `theme` imports only `theme`. `protocol` imports only zod. Only `shared/ui/kit` imports `@base-ui/react`; features build UI from kit primitives and pass layout classes only, see `ui/src/shared/ui/kit/README.md`. oxlint enforces these layers. Component files use PascalCase, hooks `useX`, other modules and tests camelCase; oxlint allows only camelCase and PascalCase file names in `ui/src`. Only connection helpers and `ui/src/features/files/fileUrl.ts` call `fetch`.
 
 UI routes live in `ui/src/app/router.tsx`; remote sessions use `/m/:machineId/s/:sessionId`. Machine state and WebSocket handling live in `ui/src/features/connection`: `machineStore.ts`, `wsClient.ts` and `useWebsocket.ts`. Machine switching lives in `ui/src/features/workspace/MachineWorkspace.tsx`.
 
