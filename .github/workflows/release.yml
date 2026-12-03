@@ -18,10 +18,14 @@ env:
   STT_ASSET_DIR: ${{ github.workspace }}/.cache/stt
 
 jobs:
+  # Checks skip jobs whose exact inputs already passed, usually on main.
   checks:
     uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
+      # The plan job looks up recorded passes.
+      actions: read
     with:
-      full-checks: true
       skip-binary-builds: true
 
   binaries:

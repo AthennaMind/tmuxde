@@ -1,0 +1,23 @@
+name: Record pass
+description: Upload the ci-pass marker that lets later runs on the same inputs skip this job.
+
+inputs:
+  name:
+    description: Job name and input fingerprint, as computed by the plan job in checks.yml.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Write marker
+      shell: bash
+      run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/ci-pass"
+
+    # overwrite keeps a rerun of the same workflow attempt from failing on an existing name.
+    - name: Upload marker
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ci-pass-${{ inputs.name }}
+        path: ${{ runner.temp }}/ci-pass
+        if-no-files-found: error
+        overwrite: true
