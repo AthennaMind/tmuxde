@@ -19,7 +19,7 @@ import { useUiStore } from "@/features/workspace/uiStore";
 import { canStepView, stepView } from "@/features/workspace/viewStep";
 import { activateView } from "@/features/workspace/workspaceTarget";
 import { isMobileViewport } from "@/shared/mobileQuery";
-import { setThemeFromCommand } from "@/shared/themeContext";
+import { setThemeFromCommand } from "@/theme/themeContext";
 import { COMMAND_IDS, COMMAND_INFO, type CommandId, type CommandInfo } from "./commandIds";
 
 /**

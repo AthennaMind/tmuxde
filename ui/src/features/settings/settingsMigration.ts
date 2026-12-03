@@ -13,7 +13,7 @@ import {
   type SettingsDocument,
 } from "./settingsSchema";
 import { readDeviceSettings, writeDeviceSetting } from "./deviceSettings";
-import { THEME_CACHE_KEY } from "./themeSetting";
+import { THEME_CACHE_KEY } from "@/theme/themeSetting";
 
 /**
  * One time move from the old per browser stores to the synced document.

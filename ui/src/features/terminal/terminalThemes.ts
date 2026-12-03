@@ -34,7 +34,7 @@ export const DEFAULT_TERMINAL_THEME = "tmuxde";
 
 /*
  * The tmuxde palettes are the app's own tokens, so the terminal reads as part
- * of the IDE. Values are tokens in `globals.css` converted to hex, because
+ * of the IDE. Values are tokens in `theme/tokens.css` converted to hex, because
  * xterm parses hex directly and oklch only through a canvas fallback.
  * `themeContrast.test.ts` checks each one against its token, so a token
  * change fails there instead of drifting here.

@@ -53,7 +53,7 @@ import {
  */
 
 const CSS = readFileSync(
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../app/globals.css"),
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../theme/tokens.css"),
   "utf8",
 );
 

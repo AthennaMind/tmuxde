@@ -11,7 +11,7 @@ import {
   type SettingsPatch,
 } from "./settingsSchema";
 import { readDeviceSettings, writeDeviceSetting } from "./deviceSettings";
-import { getThemeSetting, setThemeSetting, subscribeThemeSetting } from "./themeSetting";
+import { getThemeSetting, setThemeSetting, subscribeThemeSetting } from "@/theme/themeSetting";
 import { registerSettingsSink, useUserDocumentsStore } from "./userDocumentsStore";
 
 /**

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
-import { useTheme } from "@/shared/useTheme";
+import { useTheme } from "@/theme/useTheme";
 import type { PreviewFrame } from "@/protocol";
 import { terminalFontFamily, refreshWhenFontLoads } from "./terminalFont";
 import { getTerminalTheme, terminalThemeToXterm } from "./terminalThemes";

@@ -9,7 +9,7 @@ import {
 import { defaultToolbarKeys, useSettingsStore } from "./settingsStore";
 import { resolveSettings, type SettingsPatch } from "./settingsSchema";
 import { readDeviceSettings, resetDeviceSettingsForTests } from "./deviceSettings";
-import { getThemeSetting, resetThemeSettingForTests, setThemeSetting } from "./themeSetting";
+import { getThemeSetting, resetThemeSettingForTests, setThemeSetting } from "@/theme/themeSetting";
 import { resetUserDocumentsForTests, useUserDocumentsStore } from "./userDocumentsStore";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({

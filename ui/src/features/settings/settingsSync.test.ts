@@ -13,7 +13,7 @@ import {
   startUserDocumentsSync,
 } from "./settingsSync";
 import { useSettingsStore } from "./settingsStore";
-import { getThemeSetting } from "./themeSetting";
+import { getThemeSetting } from "@/theme/themeSetting";
 import { lockNow } from "@/features/lock/lockController";
 import { isUnlocked, setEnrolled, setMasterKey } from "@/features/lock/unlocked";
 import {

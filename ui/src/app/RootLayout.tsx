@@ -1,5 +1,5 @@
 import { Outlet } from "react-router";
-import { ThemeProvider } from "./ThemeProvider";
+import { ThemeProvider } from "@/theme/ThemeProvider";
 import { ToastProvider } from "./ToastProvider";
 import { PwaProvider } from "@/features/pwa/PwaProvider";
 

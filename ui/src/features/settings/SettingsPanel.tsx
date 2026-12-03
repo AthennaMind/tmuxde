@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { useTheme } from "@/shared/useTheme";
+import { useTheme } from "@/theme/useTheme";
 import { cn } from "@/shared/utils";
 import {
   DEFAULT_TERMINAL_THEME,

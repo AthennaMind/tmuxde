@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useTheme } from "@/shared/useTheme";
+import { useTheme } from "@/theme/useTheme";
 import { renderMermaid } from "./mermaid";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 

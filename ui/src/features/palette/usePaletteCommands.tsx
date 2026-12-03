@@ -59,7 +59,7 @@ import { useQuickOpenQuery } from "./useQuickOpenQuery";
 import { useDictationAvailable } from "@/features/dictation/useDictationAvailable";
 import { getRelayClient, useRelayClient } from "@/features/connection/useWebsocket";
 import { useStableMediaQuery } from "@/shared/useMediaQuery";
-import { useTheme } from "@/shared/useTheme";
+import { useTheme } from "@/theme/useTheme";
 import { noteEnteredCopyMode } from "@/features/terminal/copyModeBelief";
 import { MOBILE_MEDIA_QUERY } from "@/shared/mobileQuery";
 import { zoomPane } from "@/features/panes/paneZoom";

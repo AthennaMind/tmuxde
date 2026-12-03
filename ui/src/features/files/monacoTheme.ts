@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import * as monaco from "monaco-editor";
-import { useTheme } from "@/shared/useTheme";
+import { useTheme } from "@/theme/useTheme";
 
 const THEME = "tmuxde";
 

@@ -3,7 +3,7 @@
 // tracking, tab sync and no transitions on change.
 //
 // The theme is the synced `appearance.theme` setting, held in
-// features/settings/themeSetting.ts. The localStorage key "theme" stays as
+// theme/themeSetting.ts. The localStorage key "theme" stays as
 // its cache: index.html applies it before first paint, and other tabs see
 // changes to it through the storage event.
 import {
@@ -14,19 +14,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import {
-  ThemeContext,
-  registerThemeSetter,
-  type ResolvedTheme,
-  type Theme,
-} from "@/shared/themeContext";
+import { ThemeContext, registerThemeSetter, type ResolvedTheme, type Theme } from "./themeContext";
 import {
   THEME_CACHE_KEY,
   getThemeSetting,
   isTheme,
   setThemeSetting,
   subscribeThemeSetting,
-} from "@/features/settings/themeSetting";
+} from "./themeSetting";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

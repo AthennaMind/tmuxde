@@ -1,4 +1,4 @@
-import type { Theme } from "@/shared/themeContext";
+import type { Theme } from "./themeContext";
 
 /**
  * The `appearance.theme` setting as a tiny external store.

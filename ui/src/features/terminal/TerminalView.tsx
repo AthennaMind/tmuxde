@@ -13,7 +13,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { SearchAddon } from "@xterm/addon-search";
 import "@xterm/xterm/css/xterm.css";
 import { getTerminalTheme, terminalThemeToXterm, type ColorScheme } from "./terminalThemes";
-import { useTheme } from "@/shared/useTheme";
+import { useTheme } from "@/theme/useTheme";
 import { createXterm } from "./xtermFactory";
 import { fileLinkProvider } from "./fileLinks";
 import { resolveFileLink } from "./resolveFileLink";
