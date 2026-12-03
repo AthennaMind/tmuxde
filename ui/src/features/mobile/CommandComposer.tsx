@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Dialog,
-  DialogClose,
-  DialogContentRaw,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-} from "@/components/ui/Dialog";
 import { SendHorizonal, X } from "lucide-react";
-import { cn } from "@/shared/utils";
-import { useMiniScrollbar } from "@/components/ui/useMiniScrollbar";
+import {
+  DialogClose,
+  DialogPopupRaw,
+  DialogRootRaw,
+  DialogTitle,
+  IconButton,
+  cx,
+  useMiniScrollbar,
+} from "@/shared/ui/kit";
 import { triggerHaptic } from "@/shared/haptics";
 import { useCommandStore } from "@/features/terminal/commandStore";
 import { useConnectionStore } from "@/features/connection/connectionStore";
@@ -27,7 +26,7 @@ import { isEnrolled } from "@/features/lock/unlocked";
  * Send button says "Send 3 lines" so the review is unavoidable rather than
  * optional.
  *
- * Built on Radix `Dialog` rather than the `fixed inset-0` pattern used
+ * Built on the kit dialog rather than the `fixed inset-0` pattern used
  * elsewhere in this directory. That pattern has no focus trap, no
  * `role="dialog"`, no `aria-modal` and no Escape handling; for a read-only pane
  * dump that is a minor gap, but for a text-entry surface layered over a live
@@ -48,14 +47,14 @@ export function CommandComposer() {
   /**
    * Where focus goes when this closes.
    *
-   * Radix restores focus itself, but only for content still mounted when the
-   * close runs — and the body below is unmounted the instant `draft` becomes
-   * null, so its `onCloseAutoFocus` never fires and focus falls to `<body>`.
+   * The dialog restores focus itself, but the body below is unmounted the
+   * instant `draft` becomes null, and the element it would restore may be
+   * gone or wrong by then, so focus can fall to `<body>`.
    * What sits behind this dialog is a live pty, so a dropped focus means the
    * next keystroke goes to the shell.
    *
    * Tracked continuously *while closed* rather than sampled on open: effects in
-   * the child run first, and Radix moves focus into the editor from one of
+   * the child run first, and the dialog moves focus into the editor from one of
    * them, so anything sampled here after the open records the editor and then
    * finds it unmounted — the same dropped focus by a longer road.
    */
@@ -80,19 +79,19 @@ export function CommandComposer() {
     if (!closing) return;
     const target = returnFocusTo.current;
     // Deferred past the unmount, so the element is focusable again by the time
-    // this runs and Radix's own teardown has finished moving focus about.
+    // this runs and the dialog's own teardown has finished moving focus about.
     if (target?.isConnected) requestAnimationFrame(() => target.focus());
   }, [open]);
 
   return (
-    <Dialog
+    <DialogRootRaw
       open={open}
       onOpenChange={(next) => {
         if (!next) close();
       }}
     >
       {open && <ComposerBody draft={draft} setDraft={setDraft} close={close} />}
-    </Dialog>
+    </DialogRootRaw>
   );
 }
 
@@ -170,123 +169,113 @@ function ComposerBody({
   const entries = tab === "history" ? history : snippets.map((s) => s.command);
 
   return (
-    <DialogPortal>
-      <DialogOverlay className="fixed inset-0 z-50 bg-black/60 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-      <DialogContentRaw
-        aria-describedby={undefined}
-        onOpenAutoFocus={(e: Event) => {
-          // Focus the editor rather than the close button, which is what
-          // someone who tapped "expand" was reaching for.
-          e.preventDefault();
-          editorRef.current?.focus();
-        }}
-        className={cn(
-          "fixed z-50 flex flex-col bg-background",
-          "data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom",
-          "data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom",
-        )}
-        style={{
-          left: "var(--vv-offset-left, 0px)",
-          top: "var(--vv-offset-top, 0px)",
-          width: "var(--vv-width, 100%)",
-          height: "var(--vv-height, 100%)",
-          /*
-           * Self-correcting across both engines rather than branching on
-           * platform. On Chromium `--vv-keyboard-inset` is non-zero and cancels
-           * the safe-area inset, which the shrunk viewport has already
-           * accounted for; on iOS the inset is what the home indicator needs.
-           */
-          paddingBottom:
-            "max(0px, calc(env(safe-area-inset-bottom) - var(--vv-keyboard-inset, 0px)))",
-        }}
-      >
-        <div className="flex items-center justify-between border-b px-3 py-2">
-          <DialogTitle className="text-sm font-medium">Command</DialogTitle>
-          <DialogClose
-            className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            aria-label="Close the composer"
-          >
-            <X className="h-4 w-4" />
-          </DialogClose>
-        </div>
+    <DialogPopupRaw
+      // Focus the editor rather than the close button, which is what
+      // someone who tapped "expand" was reaching for.
+      initialFocus={editorRef}
+      // The composer puts focus back itself, after the unmount.
+      finalFocus={false}
+      className={cx(
+        "fixed z-(--z-modal) flex flex-col bg-surface-base text-text outline-none",
+        "transition-transform duration-200 ease-out motion-reduce:transition-none",
+        "data-starting-style:translate-y-full data-ending-style:translate-y-full",
+      )}
+      style={{
+        left: "var(--vv-offset-left, 0px)",
+        top: "var(--vv-offset-top, 0px)",
+        width: "var(--vv-width, 100%)",
+        height: "var(--vv-height, 100%)",
+        /*
+         * Self-correcting across both engines rather than branching on
+         * platform. On Chromium `--vv-keyboard-inset` is non-zero and cancels
+         * the safe-area inset, which the shrunk viewport has already
+         * accounted for; on iOS the inset is what the home indicator needs.
+         */
+        paddingBottom:
+          "max(0px, calc(env(safe-area-inset-bottom) - var(--vv-keyboard-inset, 0px)))",
+      }}
+    >
+      <div className="flex items-center justify-between border-b px-3 py-2">
+        <DialogTitle>Command</DialogTitle>
+        <DialogClose render={<IconButton label="Close the composer" icon={X} size="md" />} />
+      </div>
 
-        <textarea
-          ref={editorRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          // No Enter-to-send. See the note at the top of the file.
-          placeholder="Write a command. Enter adds a line."
-          className="min-h-0 flex-1 resize-none bg-transparent px-3 py-3 font-mono text-[16px] leading-6 outline-none"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          aria-label="Command"
-        />
+      <textarea
+        ref={editorRef}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        // No Enter-to-send. See the note at the top of the file.
+        placeholder="Write a command. Enter adds a line."
+        className="min-h-0 flex-1 resize-none bg-transparent px-3 py-3 font-mono text-[16px] leading-6 outline-none"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        aria-label="Command"
+      />
 
-        <div className="border-t">
-          <div className="flex items-center gap-1 px-2 pt-2" role="tablist">
-            {(["history", "snippets"] as const).map((name) => (
-              <button
-                key={name}
-                role="tab"
-                aria-selected={tab === name}
-                onClick={() => setTab(name)}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-xs capitalize transition-colors",
-                  tab === name ? "bg-muted text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative">
-            {entriesScrollbar}
-            <ul
-              ref={entriesRef}
-              className="max-h-32 overflow-y-auto px-2 py-2"
-              aria-label={`${tab} entries`}
-            >
-              {entries.length === 0 ? (
-                <li className="px-1 py-2 text-xs text-muted-foreground">{emptyStateFor(tab)}</li>
-              ) : (
-                entries.map((entry, i) => (
-                  <li key={`${entry}-${i}`}>
-                    <button
-                      onClick={() => insertAtCaret(entry)}
-                      className="w-full truncate rounded px-1 py-1.5 text-left font-mono text-xs text-muted-foreground active:bg-muted"
-                    >
-                      {entry}
-                    </button>
-                  </li>
-                ))
+      <div className="border-t">
+        <div className="flex items-center gap-1 px-2 pt-2" role="tablist">
+          {(["history", "snippets"] as const).map((name) => (
+            <button
+              key={name}
+              role="tab"
+              aria-selected={tab === name}
+              onClick={() => setTab(name)}
+              className={cx(
+                "rounded-md px-3 py-1.5 text-xs capitalize transition-colors",
+                tab === name ? "bg-muted text-foreground" : "text-muted-foreground",
               )}
-            </ul>
-          </div>
+            >
+              {name}
+            </button>
+          ))}
         </div>
 
-        <div className="flex items-center gap-2 border-t px-2 py-2">
-          <button
-            onClick={send}
-            disabled={!connected || lines === 0}
-            className={cn(
-              "flex h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors",
-              "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-              connected && lines > 0
-                ? "bg-primary text-primary-foreground active:scale-[0.99]"
-                : "bg-muted text-muted-foreground",
-            )}
+        <div className="relative">
+          {entriesScrollbar}
+          <ul
+            ref={entriesRef}
+            className="max-h-32 overflow-y-auto px-2 py-2"
+            aria-label={`${tab} entries`}
           >
-            <SendHorizonal className="h-4 w-4" />
-            {/* The label *is* the review affordance: "Send 3 lines" is the
-                last chance to notice that a paste brought more than expected. */}
-            {lines > 1 ? `Send ${lines} lines` : "Send"}
-          </button>
+            {entries.length === 0 ? (
+              <li className="px-1 py-2 text-xs text-muted-foreground">{emptyStateFor(tab)}</li>
+            ) : (
+              entries.map((entry, i) => (
+                <li key={`${entry}-${i}`}>
+                  <button
+                    onClick={() => insertAtCaret(entry)}
+                    className="w-full truncate rounded px-1 py-1.5 text-left font-mono text-xs text-muted-foreground active:bg-muted"
+                  >
+                    {entry}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
         </div>
-      </DialogContentRaw>
-    </DialogPortal>
+      </div>
+
+      <div className="flex items-center gap-2 border-t px-2 py-2">
+        <button
+          onClick={send}
+          disabled={!connected || lines === 0}
+          className={cx(
+            "flex h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors",
+            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            connected && lines > 0
+              ? "bg-primary text-primary-foreground active:scale-[0.99]"
+              : "bg-muted text-muted-foreground",
+          )}
+        >
+          <SendHorizonal className="h-4 w-4" />
+          {/* The label *is* the review affordance: "Send 3 lines" is the
+                last chance to notice that a paste brought more than expected. */}
+          {lines > 1 ? `Send ${lines} lines` : "Send"}
+        </button>
+      </div>
+    </DialogPopupRaw>
   );
 }
 

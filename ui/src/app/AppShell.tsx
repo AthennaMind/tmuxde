@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 interface AppShellProps {
   header?: React.ReactNode;
@@ -30,7 +30,7 @@ interface AppShellProps {
 export function AppShell({ header, toolbar, children, className }: AppShellProps) {
   return (
     <div
-      className={cn(
+      className={cx(
         "flex flex-col overflow-hidden",
         "pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]",
         "pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",

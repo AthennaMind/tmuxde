@@ -1,10 +1,10 @@
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 /** Git status letter, colored, with its meaning for screen readers. */
 export function ChangeCode({ code }: { code: string }) {
   return (
     <span
-      className={cn(
+      className={cx(
         "w-4 shrink-0 font-mono text-xs font-semibold",
         code === "D"
           ? "text-term-removed"

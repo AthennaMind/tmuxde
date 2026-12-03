@@ -1,18 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { USER_DOCUMENT_EMPTY } from "@/protocol";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
-import { cn } from "@/shared/utils";
+import { Button, ConfirmDialog, cx, toast } from "@/shared/ui/kit";
 import { DocumentImport } from "./DocumentImport";
 import { exportUserDocument } from "./settingsExport";
 import { settingsCount } from "./settingsSchema";
@@ -74,23 +62,11 @@ export function SettingsFilesList({ text }: { text: string }) {
         >
           {() => (
             <div className="flex flex-wrap gap-2">
-              <Button
-                ref={exportRef}
-                size="sm"
-                variant="outline"
-                className="pointer-coarse:h-11"
-                onClick={() => exportUserDocument("settings")}
-              >
+              <Button ref={exportRef} size="sm" onClick={() => exportUserDocument("settings")}>
                 Export settings
               </Button>
               {count !== 0 && (
-                <Button
-                  ref={resetRef}
-                  size="sm"
-                  variant="outline"
-                  className="pointer-coarse:h-11"
-                  onClick={() => setConfirmingReset(true)}
-                >
+                <Button ref={resetRef} size="sm" onClick={() => setConfirmingReset(true)}>
                   Reset settings
                 </Button>
               )}
@@ -104,7 +80,7 @@ export function SettingsFilesList({ text }: { text: string }) {
               Your changes to the default shortcuts.{" "}
               <button
                 type="button"
-                className={cn(
+                className={cx(
                   "rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary",
                   settingsFocus,
                 )}
@@ -118,12 +94,7 @@ export function SettingsFilesList({ text }: { text: string }) {
           textLabel
         >
           {() => (
-            <Button
-              size="sm"
-              variant="outline"
-              className="pointer-coarse:h-11"
-              onClick={() => exportUserDocument("keybindings")}
-            >
+            <Button size="sm" onClick={() => exportUserDocument("keybindings")}>
               Export keybindings
             </Button>
           )}
@@ -137,50 +108,31 @@ export function SettingsFilesList({ text }: { text: string }) {
         </SettingsRow>
       </SettingsSection>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmingReset}
         onOpenChange={(open) => {
           if (!open && !resetting) setConfirmingReset(false);
         }}
-      >
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            // No trigger element, so Radix would leave focus on the body.
-            // Reset is gone after a reset, so fall back to Export.
-            event.preventDefault();
-            (resetRef.current ?? exportRef.current)?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>Reset all settings?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {count === null
-                ? "The settings file has errors."
-                : count === 1
-                  ? "The settings file has 1 setting."
-                  : `The settings file has ${count} settings.`}{" "}
-              Resetting empties it, and every browser uses the default settings again. Settings
-              marked This device and keyboard shortcuts stay as they are.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={resetting} className="pointer-coarse:h-11">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={resetting}
-              className="pointer-coarse:h-11"
-              onClick={(event) => {
-                // Stay open while it saves.
-                event.preventDefault();
-                void reset();
-              }}
-            >
-              {resetting ? "Resetting…" : "Reset settings"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        // No trigger element. Reset is gone after a reset, so fall back to Export.
+        finalFocus={() => resetRef.current ?? exportRef.current}
+        title="Reset all settings?"
+        description={
+          <>
+            {count === null
+              ? "The settings file has errors."
+              : count === 1
+                ? "The settings file has 1 setting."
+                : `The settings file has ${count} settings.`}{" "}
+            Resetting empties it, and every browser uses the default settings again. Settings marked
+            This device and keyboard shortcuts stay as they are.
+          </>
+        }
+        confirmLabel={resetting ? "Resetting…" : "Reset settings"}
+        busy={resetting}
+        // Stay open while it saves.
+        closeOnConfirm={false}
+        onConfirm={() => void reset()}
+      />
     </>
   );
 }

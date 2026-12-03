@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { getRelayClient } from "@/features/connection/useWebsocket";
 import { usePhotoHistory } from "./usePhotoHistory";
 import { useBelievedInCopyMode } from "@/features/terminal/useCopyMode";
@@ -112,7 +112,7 @@ export function RecentPhotoList({
   };
 
   return (
-    <div className={cn("space-y-3", className)}>
+    <div className={cx("space-y-3", className)}>
       {!filesAvailable() && (
         <p className="text-sm text-muted-foreground">
           Connect directly to this machine to preview or reuse photos.

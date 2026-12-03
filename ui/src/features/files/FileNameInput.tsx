@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import type { FileEntry } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { RepositoryFileIcon } from "./RepositoryFileIcon";
 
 export function FileNameInput({
@@ -84,7 +84,7 @@ export function FileNameInput({
       onContextMenu={(event) => event.stopPropagation()}
     >
       <div className="flex h-7 items-center gap-1.5">
-        <RepositoryFileIcon path={name} type={type} className="h-3.5 w-3.5 shrink-0" />
+        <RepositoryFileIcon path={name} type={type} size="sm" />
         <input
           ref={input}
           data-file-name-input
@@ -100,9 +100,9 @@ export function FileNameInput({
             setName(event.target.value);
             setError(null);
           }}
-          className={cn(
-            "h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1 text-foreground outline-none",
-            error && "border-destructive",
+          className={cx(
+            "h-6 min-w-0 flex-1 rounded-sm border bg-background px-1 text-foreground outline-none",
+            error ? "border-destructive" : "border-ring",
           )}
         />
         {pending && <LoaderCircle aria-label="Saving name" className="h-3.5 w-3.5 animate-spin" />}

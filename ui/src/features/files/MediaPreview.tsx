@@ -11,10 +11,8 @@ import {
   Music,
   type LucideIcon,
 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import { Notice } from "@/shared/Notice";
-import { cn } from "@/shared/utils";
+import { Badge, Button, cx } from "@/shared/ui/kit";
 import { filesAvailable } from "./fileUrl";
 import { formatFileSize, getFileCategory, previewLimit, type FileViewMode } from "./fileUtils";
 import { startDownload } from "./transferStore";
@@ -104,7 +102,7 @@ function LoadGate({
         {`This ${noun} is ${formatFileSize(size)}. The preview downloads the whole file first.`}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" size="sm" onClick={() => setConfirmed(true)}>
+        <Button size="sm" onClick={() => setConfirmed(true)}>
           {`Load ${noun}`}
         </Button>
         <DownloadAction path={path} target={target} variant="ghost" />
@@ -120,11 +118,10 @@ function DownloadAction({
 }: {
   path: string;
   target?: string;
-  variant?: "default" | "secondary" | "ghost";
+  variant?: "secondary" | "ghost";
 }) {
   return (
-    <Button variant={variant} size="sm" onClick={() => startDownload(path, target)}>
-      <Download className="me-2 h-4 w-4" aria-hidden />
+    <Button variant={variant} size="sm" icon={Download} onClick={() => startDownload(path, target)}>
       Download
     </Button>
   );
@@ -170,7 +167,7 @@ function ImagePreview({ path, target }: { path: string; target?: string }) {
         <img
           src={url}
           alt={baseName(path)}
-          className={cn(
+          className={cx(
             "m-auto",
             actualSize ? "max-w-none" : "max-h-full max-w-full object-contain",
           )}
@@ -178,9 +175,8 @@ function ImagePreview({ path, target }: { path: string; target?: string }) {
         />
       </div>
       <Button
-        variant="secondary"
         size="sm"
-        className="absolute bottom-3 end-3 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+        className="absolute bottom-3 end-3"
         aria-pressed={actualSize}
         onClick={() => setActualSize(!actualSize)}
       >
@@ -391,14 +387,11 @@ export function BinaryPreview({
       <Icon aria-hidden className="h-12 w-12 text-muted-foreground opacity-40" strokeWidth={1.5} />
       <p className="max-w-full break-all text-sm font-medium">{baseName(path)}</p>
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Badge variant="secondary" className="capitalize">
-          {category}
-        </Badge>
+        <Badge>{category.charAt(0).toUpperCase() + category.slice(1)}</Badge>
         {size !== undefined && <span>{formatFileSize(size)}</span>}
       </div>
       <p className="text-sm text-muted-foreground">{note}</p>
-      <Button onClick={() => startDownload(path, target)}>
-        <Download className="me-2 h-4 w-4" aria-hidden />
+      <Button variant="primary" icon={Download} onClick={() => startDownload(path, target)}>
         Download
       </Button>
     </div>

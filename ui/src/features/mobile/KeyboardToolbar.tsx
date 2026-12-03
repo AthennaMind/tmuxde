@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Keyboard, SlidersHorizontal } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { triggerHaptic } from "@/shared/haptics";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { useConnectionStore } from "@/features/connection/connectionStore";
@@ -106,7 +106,7 @@ export function KeyboardToolbar({
         disabled={disabled}
         aria-label={names[id] ?? key.label}
         aria-pressed={pressed}
-        className={cn(
+        className={cx(
           keyClass,
           pressed && "bg-brand-subtle text-primary ring-1 ring-inset ring-primary",
         )}
@@ -125,7 +125,7 @@ export function KeyboardToolbar({
 
   return (
     <div
-      className={cn("tmuxde-keyboard font-sans", className)}
+      className={cx("tmuxde-keyboard font-sans", className)}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest("button[data-terminal-key]"))
           event.preventDefault();
@@ -150,7 +150,7 @@ export function KeyboardToolbar({
           <button
             type="button"
             data-terminal-key
-            className={cn(keyClass, typing && "bg-brand-subtle text-primary")}
+            className={cx(keyClass, typing && "bg-brand-subtle text-primary")}
             aria-label={typing ? "Hide keyboard" : "Show keyboard"}
             aria-pressed={typing}
             disabled={disabled}
@@ -169,7 +169,7 @@ export function KeyboardToolbar({
           <button
             type="button"
             data-terminal-key
-            className={cn(keyClass, "bg-brand-subtle text-primary")}
+            className={cx(keyClass, "bg-brand-subtle text-primary")}
             disabled={disabled}
             onClick={() => sendKey("\r")}
           >
@@ -178,7 +178,7 @@ export function KeyboardToolbar({
           <button
             ref={controlsTrigger}
             type="button"
-            className={cn(keyClass, "flex-col gap-0.5")}
+            className={cx(keyClass, "flex-col gap-0.5")}
             aria-label="Terminal controls"
             aria-haspopup="dialog"
             aria-expanded={controlsOpen}
@@ -190,7 +190,7 @@ export function KeyboardToolbar({
           {coreKey("alt")}
           {["left", "down", "up", "right"].map(coreKey)}
           {dictation ? (
-            <DictationButton variant="toolbar" className="rounded-xl border-0 bg-surface-panel" />
+            <DictationButton variant="toolbar" />
           ) : (
             <button
               type="button"
@@ -210,7 +210,7 @@ export function KeyboardToolbar({
       {inCopyMode && (
         <button
           type="button"
-          className={cn(keyClass, "mx-2 mb-1 w-[calc(100%-1rem)] bg-brand-subtle text-primary")}
+          className={cx(keyClass, "mx-2 mb-1 w-[calc(100%-1rem)] bg-brand-subtle text-primary")}
           onClick={() => {
             useTerminalInput.getState().reset();
             leaveCopyMode();

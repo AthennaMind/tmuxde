@@ -4,25 +4,16 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { X, Save, WrapText, Terminal, AlertTriangle, Lock } from "lucide-react";
 import type { ServerMessage } from "@/protocol";
 import { DownloadButton } from "./TransferControls";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { cn } from "@/shared/utils";
+  Badge,
+  Button,
+  ConfirmDialog,
+  IconButton,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+} from "@/shared/ui/kit";
 import { useAlertStore } from "@/shared/alertStore";
 import { MonacoEditor } from "./MonacoEditor";
 import { FileLoading } from "./FileLoading";
@@ -279,67 +270,45 @@ function OpenFileEditor({ path }: { path: string }) {
               </span>
             )}
           </span>
-          <Badge variant="secondary" className="text-[10px] shrink-0">
-            {languageLabel}
-          </Badge>
+          <Badge size="sm">{languageLabel}</Badge>
           <DownloadButton path={path} />
           {(isReadOnly || editorTruncated) && (
-            <Badge variant="outline" className="text-[10px] shrink-0 gap-1">
-              <Lock className="h-2.5 w-2.5" />
+            <Badge variant="outline" size="sm">
+              <Lock className="h-2.5 w-2.5" aria-hidden />
               {editorTruncated ? "Truncated" : "Read-only"}
             </Badge>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 shrink-0"
-            onClick={() => setWordWrap((w) => (w === "on" ? "off" : "on"))}
+          <IconButton
+            size="sm"
+            icon={WrapText}
+            label="Toggle word wrap"
             title="Toggle word wrap"
-            aria-label="Toggle word wrap"
-          >
-            <WrapText className={cn("h-3.5 w-3.5", wordWrap === "on" && "text-primary")} />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 shrink-0"
-                aria-label="Terminal actions"
-              >
-                <Terminal className="h-3.5 w-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={handleOpenInNewSession}>
-                Open in new session
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleSendToTerminal} disabled={!activeSessionId}>
+            pressed={wordWrap === "on"}
+            onClick={() => setWordWrap((w) => (w === "on" ? "off" : "on"))}
+          />
+          <Menu>
+            <MenuTrigger
+              render={<IconButton size="sm" icon={Terminal} label="Terminal actions" />}
+            />
+            <MenuContent align="end">
+              <MenuItem onSelect={handleOpenInNewSession}>Open in new session</MenuItem>
+              <MenuItem onSelect={handleSendToTerminal} disabled={!activeSessionId}>
                 Send to current session (vim)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </MenuItem>
+            </MenuContent>
+          </Menu>
           {!isReadOnly && (
             <Button
-              variant="default"
-              size="sm"
-              className="h-7 gap-1 shrink-0"
+              variant="primary"
+              size="xs"
+              icon={Save}
               onClick={handleSave}
               disabled={!isModified || isSaving}
             >
-              <Save className="h-3 w-3" />
               {isSaving ? "Saving..." : "Save"}
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 shrink-0"
-            onClick={handleClose}
-            aria-label="Close editor"
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          <IconButton size="sm" icon={X} label="Close editor" onClick={handleClose} />
         </div>
 
         {/* External change banner */}
@@ -347,7 +316,7 @@ function OpenFileEditor({ path }: { path: string }) {
           <div className="flex items-center gap-2 border-b bg-warning/10 px-3 py-1.5 text-xs">
             <AlertTriangle className="h-3.5 w-3.5 text-warning" />
             <span>File changed on disk.</span>
-            <Button variant="outline" size="sm" className="h-6 text-xs" onClick={handleReload}>
+            <Button size="xs" onClick={handleReload}>
               Reload
             </Button>
           </div>
@@ -370,7 +339,6 @@ function OpenFileEditor({ path }: { path: string }) {
             <div className="flex h-full flex-col items-center justify-center gap-2">
               <span className="text-sm text-destructive">{loadError}</span>
               <Button
-                variant="outline"
                 size="sm"
                 onClick={() => {
                   setLoadError(null);
@@ -402,27 +370,18 @@ function OpenFileEditor({ path }: { path: string }) {
       </div>
 
       {/* Discard confirmation */}
-      <AlertDialog open={showDiscardDialog} onOpenChange={setShowDiscardDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
-            <AlertDialogDescription>
-              You have unsaved changes to {fileName}. Are you sure you want to close?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setShowDiscardDialog(false);
-                closeEditor();
-              }}
-            >
-              Discard
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={showDiscardDialog}
+        onOpenChange={setShowDiscardDialog}
+        title="Unsaved changes"
+        description={`You have unsaved changes to ${fileName}. Are you sure you want to close?`}
+        confirmLabel="Discard"
+        tone="danger"
+        onConfirm={() => {
+          setShowDiscardDialog(false);
+          closeEditor();
+        }}
+      />
     </>
   );
 }

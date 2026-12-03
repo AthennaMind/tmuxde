@@ -1,15 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  Button,
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/Dialog";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Label } from "@/components/ui/Label";
+  TextInput,
+} from "@/shared/ui/kit";
 import type { RepositoryClient } from "@/features/repository/repositoryRequest";
 import { createFileEntry, newEntryPath, type CreateKind } from "./fileCreateRequest";
 
@@ -69,55 +67,47 @@ export function FileCreateDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent
-        onCloseAutoFocus={(event) => {
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !pending && onClose()}
+      finalFocus={() => {
+        if (created.current) return false;
+        if (onReturnFocus) onReturnFocus();
+        else if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
+        return false;
+      }}
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
           event.preventDefault();
-          if (created.current) return;
-          if (onReturnFocus) onReturnFocus();
-          else if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
+          void create();
         }}
       >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New {target.kind}</DialogTitle>
-            <DialogDescription className="break-all">
-              Create in {target.directory}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor={id}>{target.kind === "file" ? "File name" : "Folder name"}</Label>
-            <Input
-              id={id}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={pending}
-              autoComplete="off"
-              aria-invalid={!!error}
-              aria-describedby={error ? `${id}-error` : undefined}
-            />
-            {error && (
-              <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending || !name.trim()}>
-              {pending ? "Creating…" : "Create"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+        <DialogHeader>
+          <DialogTitle>New {target.kind}</DialogTitle>
+          <DialogDescription>
+            <span className="break-all">Create in {target.directory}</span>
+          </DialogDescription>
+        </DialogHeader>
+        <TextInput
+          id={id}
+          label={target.kind === "file" ? "File name" : "Folder name"}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          disabled={pending}
+          autoComplete="off"
+          error={error}
+        />
+        <DialogFooter>
+          <Button type="button" disabled={pending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" disabled={pending || !name.trim()}>
+            {pending ? "Creating…" : "Create"}
+          </Button>
+        </DialogFooter>
+      </form>
     </Dialog>
   );
 }

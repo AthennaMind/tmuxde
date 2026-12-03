@@ -10,23 +10,13 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  Button,
+  ConfirmDialog,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/Sheet";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
+} from "@/shared/ui/kit";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { zoomPane } from "@/features/panes/paneZoom";
@@ -156,73 +146,63 @@ export function PaneOptionsSheet() {
           if (!open) close();
         }}
       >
-        <SheetContent side="bottom" className="px-4 pb-6 pt-4">
-          <SheetHeader className="pb-2 text-left">
-            <SheetTitle className="text-sm">{title}</SheetTitle>
-            <SheetDescription className="text-xs">
-              {pane
-                ? `${pane.dimensions.cols}×${pane.dimensions.rows}${
-                    pane.active ? " · focused" : ""
-                  }${isZoomed ? " · zoomed" : ""}`
-                : ""}
-            </SheetDescription>
-          </SheetHeader>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            {pane
+              ? `${pane.dimensions.cols}×${pane.dimensions.rows}${
+                  pane.active ? " · focused" : ""
+                }${isZoomed ? " · zoomed" : ""}`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
 
-          <div className="space-y-1">
-            {actions.map(({ icon: Icon, label, run: action }) => (
-              <Button
-                key={label}
-                variant="ghost"
-                // h-12: every row here is a primary tap target, and this sheet
-                // is reached by a gesture that says the user is aiming.
-                className="h-12 w-full justify-start gap-3 text-sm"
-                onClick={run(action)}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Button>
-            ))}
+        {/* Every row is a primary tap target, and this sheet is reached by a
+            gesture that says the user is aiming. */}
+        <div className="space-y-1">
+          {actions.map(({ icon, label, run: action }) => (
             <Button
+              key={label}
               variant="ghost"
-              className="h-12 w-full justify-start gap-3 text-sm text-destructive hover:text-destructive"
-              onClick={() => setConfirmKill(true)}
+              size="lg"
+              icon={icon}
+              justify="start"
+              fullWidth
+              onClick={run(action)}
             >
-              <Trash2 className="h-4 w-4" />
-              Kill pane
+              {label}
             </Button>
-          </div>
-        </SheetContent>
+          ))}
+          <Button
+            variant="danger"
+            size="lg"
+            icon={Trash2}
+            justify="start"
+            fullWidth
+            onClick={() => setConfirmKill(true)}
+          >
+            Kill pane
+          </Button>
+        </div>
       </Sheet>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmKill}
         onOpenChange={(open) => {
           if (!open) setConfirmKill(false);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Kill {title.toLowerCase()}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Whatever is running in it is killed with it. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pane) {
-                  getRelayClient()?.send({ type: "pane:kill", id: pane.id });
-                }
-                setConfirmKill(false);
-                close();
-              }}
-            >
-              Kill pane
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`Kill ${title.toLowerCase()}?`}
+        description="Whatever is running in it is killed with it. This cannot be undone."
+        confirmLabel="Kill pane"
+        tone="danger"
+        onConfirm={() => {
+          if (pane) {
+            getRelayClient()?.send({ type: "pane:kill", id: pane.id });
+          }
+          setConfirmKill(false);
+          close();
+        }}
+      />
     </>
   );
 }

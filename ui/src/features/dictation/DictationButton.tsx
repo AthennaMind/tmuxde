@@ -1,5 +1,5 @@
 import { Loader2, Mic, Square } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { triggerHaptic } from "@/shared/haptics";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useDictationStore } from "./dictationStore";
@@ -16,13 +16,7 @@ import { shortcutTitle } from "@/features/keybindings/shortcutLabel";
  * dictation starts, so a tap on this button must leave the command bar or
  * terminal focused. On the phone it also keeps the keyboard up.
  */
-export function DictationButton({
-  variant,
-  className,
-}: {
-  variant: "toolbar" | "rail";
-  className?: string;
-}) {
+export function DictationButton({ variant }: { variant: "toolbar" | "rail" }) {
   const available = useDictationAvailable();
   const connected = useConnectionStore((s) => s.status === "connected");
   const status = useDictationStore((s) => s.status);
@@ -50,20 +44,22 @@ export function DictationButton({
         if (hapticEnabled && variant === "toolbar") triggerHaptic();
         toggleDictation();
       }}
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-md transition-colors disabled:opacity-40",
+      className={cx(
+        "flex shrink-0 items-center justify-center transition-colors disabled:opacity-40",
         // The rail takes the global 2px focus outline, like its neighbours.
         variant === "toolbar"
-          ? "h-11 min-w-0 border border-border bg-background px-1 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:bg-accent"
-          : "h-9 w-9 text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-        recording &&
-          "border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground active:bg-destructive/90",
-        className,
+          ? "h-11 min-w-0 rounded-xl px-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          : "h-9 w-9 rounded-md",
+        recording
+          ? "bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/90"
+          : variant === "toolbar"
+            ? "bg-surface-panel text-foreground active:bg-accent"
+            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
       )}
     >
       <Icon
         aria-hidden
-        className={cn(
+        className={cx(
           variant === "toolbar" ? "h-4 w-4" : "h-[18px] w-[18px]",
           recording && "fill-current",
           status === "stopping" && "animate-spin motion-reduce:animate-none",

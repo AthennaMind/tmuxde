@@ -1,14 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
+  Button,
   Dialog,
-  DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-} from "@/components/ui/Dialog";
-import { Input } from "@/components/ui/Input";
-import { Label } from "@/components/ui/Label";
-import { Button } from "@/components/ui/Button";
+  TextInput,
+} from "@/shared/ui/kit";
 import { getRelayClient, useRelaySubscription } from "@/features/connection/useWebsocket";
 import { useSessionStore } from "./sessionStore";
 import { LAST_SESSION_KEY, writeStored } from "@/features/connection/storageKeys";
@@ -83,49 +81,39 @@ export function SessionCreateDialog({ open, onOpenChange }: SessionCreateDialogP
   }, [name, cwd, command, onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Create Session</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div className="space-y-2">
-            <Label htmlFor="session-name">Name (optional)</Label>
-            <Input
-              id="session-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="my-session"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="session-cwd">Working Directory (optional)</Label>
-            <Input
-              id="session-cwd"
-              value={cwd}
-              onChange={(e) => setCwd(e.target.value)}
-              placeholder="/home/user/project"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="session-command">Command (optional)</Label>
-            <Input
-              id="session-command"
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-              placeholder="bash"
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={handleCreate} disabled={isCreating}>
-            {isCreating ? "Creating..." : "Create"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+    <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
+      <DialogHeader>
+        <DialogTitle>Create Session</DialogTitle>
+      </DialogHeader>
+      <div className="space-y-4">
+        <TextInput
+          id="session-name"
+          label="Name (optional)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="my-session"
+        />
+        <TextInput
+          id="session-cwd"
+          label="Working Directory (optional)"
+          value={cwd}
+          onChange={(e) => setCwd(e.target.value)}
+          placeholder="/home/user/project"
+        />
+        <TextInput
+          id="session-command"
+          label="Command (optional)"
+          value={command}
+          onChange={(e) => setCommand(e.target.value)}
+          placeholder="bash"
+        />
+      </div>
+      <DialogFooter>
+        <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button variant="primary" onClick={handleCreate} disabled={isCreating}>
+          {isCreating ? "Creating..." : "Create"}
+        </Button>
+      </DialogFooter>
     </Dialog>
   );
 }

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Command } from "cmdk";
 import type { TerminalSearchMatch } from "@/protocol";
 import { isSessionLocked } from "@/features/lock/lockStore";
 import { openMachineSession } from "@/features/workspace/workspaceTarget";
 import { useMachineStore } from "@/features/connection/machineStore";
 import { useTerminalSearchStore, type MachineSearch } from "./terminalSearchStore";
-import { GROUP_CLASS, LIST_CLASS, PaletteEmpty, PaletteFooter } from "./PalettePrimitives";
+import { CommandGroup, CommandHeading, CommandItem, CommandList } from "@/shared/ui/kit";
+import { PaletteEmpty, PaletteFooter } from "./PalettePrimitives";
 import { usePalette } from "./paletteContext";
 
 /** Results stay in the store, so reopening shows the last search. */
@@ -71,7 +71,7 @@ export function TerminalsMode({ caseSensitive }: { caseSensitive: boolean }) {
 
   return (
     <>
-      <Command.List className={LIST_CLASS} aria-busy={busy} aria-label="Terminal matches">
+      <CommandList aria-busy={busy} aria-label="Terminal matches">
         {navigationMessage && (
           <p role="alert" className="px-3 pt-3 text-sm text-destructive">
             {navigationMessage}
@@ -87,7 +87,7 @@ export function TerminalsMode({ caseSensitive }: { caseSensitive: boolean }) {
             openPane={openPane}
           />
         ))}
-      </Command.List>
+      </CommandList>
       <PaletteFooter
         left={
           <span className="truncate">
@@ -162,14 +162,10 @@ function MachineResults({
     </span>
   );
   if (!matches) {
-    return (
-      <div role="presentation" className={GROUP_CLASS}>
-        <div cmdk-group-heading="">{heading}</div>
-      </div>
-    );
+    return <CommandHeading>{heading}</CommandHeading>;
   }
   return (
-    <Command.Group heading={heading} className={GROUP_CLASS}>
+    <CommandGroup heading={heading}>
       {[...groups.entries()].map(([paneId, list]) => {
         const source = list[0]!;
         return (
@@ -184,12 +180,12 @@ function MachineResults({
               </span>
             </div>
             {list.map((match) => (
-              <Command.Item
+              <CommandItem
                 key={match.line}
+                layout="block"
                 value={`${machine.id}|${paneId}|${match.line}`}
                 onSelect={() => openPane(machine.id, match)}
                 aria-label={`${source.sessionName}, pane ${paneId}: ${match.text}`}
-                className="group cursor-pointer select-none rounded-[0.875rem] px-3 py-2 outline-none data-[selected=true]:bg-accent"
               >
                 <div className="whitespace-pre-wrap break-all font-mono text-xs leading-5">
                   {match.before && <div className="text-muted-foreground">{match.before}</div>}
@@ -198,12 +194,12 @@ function MachineResults({
                   </div>
                   {match.after && <div className="text-muted-foreground">{match.after}</div>}
                 </div>
-              </Command.Item>
+              </CommandItem>
             ))}
           </div>
         );
       })}
-    </Command.Group>
+    </CommandGroup>
   );
 }
 

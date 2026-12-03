@@ -11,7 +11,7 @@ import { useFileHunks } from "@/features/files/useFileHunks";
 import type { RepositorySyntaxToken } from "./repositorySyntaxTokens";
 import { parsePatch } from "./commitDiff";
 import { CommentableDiffRows } from "./DiffRows";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { Notice } from "@/shared/Notice";
 import { RepositorySyntaxLine } from "./RepositorySyntaxLine";
 import { useRepositorySyntax } from "./useSyntaxTokens";
@@ -120,7 +120,7 @@ export function FilePreview({
           aria-label={isDiff ? "File diff" : "File contents"}
           className="min-h-0 flex-1 overflow-auto bg-surface-sunken"
         >
-          <div className={cn("py-2 font-mono text-code", wrap ? "w-full" : "min-w-max")}>
+          <div className={cx("py-2 font-mono text-code", wrap ? "w-full" : "min-w-max")}>
             {patch && result.kind === "diff" ? (
               <>
                 {visible.slice(0, patch.rows[0]?.index ?? visible.length).map((line, index) => (
@@ -213,7 +213,7 @@ function FileSourceRows({
               <button
                 key={String(hunk.beforeFirst)}
                 type="button"
-                className={cn(
+                className={cx(
                   "file-diff-dot flex h-full flex-1 items-center justify-center",
                   "file-diff-" + hunkKind(hunk),
                 )}
@@ -225,7 +225,7 @@ function FileSourceRows({
             <span aria-hidden="true">{line}</span>
           </span>
           <code
-            className={cn(
+            className={cx(
               "min-w-0 flex-1 pr-4",
               wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre",
             )}

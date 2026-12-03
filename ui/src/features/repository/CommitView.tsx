@@ -1,7 +1,7 @@
 import { memo, useCallback, useDeferredValue, useId, useMemo, useState } from "react";
 import { ChevronRight, Copy, Search } from "lucide-react";
 import type { RepoCommitFile, RepoResult } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { copyFailureReason, copyText } from "@/shared/clipboard";
 import { useAlertStore } from "@/shared/alertStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
@@ -175,7 +175,7 @@ export function FileChangesDetail({
 
   return (
     // Desktop chrome face. The phone keeps its own, like the change list.
-    <div className={cn("min-h-0 flex-1 overflow-auto", !touch && "font-chrome")}>
+    <div className={cx("min-h-0 flex-1 overflow-auto", !touch && "font-chrome")}>
       {header}
       {result.truncated && (
         <p role="status" className="border-b bg-warning/10 px-4 py-2 text-xs text-foreground">
@@ -276,7 +276,7 @@ function CommitMeta({
             aria-label="Copy commit hash"
             title="Copy commit hash"
             onClick={copyHash}
-            className={cn(
+            className={cx(
               "flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               touch ? "h-11 w-11" : "h-7 w-7",
             )}
@@ -298,9 +298,9 @@ function CommitMeta({
               aria-label={`Open parent ${parent.slice(0, 7)}`}
               title={`Open parent ${parent}`}
               onClick={() => onOpenCommit(parent)}
-              className={cn(
-                "rounded-md border px-1.5 font-mono text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                touch ? "min-h-11 px-3" : "min-h-6",
+              className={cx(
+                "rounded-md border font-mono text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                touch ? "min-h-11 px-3" : "min-h-6 px-1.5",
               )}
             >
               {parent.slice(0, 7)}
@@ -390,7 +390,7 @@ const FileList = memo(function FileList({
     <section aria-label="Changed files" className="border-b">
       {/* Height of the toggle row, so the row keeps its size without it. */}
       <div
-        className={cn(
+        className={cx(
           "flex items-center gap-3 px-4 py-2 text-[13px]",
           touch ? "min-h-15" : "min-h-11",
         )}
@@ -401,7 +401,7 @@ const FileList = memo(function FileList({
           <button
             type="button"
             onClick={onToggleAll}
-            className={cn(
+            className={cx(
               "ms-auto rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               touch ? "min-h-11" : "min-h-7",
             )}
@@ -418,7 +418,7 @@ const FileList = memo(function FileList({
           className="group/list"
         >
           <summary
-            className={cn(
+            className={cx(
               "flex cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
               touch ? "min-h-11" : "min-h-7",
             )}
@@ -465,13 +465,13 @@ const FileListRow = memo(function FileListRow({
         type="button"
         onClick={() => onJump(index)}
         title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}
-        className={cn(
+        className={cx(
           "flex w-full items-center gap-2 px-4 text-start text-[13px] hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
           touch ? "min-h-11" : "min-h-7",
         )}
       >
         <ChangeCode code={file.status} />
-        <RepositoryFileIcon path={file.path} className="h-3.5 w-3.5" />
+        <RepositoryFileIcon path={file.path} size="sm" />
         <span className="flex min-w-0 flex-1">
           <span className="min-w-0 truncate text-muted-foreground">{folder}</span>
           <span className="shrink-0">{name}</span>
@@ -525,7 +525,7 @@ function FileFilter({
               type="button"
               aria-pressed={mode === value}
               onClick={() => setMode(value)}
-              className={cn(
+              className={cx(
                 "rounded-md border px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                 control,
                 // Same pressed look as the chips. A fill alone is too faint.
@@ -539,7 +539,7 @@ function FileFilter({
           ))}
         </div>
         <label
-          className={cn(
+          className={cx(
             "flex min-w-40 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2 focus-within:ring-1 focus-within:ring-ring",
             control,
           )}
@@ -560,7 +560,7 @@ function FileFilter({
                 setText("");
               }
             }}
-            className={cn(
+            className={cx(
               "min-w-0 flex-1 bg-transparent font-mono outline-none placeholder:text-muted-foreground",
               // 16px on the phone, so iOS does not zoom into the field.
               touch ? "py-2 text-base" : "text-xs",
@@ -579,7 +579,7 @@ function FileFilter({
                 aria-pressed={pressed}
                 aria-label={`.${ext}, ${count} ${count === 1 ? "file" : "files"}`}
                 onClick={() => setText(toggleExtensionPattern(text, ext))}
-                className={cn(
+                className={cx(
                   "flex items-center gap-1.5 rounded-md border px-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                   control,
                   // Border and fill, so pressed is not told by color alone.
@@ -596,7 +596,7 @@ function FileFilter({
         </div>
       )}
       {/* Status stays mounted so screen readers hear each change. */}
-      <div className={cn("flex flex-wrap items-center gap-x-3 text-xs", filtering && "mt-2")}>
+      <div className={cx("flex flex-wrap items-center gap-x-3 text-xs", filtering && "mt-2")}>
         <p role="status" className="text-muted-foreground">
           {status}
         </p>
@@ -604,7 +604,7 @@ function FileFilter({
           <button
             type="button"
             onClick={() => setText("")}
-            className={cn(
+            className={cx(
               "rounded-md px-2 text-[13px] text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
               control,
             )}
@@ -705,20 +705,20 @@ const FileSection = memo(function FileSection({
           aria-controls={bodyId}
           onClick={() => onToggle(index)}
           title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}
-          className={cn(
+          className={cx(
             "flex w-full items-center gap-2 border-b bg-background px-3 text-start text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
             touch ? "min-h-11" : "min-h-9",
           )}
         >
           <ChevronRight
-            className={cn(
+            className={cx(
               "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-[rotate] duration-150",
               open && "rotate-90",
             )}
             aria-hidden
           />
           <ChangeCode code={file.status} />
-          <RepositoryFileIcon path={file.path} className="h-3.5 w-3.5" />
+          <RepositoryFileIcon path={file.path} size="sm" />
           <span className="flex min-w-0 flex-1 items-baseline">
             <span className="min-w-0 truncate text-muted-foreground">{folder}</span>
             <span className="shrink-0 font-medium">{name}</span>
@@ -751,7 +751,7 @@ const FileSection = memo(function FileSection({
             <button
               type="button"
               onClick={() => onToggle(index)}
-              className={cn(
+              className={cx(
                 "rounded-md border px-2 text-[13px] text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                 touch ? "min-h-11" : "min-h-7",
               )}
@@ -817,13 +817,13 @@ const FileDiff = memo(function FileDiff({
           tabIndex={wrap ? undefined : 0}
           role={wrap ? undefined : "region"}
           aria-label={wrap ? undefined : `Diff of ${file.path}`}
-          className={cn(
+          className={cx(
             "bg-surface-sunken focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
             !wrap && "overflow-x-auto",
           )}
         >
           <div
-            className={cn(
+            className={cx(
               "py-1 font-mono text-code",
               // On the container, so a wrap toggle does not touch the rows.
               wrap

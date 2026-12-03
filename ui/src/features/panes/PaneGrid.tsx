@@ -1,11 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ellipsis, Maximize2, Plus } from "lucide-react";
 import type { PaneInfo, TerminalSize } from "@/protocol";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
+import { Menu, MenuContent, MenuTrigger, cx } from "@/shared/ui/kit";
 import {
   GRID_GAP,
   GRID_MAX_HEIGHT,
@@ -32,7 +28,6 @@ import {
   type ResizeDirection,
 } from "./paneGridLayout";
 import { paneLayout } from "@/features/session/sessionPresentation";
-import { cn } from "@/shared/utils";
 import { GridBorders } from "./GridBorders";
 import { PanePeek } from "./PanePeek";
 import { usePanePeek } from "./usePanePeek";
@@ -534,27 +529,27 @@ export function PaneGrid({
           <div
             key={pane.id}
             data-cell={pane.id}
-            className={cn(
+            className={cx(
               "group/cell absolute rounded-[4px] transition-[background-color,opacity] duration-150 has-[:focus-visible]:z-10 motion-reduce:transition-none",
               // Cells keep their shape where forced colors drop backgrounds.
-              "forced-colors:outline forced-colors:outline-1 forced-colors:-outline-offset-1",
+              "forced-colors:outline forced-colors:-outline-offset-1",
               // Foreground tints, not the muted surface. That surface sits at
               // about 1.05:1 on the panel, and the cells vanished. The focus
               // mark is an outline, which forced colors keep. Off screen it
               // is the muted line the zoom hidden cells use dashed: at least
               // 3.49:1 on the cell in both schemes, where `line-strong` was
-              // 1.29:1.
-              focused
-                ? active
-                  ? "bg-primary/15 text-foreground outline outline-1 -outline-offset-1 outline-primary hover:bg-primary/20 forced-colors:outline-2 forced-colors:outline-[Highlight]"
-                  : "bg-foreground/10 text-foreground outline outline-1 -outline-offset-1 outline-muted-foreground/80 hover:bg-foreground/15 forced-colors:outline-2"
-                : hidden
-                  ? "text-muted-foreground outline outline-1 -outline-offset-1 outline-dashed outline-muted-foreground/80 hover:bg-foreground/5 hover:text-foreground"
-                  : "bg-foreground/10 text-muted-foreground hover:bg-foreground/15 hover:text-foreground",
-              pendingId === pane.id && "opacity-70",
-              dragging === pane.id && "opacity-50",
-              dropTargetId === pane.id &&
-                "bg-primary/20 outline-2 outline-solid outline-primary forced-colors:outline-[Highlight]",
+              // 1.29:1. A drop target replaces the whole look, since classes
+              // do not merge.
+              dropTargetId === pane.id
+                ? "bg-primary/20 text-foreground outline-2 -outline-offset-1 outline-solid outline-primary forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                : focused
+                  ? active
+                    ? "bg-primary/15 text-foreground outline outline-1 -outline-offset-1 outline-primary hover:bg-primary/20 forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                    : "bg-foreground/10 text-foreground outline outline-1 -outline-offset-1 outline-muted-foreground/80 hover:bg-foreground/15 forced-colors:outline-2"
+                  : hidden
+                    ? "text-muted-foreground outline outline-1 -outline-offset-1 outline-dashed outline-muted-foreground/80 hover:bg-foreground/5 hover:text-foreground forced-colors:outline-1"
+                    : "bg-foreground/10 text-muted-foreground hover:bg-foreground/15 hover:text-foreground forced-colors:outline-1",
+              dragging === pane.id ? "opacity-50" : pendingId === pane.id && "opacity-70",
             )}
             style={{
               left: `calc(${cell.x * 100}% + ${start}px)`,
@@ -625,7 +620,7 @@ export function PaneGrid({
               }}
               onDoubleClick={onZoom ? () => onZoom(pane) : undefined}
               onKeyDown={(event) => onKeyDown(event, pane)}
-              className={cn(
+              className={cx(
                 "absolute inset-0 flex min-w-0 touch-manipulation overflow-hidden rounded-[4px] text-start [-webkit-touch-callout:none]",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 tier === "icon" ? "items-center justify-center" : "items-start",
@@ -653,7 +648,7 @@ export function PaneGrid({
                   peek.close();
                   onSplit?.(pane, spot.direction);
                 }}
-                className={cn(
+                className={cx(
                   "group/handle pointer-events-none absolute z-10 flex h-6 w-6 items-center justify-center rounded-full opacity-0",
                   // Hover only. Touch splits from the menu, and the corner
                   // button's touch target would meet the right handle.
@@ -672,7 +667,7 @@ export function PaneGrid({
               <span
                 key={`preview-${spot.direction}`}
                 aria-hidden
-                className={cn(
+                className={cx(
                   "pointer-events-none absolute hidden border-dashed border-primary bg-primary/10",
                   spot.direction === "h"
                     ? "inset-y-0 right-0 w-1/2 rounded-r-[4px] border-l peer-hover/h:block"
@@ -681,58 +676,59 @@ export function PaneGrid({
               />
             ))}
             {menu && (
-              <DropdownMenu
+              <Menu
                 open={menuOpen}
                 onOpenChange={(open) => {
                   if (open) peek.close();
                   setOpenMenu(open ? { id: pane.id, at: null } : null);
                 }}
               >
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={`Actions for pane ${pane.index}`}
-                    title="More actions"
-                    className={cn(
-                      "absolute end-1 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-[3px] bg-background text-muted-foreground opacity-0 hover:text-foreground",
-                      trigger && !dragging
-                        ? "group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:opacity-100 [@media(hover:none),(pointer:coarse)]:opacity-100"
-                        : "pointer-events-none",
-                      trigger &&
-                        !dragging &&
-                        roomy &&
-                        "[@media(hover:none),(pointer:coarse)]:after:absolute [@media(hover:none),(pointer:coarse)]:after:-top-1 [@media(hover:none),(pointer:coarse)]:after:-end-1 [@media(hover:none),(pointer:coarse)]:after:-bottom-4 [@media(hover:none),(pointer:coarse)]:after:-start-4",
-                      trigger && menuOpen && !menuAt && "opacity-100",
-                    )}
-                    // A zero size anchor at the pointer while a right click
-                    // menu is open.
-                    style={
-                      menuAt
-                        ? { left: menuAt.x, top: menuAt.y, right: "auto", width: 0, height: 0 }
-                        : undefined
-                    }
-                  >
-                    <Ellipsis className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
+                <MenuTrigger
+                  render={
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={`Actions for pane ${pane.index}`}
+                      title="More actions"
+                      className={cx(
+                        "absolute end-1 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-[3px] bg-background text-muted-foreground hover:text-foreground",
+                        trigger && menuOpen && !menuAt ? "opacity-100" : "opacity-0",
+                        trigger && !dragging
+                          ? "group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:opacity-100 [@media(hover:none),(pointer:coarse)]:opacity-100"
+                          : "pointer-events-none",
+                        trigger &&
+                          !dragging &&
+                          roomy &&
+                          "[@media(hover:none),(pointer:coarse)]:after:absolute [@media(hover:none),(pointer:coarse)]:after:-top-1 [@media(hover:none),(pointer:coarse)]:after:-end-1 [@media(hover:none),(pointer:coarse)]:after:-bottom-4 [@media(hover:none),(pointer:coarse)]:after:-start-4",
+                      )}
+                      // A zero size anchor at the pointer while a right click
+                      // menu is open.
+                      style={
+                        menuAt
+                          ? { left: menuAt.x, top: menuAt.y, right: "auto", width: 0, height: 0 }
+                          : undefined
+                      }
+                    >
+                      <Ellipsis className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  }
+                />
+                <MenuContent
                   align={menuAt ? "start" : "end"}
-                  // Portalled out of the sidebar, so it does not inherit the face.
-                  className="min-w-48 font-chrome text-[13px]"
+                  width="md"
                   // Back to the cell, not the corner button, unless the item
                   // picked moves focus on its own.
-                  onCloseAutoFocus={(event) => {
-                    event.preventDefault();
+                  finalFocus={() => {
                     focusAfterMenu(pane);
+                    return false;
                   }}
                 >
                   {menuOpen &&
                     menu(pane, gridMenu(pane)).map((action) => (
                       <TreeMenuItem key={action.label} action={action} />
                     ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                </MenuContent>
+              </Menu>
             )}
           </div>
         );
@@ -796,7 +792,7 @@ function CellContent({
   cornerButton: boolean;
 }) {
   if (tier === "box") return null;
-  const icon = <ProcessIcon command={pane.command} active={focused} className="h-3.5 w-3.5" />;
+  const icon = <ProcessIcon command={pane.command} active={focused} size="sm" />;
   if (tier === "icon") {
     return zoomed ? <Maximize2 className="h-3.5 w-3.5" aria-hidden /> : icon;
   }
@@ -815,7 +811,7 @@ function CellContent({
   if (tier === "label") {
     return (
       <span
-        className={cn(
+        className={cx(
           "flex min-w-0 flex-1 px-1.5",
           compact ? "pt-0.5" : "pt-1",
           cornerButton && "[@media(hover:none),(pointer:coarse)]:pe-8",
@@ -829,7 +825,7 @@ function CellContent({
   return (
     <>
       <span
-        className={cn(
+        className={cx(
           "flex min-w-0 flex-1 flex-col ps-1.5 pt-1",
           zoomed && showIndex ? "pe-10" : corner ? "pe-7" : "pe-1.5",
           // On touch the corner button stays, and the badge moves beside it.
@@ -852,7 +848,7 @@ function CellContent({
       {corner && (
         <span
           aria-hidden
-          className={cn(
+          className={cx(
             "absolute end-1.5 top-1 flex items-center gap-1 text-xs leading-4 tabular-nums text-muted-foreground",
             cornerButton &&
               "group-hover/cell:invisible group-has-[:focus-visible]/cell:invisible [@media(hover:none),(pointer:coarse)]:end-8 [@media(hover:none),(pointer:coarse)]:visible",
@@ -879,7 +875,7 @@ function PathText({ path, className }: { path: string; className?: string }) {
   return (
     <span
       dir="ltr"
-      className={cn(
+      className={cx(
         "flex h-4 min-w-0 flex-row-reverse flex-wrap justify-end overflow-hidden whitespace-nowrap",
         className,
       )}

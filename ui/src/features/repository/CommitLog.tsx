@@ -1,7 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { GitMerge, Tag } from "lucide-react";
 import type { RepoCommit } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useTreeKeyboard } from "@/features/workspace/useTreeKeyboard";
 import { commitAge, formatCommitDate, parseRefs, type CommitRef } from "./commitFormat";
 
@@ -12,7 +12,7 @@ export function RefChip({ commitRef }: { commitRef: CommitRef }) {
   return (
     <span
       title={label}
-      className={cn(
+      className={cx(
         "inline-flex min-w-0 max-w-40 shrink items-center gap-1 rounded-sm bg-muted px-1 text-[11px] leading-4 whitespace-nowrap",
         commitRef.kind === "head" ? "font-medium text-foreground" : "text-muted-foreground",
       )}
@@ -61,7 +61,7 @@ export function CommitList({
             key={commit.hash}
             // Rows out of view skip layout and paint, so a sidebar resize
             // lays out the dozen on screen, not every loaded page.
-            className={cn(
+            className={cx(
               "[content-visibility:auto]",
               dense ? "[contain-intrinsic-size:auto_3rem]" : "[contain-intrinsic-size:auto_3.5rem]",
             )}
@@ -110,7 +110,7 @@ const CommitRow = memo(function CommitRow({
       title={`${commit.subject}\n${short} by ${commit.author}, ${formatCommitDate(commit.date)}`}
       onFocus={() => onFocus(commit.hash)}
       onClick={() => onOpen(commit)}
-      className={cn(
+      className={cx(
         "flex w-full flex-col gap-0.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-ring",
         dense
           ? "rounded-md px-2 py-1.5"
@@ -119,7 +119,7 @@ const CommitRow = memo(function CommitRow({
       )}
     >
       <span
-        className={cn(
+        className={cx(
           "flex w-full min-w-0 items-center gap-1.5",
           dense ? "text-[13px]" : "text-sm",
         )}

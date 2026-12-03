@@ -3,7 +3,7 @@ import { useCommentComposer } from "./commentContext";
 import { useEffect, useEffectEvent, useState } from "react";
 import { editor as Monaco, KeyCode, KeyMod } from "monaco-editor";
 import { MessageSquarePlus } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/shared/ui/kit";
 import { CommentComposer } from "./CommentComposer";
 
 export function AgentComments({
@@ -133,9 +133,8 @@ function EditorMarkers({ path, editor }: { path: string; editor: Monaco.IStandal
     <>
       {anchor && (
         <Button
-          size="sm"
-          variant="outline"
-          className="absolute z-10 h-7 rounded-full bg-popover px-2.5 shadow-md"
+          size="xs"
+          className="absolute z-10"
           style={anchor}
           onMouseDown={(e) => e.preventDefault()}
           onClick={begin}

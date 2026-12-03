@@ -25,17 +25,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ClientMessage, PaneInfo, SessionInfo, WindowInfo } from "@/protocol";
-import { Button } from "@/components/ui/Button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
+import { Button, ConfirmDialog, cx } from "@/shared/ui/kit";
 import { getRelayClient, useRelaySubscription } from "@/features/connection/useWebsocket";
 import { isSessionLocked } from "@/features/lock/lockStore";
 import { zoomPane } from "@/features/panes/paneZoom";
@@ -54,7 +44,6 @@ import {
   windowFocus,
   windowPanes,
 } from "@/features/panes/overviewModel";
-import { cn } from "@/shared/utils";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
 import {
   filesDisabled,
@@ -1088,7 +1077,7 @@ export function SessionTree({
             <span className="flex w-4 shrink-0 justify-center">
               <ChevronRight
                 aria-hidden
-                className={cn(
+                className={cx(
                   "h-3.5 w-3.5 transition-[rotate] duration-150",
                   !collapsed && "rotate-90",
                 )}
@@ -1151,8 +1140,7 @@ export function SessionTree({
                 Sessions keep running in tmux while the connection is down.
               </p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => sendClient()?.connect()}>
-              <RefreshCw className="me-1 h-3.5 w-3.5" aria-hidden />
+            <Button size="sm" icon={RefreshCw} onClick={() => sendClient()?.connect()}>
               Try again
             </Button>
           </div>
@@ -1174,8 +1162,13 @@ export function SessionTree({
               </p>
             </div>
             {!readOnly && (
-              <Button size="sm" onClick={onCreateSession} disabled={!connected}>
-                <Plus className="me-1 h-3.5 w-3.5" aria-hidden />
+              <Button
+                size="sm"
+                variant="primary"
+                icon={Plus}
+                onClick={onCreateSession}
+                disabled={!connected}
+              >
                 New session
               </Button>
             )}
@@ -1244,53 +1237,36 @@ export function SessionTree({
         )}
       </div>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => {
           if (!open) setConfirm(null);
         }}
-      >
-        <AlertDialogContent
-          onOpenAutoFocus={() => {
-            const previous = document.activeElement;
-            confirmReturn.current = previous instanceof HTMLElement ? previous : null;
-          }}
-          onCloseAutoFocus={(event) => {
-            const previous = confirmReturn.current;
-            confirmReturn.current = null;
-            if (!confirmed.current) {
-              if (previous?.isConnected) {
-                event.preventDefault();
-                previous.focus();
-              }
-              return;
-            }
-            confirmed.current = false;
-            // Focus went back to a menu item that no longer exists, which
-            // leaves it on the page body, and typing went nowhere. The
-            // terminal is where the next keystroke belongs.
-            event.preventDefault();
-            getTerminalHandle()?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{confirm?.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => {
-                confirmed.current = true;
-                confirm?.run();
-              }}
-            >
-              {confirm?.action}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        initialFocus={() => {
+          const previous = document.activeElement;
+          confirmReturn.current = previous instanceof HTMLElement ? previous : null;
+          return true;
+        }}
+        finalFocus={() => {
+          const previous = confirmReturn.current;
+          confirmReturn.current = null;
+          if (!confirmed.current) return previous?.isConnected ? previous : true;
+          confirmed.current = false;
+          // Focus went back to a menu item that no longer exists, which
+          // leaves it on the page body, and typing went nowhere. The
+          // terminal is where the next keystroke belongs.
+          getTerminalHandle()?.focus();
+          return false;
+        }}
+        title={confirm?.title}
+        description={confirm?.description}
+        confirmLabel={confirm?.action}
+        tone="danger"
+        onConfirm={() => {
+          confirmed.current = true;
+          confirm?.run();
+        }}
+      />
 
       {paneDrag &&
         createPortal(

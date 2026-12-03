@@ -1,18 +1,7 @@
 import { useRef, useState } from "react";
 import { CircleAlert, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
 import type { UserDocumentName } from "@/protocol";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
+import { Button, ConfirmDialog, toast } from "@/shared/ui/kit";
 import { importMessage, readImportFile, type ImportCandidate } from "./settingsImport";
 import type { DocumentIssue } from "./settingsSchema";
 import { useUserDocumentsStore } from "./userDocumentsStore";
@@ -114,8 +103,6 @@ export function DocumentImport({
       <Button
         ref={importRef}
         size="sm"
-        variant="outline"
-        className="pointer-coarse:h-11"
         aria-label={ariaLabel}
         onClick={() => inputRef.current?.click()}
       >
@@ -129,62 +116,37 @@ export function DocumentImport({
         onChange={(event) => void pick(event)}
       />
 
-      <AlertDialog
-        open={candidate !== null}
+      <ConfirmDialog
+        open={candidate !== null && !!message}
         onOpenChange={(open) => {
           if (!open && !importing) setCandidate(null);
         }}
+        // Opened from the file picker, not a trigger. Back to Import.
+        finalFocus={importRef}
+        title={message?.title}
+        description={message?.description}
+        cancelLabel={canImport ? "Cancel" : "Close"}
+        confirmLabel={
+          !canImport
+            ? undefined
+            : importing
+              ? "Importing…"
+              : candidate?.name === "settings"
+                ? "Import settings"
+                : "Import keybindings"
+        }
+        busy={importing}
+        // Stay open while it saves, and on a failure.
+        closeOnConfirm={false}
+        onConfirm={() => void confirmImport()}
       >
-        {candidate && message && (
-          <AlertDialogContent
-            onCloseAutoFocus={(event) => {
-              // Opened from the file picker, not a trigger, so Radix would
-              // leave focus on the body. Back to Import instead.
-              event.preventDefault();
-              importRef.current?.focus();
-            }}
-          >
-            <AlertDialogHeader>
-              <AlertDialogTitle className="break-words">{message.title}</AlertDialogTitle>
-              <AlertDialogDescription className="text-pretty">
-                {message.description}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <IssueList issues={candidate.check.issues} />
-            {importError && (
-              <p role="alert" className="text-[13px] leading-5 text-destructive text-pretty">
-                {importError}
-              </p>
-            )}
-            <AlertDialogFooter>
-              {canImport ? (
-                <>
-                  <AlertDialogCancel disabled={importing} className="pointer-coarse:h-11">
-                    Cancel
-                  </AlertDialogCancel>
-                  <AlertDialogAction
-                    disabled={importing}
-                    className="pointer-coarse:h-11"
-                    onClick={(event) => {
-                      // Stay open while it saves, and on a failure.
-                      event.preventDefault();
-                      void confirmImport();
-                    }}
-                  >
-                    {importing
-                      ? "Importing…"
-                      : candidate.name === "settings"
-                        ? "Import settings"
-                        : "Import keybindings"}
-                  </AlertDialogAction>
-                </>
-              ) : (
-                <AlertDialogCancel className="pointer-coarse:h-11">Close</AlertDialogCancel>
-              )}
-            </AlertDialogFooter>
-          </AlertDialogContent>
+        {candidate && <IssueList issues={candidate.check.issues} />}
+        {importError && (
+          <p role="alert" className="text-[13px] leading-5 text-destructive text-pretty">
+            {importError}
+          </p>
         )}
-      </AlertDialog>
+      </ConfirmDialog>
     </>
   );
 }

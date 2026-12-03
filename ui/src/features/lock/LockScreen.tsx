@@ -1,19 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Label } from "@/components/ui/Label";
-import { Fingerprint, Loader2, Lock } from "lucide-react";
-import { toast } from "sonner";
+import { Button, ConfirmDialog, Spinner, TextInput, toast } from "@/shared/ui/kit";
+import { Fingerprint, Lock } from "lucide-react";
 import { wipe } from "./lockEnvelope";
 import {
   eraseDevice,
@@ -161,7 +148,7 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
         />
         {busy && (
           <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            <Spinner />
             Checking…
           </p>
         )}
@@ -174,11 +161,10 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
 
       {passkey && prfSupport() === "available" && (
         <Button
-          variant="outline"
+          icon={Fingerprint}
           disabled={busy}
           onClick={() => void unlockWithPasskey(passkey.id)}
         >
-          <Fingerprint className="h-4 w-4" aria-hidden />
           Use a passkey
         </Button>
       )}
@@ -198,57 +184,37 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
           variant="ghost"
           size="sm"
           disabled={busy || erasing}
-          className="text-xs text-muted-foreground hover:text-destructive"
           onClick={() => setConfirmingErase(true)}
         >
           Erase this device and start over
         </Button>
       </div>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmingErase}
         onOpenChange={(open) => {
           if (!open && !erasing) setConfirmingErase(false);
         }}
+        title="Erase this device?"
+        description="This browser forgets its token, and the lock goes with it. Nothing on the machine changes. Your sessions keep running, and signing in again takes only the token."
+        cancelLabel="Keep trying"
+        confirmLabel={erasing ? "Erasing…" : "Erase this device"}
+        tone="danger"
+        busy={erasing}
+        confirmDisabled={confirmText.trim().toUpperCase() !== "ERASE"}
+        closeOnConfirm={false}
+        onConfirm={() => void handleErase()}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Erase this device?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This browser forgets its token, and the lock goes with it. Nothing on the machine
-              changes. Your sessions keep running, and signing in again takes only the token.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="lock-erase-confirm" className="text-xs">
-              Type ERASE to confirm
-            </Label>
-            <Input
-              id="lock-erase-confirm"
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="characters"
-              placeholder="ERASE"
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={erasing} className="h-11">
-              Keep trying
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                void handleErase();
-              }}
-              disabled={erasing || confirmText.trim().toUpperCase() !== "ERASE"}
-              className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {erasing ? "Erasing…" : "Erase this device"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <TextInput
+          id="lock-erase-confirm"
+          label="Type ERASE to confirm"
+          value={confirmText}
+          onChange={(e) => setConfirmText(e.target.value)}
+          autoComplete="off"
+          autoCapitalize="characters"
+          placeholder="ERASE"
+        />
+      </ConfirmDialog>
     </div>
   );
 }

@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "@/protocol";
 import type { RepositoryClient } from "@/features/repository/repositoryRequest";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogFooter,
-  AlertDialogCancel,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/shared/ui/kit";
 import { deleteFileEntries } from "./fileDelete";
 
 export interface DeleteTarget {
@@ -65,54 +56,48 @@ export function FileDeleteDialog({
     }
   };
   return (
-    <AlertDialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <AlertDialogContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onReturnFocus();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            Delete{" "}
-            {target.entries.length === 1
-              ? target.entries[0]!.name
-              : `${target.entries.length} items`}
-            ?
-          </AlertDialogTitle>
-          <AlertDialogDescription className="break-all">
-            {target.entries.length === 1
-              ? target.entries[0]!.type === "directory"
-                ? "Folder and all its contents will be permanently deleted."
-                : "This item will be permanently deleted."
-              : "Selected items and folder contents will be permanently deleted."}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <ul className="max-h-48 overflow-auto text-sm">
-          {target.entries.map((entry) => (
-            <li key={entry.path} className="break-all">
-              {entry.path}
-            </li>
-          ))}
-        </ul>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {deleted > 0 ? `${deleted} of ${target.entries.length} items deleted. ` : ""}
-            {error} Refresh folder before trying again.
-          </p>
-        )}
-        <p role="status" className="sr-only">
-          {pending ? `${deleted} of ${target.entries.length} items deleted` : ""}
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && !pending && onClose()}
+      finalFocus={() => {
+        onReturnFocus();
+        return false;
+      }}
+      title={`Delete ${
+        target.entries.length === 1 ? target.entries[0]!.name : `${target.entries.length} items`
+      }?`}
+      description={
+        <span className="break-all">
+          {target.entries.length === 1
+            ? target.entries[0]!.type === "directory"
+              ? "Folder and all its contents will be permanently deleted."
+              : "This item will be permanently deleted."
+            : "Selected items and folder contents will be permanently deleted."}
+        </span>
+      }
+      cancelLabel={error ? "Close" : "Cancel"}
+      confirmLabel={error ? undefined : pending ? "Deleting…" : "Delete"}
+      tone="danger"
+      busy={pending}
+      closeOnConfirm={false}
+      onConfirm={() => void remove()}
+    >
+      <ul className="max-h-48 overflow-auto text-sm">
+        {target.entries.map((entry) => (
+          <li key={entry.path} className="break-all">
+            {entry.path}
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {deleted > 0 ? `${deleted} of ${target.entries.length} items deleted. ` : ""}
+          {error} Refresh folder before trying again.
         </p>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>{error ? "Close" : "Cancel"}</AlertDialogCancel>
-          {!error && (
-            <Button variant="destructive" disabled={pending} onClick={() => void remove()}>
-              {pending ? "Deleting…" : "Delete"}
-            </Button>
-          )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      )}
+      <p role="status" className="sr-only">
+        {pending ? `${deleted} of ${target.entries.length} items deleted` : ""}
+      </p>
+    </ConfirmDialog>
   );
 }

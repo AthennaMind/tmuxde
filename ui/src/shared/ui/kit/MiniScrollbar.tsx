@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "@/shared/utils";
+import { cx } from "./cx";
 
 /** Smallest the thumb is allowed to get, so a long list stays grabbable. */
 const MIN_THUMB_PX = 28;
@@ -47,8 +47,8 @@ function scrollGeometry(target: HTMLElement | null, vertical: boolean) {
     if (typeof ResizeObserver !== "undefined") {
       observer = new ResizeObserver(notify);
       observer.observe(target);
-      // The content, not just the box: a Radix viewport wraps its children in
-      // a div, and that is the node whose height actually changes.
+      // The content, not just the box: a ScrollArea viewport wraps its
+      // children in a div, and that is the node whose height actually changes.
       const content = target.firstElementChild;
       if (content) observer.observe(content);
     }
@@ -84,12 +84,10 @@ function scrollGeometry(target: HTMLElement | null, vertical: boolean) {
 /**
  * A thin overlay scrollbar for any scrolling element.
  *
- * The app had no scroll affordance on touch at all. Radix's `ScrollArea` is
- * configured `type="auto"`, but its bar is a 10px inset track that only some
- * panels use, and the rest of the app scrolls raw `overflow-y-auto` divs whose
- * native bar mobile browsers do not draw. So every list — sessions, files,
- * settings, the pane sheet — was a surface with no sign that there was anything
- * below the fold, and nothing to drag.
+ * The app had no scroll affordance on touch at all. Most of the app scrolls
+ * raw `overflow-y-auto` divs whose native bar mobile browsers do not draw. So
+ * every list (sessions, files, settings, the pane sheet) was a surface with no
+ * sign that there was anything below the fold, and nothing to drag.
  *
  * Deliberately an *overlay*: it is positioned over the content rather than
  * taking layout width, so adding one never reflows the thing it decorates and
@@ -234,7 +232,7 @@ export function MiniScrollbar({ target, orientation = "vertical", className }: M
       ref={measureRail}
       data-mini-scrollbar={orientation}
       aria-hidden
-      className={cn(
+      className={cx(
         "pointer-events-none absolute z-10 transition-opacity duration-200",
         vertical ? "inset-y-0.5 right-0.5 w-1.5" : "inset-x-0.5 bottom-0.5 h-1.5",
         // Hover is a desktop-only affordance and costs touch nothing.
@@ -247,13 +245,13 @@ export function MiniScrollbar({ target, orientation = "vertical", className }: M
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className={cn(
+        className={cx(
           // `touch-none` for the reason every scrollbar has it: the drag is
           // ours, and letting the UA start a pan first makes preventDefault a
           // no-op on iOS.
-          "absolute touch-none rounded-full bg-muted-foreground/50 transition-colors",
+          "absolute touch-none rounded-full transition-colors",
           visible && "pointer-events-auto",
-          dragging ? "bg-muted-foreground" : "hover:bg-muted-foreground/80",
+          dragging ? "bg-text-muted" : "bg-text-muted/50 hover:bg-text-muted/80",
           vertical ? "inset-x-0" : "inset-y-0",
         )}
         style={

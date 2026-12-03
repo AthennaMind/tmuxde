@@ -31,8 +31,8 @@ import {
  * ## Why "every pair" is now true
  *
  * It was not. The scheme reader took `:root` and `.dark` and stopped there,
- * which skipped the shadcn alias block entirely — and that block is what every
- * shadcn component in `components/ui` is written against. It held exactly one
+ * which skipped the shadcn alias block entirely — and that block is what most
+ * feature code is still written against. It held exactly one
  * literal colour, `--destructive-foreground`, and that colour was 2.72:1 on
  * `--destructive` in dark mode for as long as it existed. A test whose
  * docstring promises coverage it does not have is worse than no test, because

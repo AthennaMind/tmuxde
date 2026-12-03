@@ -9,7 +9,7 @@ import {
   type PaneBorder,
   type ResizeDirection,
 } from "./paneGridLayout";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 /** Hit strip of a border in px, centred on the 2px gap between cells. */
 const STRIP = 8;
@@ -190,7 +190,7 @@ export function GridBorders({
             aria-valuemax={value.max}
             aria-valuetext={`${value.now} ${vertical ? "columns" : "rows"}`}
             aria-keyshortcuts={`${back} ${forward} Shift+${back} Shift+${forward} Escape`}
-            className={cn(
+            className={cx(
               "group/border absolute z-20 flex touch-none select-none items-center justify-center rounded-[2px]",
               "focus-visible:outline-2 focus-visible:outline-ring",
               vertical ? "cursor-col-resize" : "cursor-row-resize",
@@ -278,10 +278,12 @@ export function GridBorders({
           >
             <span
               aria-hidden
-              className={cn(
-                "pointer-events-none rounded-full bg-primary opacity-0 group-hover/border:opacity-60 group-focus-visible/border:opacity-100 forced-colors:bg-[Highlight]",
+              className={cx(
+                "pointer-events-none rounded-full bg-primary forced-colors:bg-[Highlight]",
                 vertical ? "h-full w-0.5" : "h-0.5 w-full",
-                moving && "opacity-100 group-hover/border:opacity-100",
+                moving
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/border:opacity-60 group-focus-visible/border:opacity-100",
               )}
             />
           </div>

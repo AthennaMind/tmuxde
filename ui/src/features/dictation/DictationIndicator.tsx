@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useDictationStore } from "./dictationStore";
 import { cancelDictation, stopDictation } from "./dictation";
 
@@ -14,7 +14,7 @@ function LevelMeter({ level }: { level: number }) {
       {BARS.map((threshold, i) => (
         <span
           key={threshold}
-          className={cn(
+          className={cx(
             "w-1 rounded-full transition-colors",
             loudness >= threshold ? "bg-destructive" : "bg-muted-foreground/30",
           )}

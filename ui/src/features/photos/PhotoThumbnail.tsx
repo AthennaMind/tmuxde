@@ -1,12 +1,12 @@
 import { ImageOff } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useFileObjectUrl } from "@/features/files/useFileObjectUrl";
 
 export function PhotoThumbnail({ path, className }: { path: string; className?: string }) {
   const { url, loading } = useFileObjectUrl(path);
   return (
     <span
-      className={cn(
+      className={cx(
         "flex shrink-0 items-center justify-center overflow-hidden rounded bg-muted",
         className,
       )}

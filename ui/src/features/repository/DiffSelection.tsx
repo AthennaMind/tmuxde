@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/shared/ui/kit";
 
 interface SelectionInfo {
   range: Range;
@@ -81,9 +81,8 @@ export function DiffSelection({
       {children}
       {selected && (
         <Button
-          size="sm"
-          variant="outline"
-          className="absolute z-10 h-7 rounded-full bg-popover px-2.5 shadow-md"
+          size="xs"
+          className="absolute z-10"
           style={{ left: selected.left, top: selected.top }}
           onMouseDown={(e) => e.preventDefault()}
           onClick={begin}

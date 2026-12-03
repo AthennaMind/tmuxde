@@ -1,17 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { USER_DOCUMENT_EMPTY } from "@/protocol";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
+import { Button, ConfirmDialog, Kbd, toast } from "@/shared/ui/kit";
 import { formatChord } from "@/features/keybindings/chord";
 import { chordSpeech } from "@/features/keybindings/chordSpeech";
 import {
@@ -34,7 +23,6 @@ import {
   resetCommandEntries,
   type DocumentEdit,
 } from "@/features/keybindings/shortcutEdit";
-import { Kbd } from "@/features/palette/PalettePrimitives";
 import { DocumentImport } from "./DocumentImport";
 import { exportUserDocument } from "./settingsExport";
 import { SettingsSection } from "./SettingsRows";
@@ -54,7 +42,7 @@ const SECTION_TITLE = "Keyboard shortcuts";
 type RowAction = "change" | "remove" | "reset";
 
 function toastError(result: RecorderError): void {
-  toast.error(result.text, { duration: Infinity, closeButton: true });
+  toast.error(result.text, { duration: Infinity });
 }
 
 /**
@@ -297,9 +285,7 @@ export function KeyboardShortcutsList({
           <div className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant="outline"
                 size="sm"
-                className="pointer-coarse:h-11"
                 aria-label="Export keybindings"
                 onClick={() => exportUserDocument("keybindings")}
               >
@@ -310,9 +296,7 @@ export function KeyboardShortcutsList({
             {entries !== 0 && (
               <Button
                 ref={resetAllRef}
-                variant="outline"
                 size="sm"
-                className="pointer-coarse:h-11"
                 aria-label="Reset all shortcuts"
                 onClick={() => setConfirmingReset(true)}
               >
@@ -379,49 +363,30 @@ export function KeyboardShortcutsList({
         })}
       </SettingsSection>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmingReset}
         onOpenChange={(open) => {
           if (!open && !saving) setConfirmingReset(false);
         }}
-      >
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            // No trigger element, so Radix would leave focus on the body.
-            // Reset all is gone after a reset, so fall back to the section.
-            event.preventDefault();
-            (resetAllRef.current ?? sectionRef.current)?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>Reset all shortcuts?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {entries === null
-                ? "The keybindings file has errors."
-                : entries === 1
-                  ? "The keybindings file has 1 entry."
-                  : `The keybindings file has ${entries} entries.`}{" "}
-              Resetting empties it, and every browser uses the default shortcuts again.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving} className="pointer-coarse:h-11">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={saving}
-              className="pointer-coarse:h-11"
-              onClick={(event) => {
-                // Stay open while it saves.
-                event.preventDefault();
-                void resetAll();
-              }}
-            >
-              {saving ? "Resetting…" : "Reset all shortcuts"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        // No trigger element. Reset all is gone after a reset, so fall back to the section.
+        finalFocus={() => resetAllRef.current ?? sectionRef.current}
+        title="Reset all shortcuts?"
+        description={
+          <>
+            {entries === null
+              ? "The keybindings file has errors."
+              : entries === 1
+                ? "The keybindings file has 1 entry."
+                : `The keybindings file has ${entries} entries.`}{" "}
+            Resetting empties it, and every browser uses the default shortcuts again.
+          </>
+        }
+        confirmLabel={saving ? "Resetting…" : "Reset all shortcuts"}
+        busy={saving}
+        // Stay open while it saves.
+        closeOnConfirm={false}
+        onConfirm={() => void resetAll()}
+      />
     </div>
   );
 }
@@ -466,7 +431,6 @@ function ShortcutRow({
   const verb = bindings.length ? "Change" : "Add";
   // With more than one chord, Remove names the one it takes off.
   const several = bindings.some((binding) => binding.chordKey !== primary?.chordKey);
-  const button = "pointer-coarse:h-11";
   return (
     <li className="px-4 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -500,9 +464,7 @@ function ShortcutRow({
               {recordable && (
                 <Button
                   id={actionId("change")}
-                  variant="outline"
                   size="sm"
-                  className={button}
                   aria-label={`${verb} shortcut for ${title}`}
                   aria-expanded={editing}
                   onClick={onEdit}
@@ -513,9 +475,7 @@ function ShortcutRow({
               {primary && (
                 <Button
                   id={actionId("remove")}
-                  variant="outline"
                   size="sm"
-                  className={button}
                   aria-label={
                     several
                       ? `Remove ${chordSpeech(primary.chord, platform)} from ${title}`
@@ -531,9 +491,7 @@ function ShortcutRow({
               {changed && (
                 <Button
                   id={actionId("reset")}
-                  variant="outline"
                   size="sm"
-                  className={button}
                   aria-label={`Reset ${title} to ${resetTarget(defaults)}`}
                   onClick={(event) => {
                     if (!secondClick(event)) onReset();

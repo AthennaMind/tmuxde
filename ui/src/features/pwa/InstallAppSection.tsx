@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check, Download, Share } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/shared/ui/kit";
 import {
   getInstallSnapshot,
   getServerInstallSnapshot,
@@ -106,9 +106,7 @@ export function InstallAppSection() {
         >
           {() => (
             <Button
-              variant="outline"
               size="sm"
-              className="pointer-coarse:h-11"
               onClick={async () => {
                 const outcome = await promptInstall();
                 if (outcome === "unavailable") {

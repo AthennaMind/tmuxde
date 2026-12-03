@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { toast } from "sonner";
+import { toast } from "@/shared/ui/kit";
 import { USER_DOCUMENT_NAMES, type ConnectionState, type UserDocumentName } from "@/protocol";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { readSelfHostedToken } from "@/features/connection/storageKeys";

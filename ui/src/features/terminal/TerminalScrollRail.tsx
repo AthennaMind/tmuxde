@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import {
   requestScrollState,
   resetScrollSupport,
@@ -279,7 +279,7 @@ export function TerminalScrollRail({ sessionName, className }: TerminalScrollRai
         onWheel={handleWheel}
         onKeyDown={handleKeyDown}
         onMouseEnter={requestScrollState}
-        className={cn(
+        className={cx(
           // `touch-none` for the same reason every scrollbar has it: the drag is
           // ours, and letting the UA start a pan first makes preventDefault a
           // no-op on iOS. It is also why this is a *sibling* of the gesture
@@ -296,7 +296,7 @@ export function TerminalScrollRail({ sessionName, className }: TerminalScrollRai
           className="relative w-1.5 rounded-full bg-border/40 transition-colors group-hover:bg-border/70"
         >
           <div
-            className={cn(
+            className={cx(
               "absolute inset-x-0 rounded-full transition-colors",
               dragPosition !== null
                 ? "bg-primary"

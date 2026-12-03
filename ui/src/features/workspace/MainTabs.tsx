@@ -11,13 +11,7 @@ import {
   SquareTerminal,
   X,
 } from "lucide-react";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/components/ui/ContextMenu";
-import { cn } from "@/shared/utils";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, MenuItem, cx } from "@/shared/ui/kit";
 import { RepositoryFileIcon } from "@/features/files/RepositoryFileIcon";
 import {
   inGroup,
@@ -114,139 +108,140 @@ export function MainTabs() {
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <nav
-          {...navProps}
-          aria-label="Open views"
-          className="tmuxde-main-tabs flex min-h-11 shrink-0 items-end gap-0.5 overflow-x-auto border-b px-1.5 font-chrome scrollbar-none"
-        >
-          {[
-            ...terminals.map((terminal) => (
-              <Tab
-                key={terminalViewId(terminal)}
-                {...reorderProps(terminalViewId(terminal))}
-                label={terminal.sessionName}
-                detail={machineName(terminal.machineId)}
-                title={`${terminal.sessionName} on ${machineName(terminal.machineId)}`}
-                icon={<SquareTerminal className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-                active={
-                  active === TERMINAL_TAB &&
-                  terminal.machineId === activeMachine &&
-                  terminal.sessionName === session
-                }
-                onSelect={() => openMachineSession(terminal.machineId, terminal.sessionName)}
-                onClose={() => closeTerminal(terminal.machineId, terminal.sessionName)}
-              />
-            )),
-            ...tabs.map((tab) =>
-              tab.kind === "commit" ? (
+      <ContextMenuTrigger
+        render={
+          <nav
+            {...navProps}
+            aria-label="Open views"
+            className="tmuxde-main-tabs flex min-h-11 shrink-0 items-end gap-0.5 overflow-x-auto border-b px-1.5 font-chrome scrollbar-none"
+          >
+            {[
+              ...terminals.map((terminal) => (
                 <Tab
-                  key={tab.id}
-                  {...reorderProps(tab.id)}
-                  label={tab.subject || tab.hash.slice(0, 7)}
-                  detail={[tab.subject ? tab.hash.slice(0, 7) : undefined, originName(tab)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  title={`${tab.hash.slice(0, 7)} ${tab.subject} (${machineName(tab.machineId ?? "local")})`.trim()}
-                  icon={<GitCommitHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-                  active={active === tab.id}
-                  onSelect={() => activate(tab.id)}
-                  onClose={() => {
-                    closeTab(tab.id);
-                    activateView(useMainTabsStore.getState().active);
-                  }}
-                />
-              ) : tab.kind === "graph" || tab.kind === "changes" ? (
-                <Tab
-                  key={tab.id}
-                  {...reorderProps(tab.id)}
-                  label={tab.kind === "graph" ? "Graph" : "Current changes"}
-                  detail={[
-                    tab.contextPath.replace(/\/+$/, "").split("/").pop() || tab.contextPath,
-                    originName(tab),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  title={`${tab.kind === "graph" ? "Graph" : "Current changes"} of ${tab.contextPath}`}
-                  icon={
-                    tab.kind === "graph" ? (
-                      <GitGraph className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                    ) : (
-                      <GitCompareArrows className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                    )
+                  key={terminalViewId(terminal)}
+                  {...reorderProps(terminalViewId(terminal))}
+                  label={terminal.sessionName}
+                  detail={machineName(terminal.machineId)}
+                  title={`${terminal.sessionName} on ${machineName(terminal.machineId)}`}
+                  icon={<SquareTerminal className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                  active={
+                    active === TERMINAL_TAB &&
+                    terminal.machineId === activeMachine &&
+                    terminal.sessionName === session
                   }
-                  active={active === tab.id}
-                  onSelect={() => activate(tab.id)}
-                  onClose={() => {
-                    closeTab(tab.id);
-                    activateView(useMainTabsStore.getState().active);
-                  }}
+                  onSelect={() => openMachineSession(terminal.machineId, terminal.sessionName)}
+                  onClose={() => closeTerminal(terminal.machineId, terminal.sessionName)}
                 />
-              ) : tab.kind === "settings" ? (
-                <Tab
-                  key={tab.id}
-                  {...reorderProps(tab.id)}
-                  label="Settings"
-                  icon={<Settings className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-                  active={active === tab.id}
-                  onSelect={() => activate(tab.id)}
-                  onClose={() => {
-                    closeTab(tab.id);
-                    activateView(useMainTabsStore.getState().active);
-                  }}
-                />
-              ) : tab.kind === "overview" ? (
-                <Tab
-                  key={tab.id}
-                  {...reorderProps(tab.id)}
-                  label="Overview"
-                  icon={<LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-                  active={active === tab.id}
-                  onSelect={() => activate(tab.id)}
-                  onClose={() => {
-                    closeTab(tab.id);
-                    activateView(useMainTabsStore.getState().active);
-                  }}
-                />
-              ) : (
-                <Tab
-                  key={tab.id}
-                  {...reorderProps(tab.id)}
-                  label={`${tabLabel(tab)}${!tab.scope && draftModified(drafts[draftKey(tab.machineId, tab.path)]) ? " *" : ""}`}
-                  detail={[tab.scope ? SCOPE_SHORT[tab.scope] : undefined, originName(tab)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  title={tab.scope ? `${tab.path} (${tab.scope} changes)` : tab.path}
-                  icon={<RepositoryFileIcon path={tab.path} className="h-3.5 w-3.5" />}
-                  active={active === tab.id}
-                  onSelect={() => activate(tab.id)}
-                  onClose={() => {
-                    closeTab(tab.id);
-                    activateView(useMainTabsStore.getState().active);
-                  }}
-                />
+              )),
+              ...tabs.map((tab) =>
+                tab.kind === "commit" ? (
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label={tab.subject || tab.hash.slice(0, 7)}
+                    detail={[tab.subject ? tab.hash.slice(0, 7) : undefined, originName(tab)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    title={`${tab.hash.slice(0, 7)} ${tab.subject} (${machineName(tab.machineId ?? "local")})`.trim()}
+                    icon={<GitCommitHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
+                ) : tab.kind === "graph" || tab.kind === "changes" ? (
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label={tab.kind === "graph" ? "Graph" : "Current changes"}
+                    detail={[
+                      tab.contextPath.replace(/\/+$/, "").split("/").pop() || tab.contextPath,
+                      originName(tab),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    title={`${tab.kind === "graph" ? "Graph" : "Current changes"} of ${tab.contextPath}`}
+                    icon={
+                      tab.kind === "graph" ? (
+                        <GitGraph className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      ) : (
+                        <GitCompareArrows className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      )
+                    }
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
+                ) : tab.kind === "settings" ? (
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label="Settings"
+                    icon={<Settings className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
+                ) : tab.kind === "overview" ? (
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label="Overview"
+                    icon={<LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
+                ) : (
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label={`${tabLabel(tab)}${!tab.scope && draftModified(drafts[draftKey(tab.machineId, tab.path)]) ? " *" : ""}`}
+                    detail={[tab.scope ? SCOPE_SHORT[tab.scope] : undefined, originName(tab)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    title={tab.scope ? `${tab.path} (${tab.scope} changes)` : tab.path}
+                    icon={<RepositoryFileIcon path={tab.path} size="sm" />}
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
+                ),
               ),
-            ),
-          ].sort((a, b) => order.indexOf(String(a.key)) - order.indexOf(String(b.key)))}
-          <span id={reorderHelp} className="sr-only">
-            Drag to reorder, or press Alt+ArrowLeft or Alt+ArrowRight.
-            {terminalsFirst && " Terminal tabs stay first. Reorder within each group."}
-          </span>
-          <span className="sr-only" role="status">
-            {announcement}
-          </span>
-          <CommentComposer machine={activeMachine} workspaceReview />
-        </nav>
-      </ContextMenuTrigger>
-      {/* Portalled out of the row, so it does not inherit the face. */}
-      <ContextMenuContent className="min-w-40 font-chrome text-[13px]">
-        <ContextMenuItem onSelect={() => closeTabs("all")}>Close all</ContextMenuItem>
-        <ContextMenuItem disabled={!has("diffs")} onSelect={() => closeTabs("diffs")}>
+            ].sort((a, b) => order.indexOf(String(a.key)) - order.indexOf(String(b.key)))}
+            <span id={reorderHelp} className="sr-only">
+              Drag to reorder, or press Alt+ArrowLeft or Alt+ArrowRight.
+              {terminalsFirst && " Terminal tabs stay first. Reorder within each group."}
+            </span>
+            <span className="sr-only" role="status">
+              {announcement}
+            </span>
+            <CommentComposer machine={activeMachine} workspaceReview />
+          </nav>
+        }
+      />
+      <ContextMenuContent>
+        <MenuItem onSelect={() => closeTabs("all")}>Close all</MenuItem>
+        <MenuItem disabled={!has("diffs")} onSelect={() => closeTabs("diffs")}>
           Close diffs
-        </ContextMenuItem>
-        <ContextMenuItem disabled={!has("files")} onSelect={() => closeTabs("files")}>
+        </MenuItem>
+        <MenuItem disabled={!has("files")} onSelect={() => closeTabs("files")}>
           Close files
-        </ContextMenuItem>
+        </MenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -280,7 +275,7 @@ function Tab({
   return (
     <div
       data-view-id={id}
-      className={cn(
+      className={cx(
         "group relative -mb-px flex h-9 max-w-64 shrink-0 items-center rounded-t-md border border-b-0 text-[13px]",
         dragging && "opacity-40",
         dropSide === "before" &&
@@ -308,7 +303,7 @@ function Tab({
         aria-current={active ? "page" : undefined}
         title={title ?? label}
         onClick={onSelect}
-        className={cn(
+        className={cx(
           "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           onClose ? "ps-3 pe-1" : "px-3",
         )}
@@ -325,7 +320,7 @@ function Tab({
           aria-label={`Close ${label}`}
           title="Close"
           onClick={onClose}
-          className={cn(
+          className={cx(
             "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             !active && "opacity-0 group-hover:opacity-100",
           )}

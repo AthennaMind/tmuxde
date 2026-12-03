@@ -1,17 +1,7 @@
 import type { ReactNode } from "react";
-import { Command } from "cmdk";
 import { Check } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { CommandItem, EmptyState, Kbd, cx } from "@/shared/ui/kit";
 import { splitHighlight, type Range } from "./paletteMatch";
-
-/** Outer panel radius 22px, 8px padding, so rows sit at 14px. */
-export const LIST_CLASS = "min-h-0 flex-1 overflow-y-auto overscroll-contain p-2";
-
-export const GROUP_CLASS =
-  "[&_[cmdk-group-heading]]:select-none [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:leading-4 [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground";
-
-export const ROW_CLASS =
-  "group flex min-h-11 cursor-pointer select-none items-center gap-3 rounded-[0.875rem] px-3 py-2 text-sm text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground";
 
 export const CONTROL_CLASS =
   "transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
@@ -29,28 +19,6 @@ export interface PaletteItem {
   current?: boolean;
   destructive?: boolean;
   run: () => void;
-}
-
-export function Kbd({
-  children,
-  className,
-  ...props
-}: {
-  children: ReactNode;
-  className?: string;
-  "aria-hidden"?: boolean;
-}) {
-  return (
-    <kbd
-      {...props}
-      className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-foreground/[0.06] px-1.5 font-mono text-[11px] leading-none text-muted-foreground ring-1 ring-inset ring-foreground/10",
-        className,
-      )}
-    >
-      {children}
-    </kbd>
-  );
 }
 
 export function Highlight({ text, ranges }: { text: string; ranges: readonly Range[] }) {
@@ -78,20 +46,20 @@ export function PaletteRow({
   ranges?: readonly Range[];
 }) {
   return (
-    <Command.Item value={item.id} onSelect={item.run} title={item.detail} className={ROW_CLASS}>
+    <CommandItem value={item.id} onSelect={item.run} title={item.detail}>
       <span
         aria-hidden
-        className={cn(
+        className={cx(
           "flex size-[18px] shrink-0 items-center justify-center [&_svg]:size-[18px]",
           item.destructive
             ? "text-destructive"
-            : "text-muted-foreground group-data-[selected=true]:text-accent-foreground",
+            : "text-muted-foreground group-data-selected:text-accent-foreground",
         )}
       >
         {item.icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={cn("block truncate", item.mono ? "font-chrome" : "font-medium")}>
+        <span className={cx("block truncate", item.mono ? "font-chrome" : "font-medium")}>
           <Highlight text={item.label} ranges={ranges} />
         </span>
         {item.detail && (
@@ -113,7 +81,7 @@ export function PaletteRow({
           ))}
         </span>
       )}
-    </Command.Item>
+    </CommandItem>
   );
 }
 
@@ -124,23 +92,7 @@ export function PaletteEmpty({
   children: ReactNode;
   action?: { label: string; onClick: () => void };
 }) {
-  return (
-    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-      <p className="text-sm text-muted-foreground">{children}</p>
-      {action && (
-        <button
-          type="button"
-          onClick={action.onClick}
-          className={cn(
-            "min-h-10 rounded-xl bg-accent px-4 text-sm font-medium text-accent-foreground",
-            CONTROL_CLASS,
-          )}
-        >
-          {action.label}
-        </button>
-      )}
-    </div>
-  );
+  return <EmptyState title={children} action={action} />;
 }
 
 /** One line: context on the leading side, key hints trailing on desktop. */
@@ -180,7 +132,7 @@ export function ContextLine({ parts }: { parts: (string | null | undefined)[] })
               ·
             </span>
           )}
-          <span className={cn("truncate", index > 0 && "font-chrome")}>{part}</span>
+          <span className={cx("truncate", index > 0 && "font-chrome")}>{part}</span>
         </span>
       ))}
     </>

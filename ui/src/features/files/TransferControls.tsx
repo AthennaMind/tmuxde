@@ -1,16 +1,6 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Download, Upload, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
+import { Button, ConfirmDialog, IconButton } from "@/shared/ui/kit";
 import { machineId } from "@/features/connection/machineContext";
 import { uploadLimit } from "./fileUpload";
 import { formatFileSize } from "./fileUtils";
@@ -26,16 +16,13 @@ import {
 
 export function DownloadButton({ path, target = machineId() }: { path: string; target?: string }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-11 w-11 shrink-0"
-      aria-label={`Download ${path.split("/").pop()}`}
+    <IconButton
+      size="lg"
+      icon={Download}
+      label={`Download ${path.split("/").pop()}`}
       title="Download"
       onClick={() => startDownload(path, target)}
-    >
-      <Download className="h-4 w-4" aria-hidden />
-    </Button>
+    />
   );
 }
 
@@ -83,17 +70,14 @@ export function UploadControl({
   return (
     <>
       {showButton && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-11 w-11 shrink-0"
-          aria-label="Upload files"
+        <IconButton
+          size="lg"
+          icon={Upload}
+          label="Upload files"
           title={`Upload to ${directory}`}
           disabled={!allowed}
           onClick={() => open()}
-        >
-          <Upload className="h-4 w-4" aria-hidden />
-        </Button>
+        />
       )}
       <input
         ref={input}
@@ -108,48 +92,41 @@ export function UploadControl({
           event.target.value = "";
         }}
       />
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Upload {files.length} {files.length === 1 ? "file" : "files"}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Destination: {destination.name}
-              <br />
-              <span className="break-all font-mono">{destination.path}</span>
-              <br />
-              Existing files with matching names will be replaced after upload completes. Limit:{" "}
-              {limitLabel} per file.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <ul className="max-h-48 overflow-auto text-sm">
-            {files.map((file, index) => (
-              <li key={index} className="flex gap-2 py-1">
-                <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
-              </li>
-            ))}
-          </ul>
-          {oversized && (
-            <p role="alert" className="text-sm text-destructive">
-              Choose files no larger than {limitLabel}.
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={oversized}
-              onClick={() => {
-                startUploads(files, destination.path, destination.machine);
-                setConfirmOpen(false);
-              }}
-            >
-              Upload
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Upload ${files.length} ${files.length === 1 ? "file" : "files"}?`}
+        description={
+          <>
+            Destination: {destination.name}
+            <br />
+            <span className="break-all font-mono">{destination.path}</span>
+            <br />
+            Existing files with matching names will be replaced after upload completes. Limit:{" "}
+            {limitLabel} per file.
+          </>
+        }
+        confirmLabel="Upload"
+        confirmDisabled={oversized}
+        onConfirm={() => {
+          startUploads(files, destination.path, destination.machine);
+          setConfirmOpen(false);
+        }}
+      >
+        <ul className="max-h-48 overflow-auto text-sm">
+          {files.map((file, index) => (
+            <li key={index} className="flex gap-2 py-1">
+              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+              <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
+            </li>
+          ))}
+        </ul>
+        {oversized && (
+          <p role="alert" className="text-sm text-destructive">
+            Choose files no larger than {limitLabel}.
+          </p>
+        )}
+      </ConfirmDialog>
     </>
   );
 }
@@ -200,15 +177,12 @@ export function TransferPanel() {
                     {name}
                   </span>
                   {busy && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-10 w-10"
-                      aria-label={`Cancel ${name}`}
+                    <IconButton
+                      size="lg"
+                      icon={X}
+                      label={`Cancel ${name}`}
                       onClick={() => cancelTransfer(item.id)}
-                    >
-                      <X className="h-4 w-4" aria-hidden />
-                    </Button>
+                    />
                   )}
                 </div>
                 <p

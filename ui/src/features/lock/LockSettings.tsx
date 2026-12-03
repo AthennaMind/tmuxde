@@ -1,18 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Label } from "@/components/ui/Label";
-import { toast } from "sonner";
+import { Button, ConfirmDialog, SegmentedControl, TextInput, toast } from "@/shared/ui/kit";
 import { wipe } from "./lockEnvelope";
 import {
   addFactor,
@@ -25,12 +12,7 @@ import {
 import { duringCeremony, lockNow } from "./lockController";
 import { enrollPasskeyFactor, prfSupport } from "./passkeyPrf";
 import { isEnrolled, isUnlocked } from "./unlocked";
-import {
-  Segmented,
-  SettingsRow,
-  SettingsSection,
-  SwitchRow,
-} from "@/features/settings/SettingsRows";
+import { SettingsRow, SettingsSection, SwitchRow } from "@/features/settings/SettingsRows";
 import { LockEnrollDialog } from "./LockEnrollDialog";
 
 const IDLE_OPTIONS = [1, 5, 15, 60, 0] as const;
@@ -146,7 +128,7 @@ export function LockSettings() {
       >
         <SettingsRow label="PIN" hint="Not set" textLabel>
           {() => (
-            <Button size="sm" className="pointer-coarse:h-11" onClick={() => setEnrolling(true)}>
+            <Button size="sm" variant="primary" onClick={() => setEnrolling(true)}>
               Set a PIN
             </Button>
           )}
@@ -167,8 +149,10 @@ export function LockSettings() {
     <SettingsSection title="Device lock">
       <SettingsRow label="Lock after" hint="Time without input before the app locks." textLabel>
         {(ids) => (
-          <Segmented
-            ids={ids}
+          <SegmentedControl
+            name={ids.controlId}
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
             value={record.idleMinutes}
             onChange={(minutes) => void patch({ idleMinutes: minutes })}
             options={IDLE_OPTIONS.map((minutes) => ({
@@ -215,10 +199,9 @@ export function LockSettings() {
                         <span className="text-muted-foreground">, added {added}</span>
                       </span>
                       <Button
-                        variant="ghost"
+                        variant="danger"
                         size="sm"
                         aria-label={`Remove ${factor.label ?? "passkey"} added ${added}`}
-                        className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive pointer-coarse:h-11"
                         onClick={() => void drop(factor.id)}
                       >
                         Remove
@@ -229,13 +212,7 @@ export function LockSettings() {
               </ul>
             )}
             {support === "available" ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="pointer-coarse:h-11"
-                disabled={busy}
-                onClick={() => void addPasskey()}
-              >
+              <Button size="sm" disabled={busy} onClick={() => void addPasskey()}>
                 Add a passkey
               </Button>
             ) : (
@@ -251,12 +228,7 @@ export function LockSettings() {
 
       <SettingsRow label="Lock now" hint="Your tmux sessions keep running." textLabel>
         {() => (
-          <Button
-            size="sm"
-            variant="outline"
-            className="pointer-coarse:h-11"
-            onClick={() => lockNow("manual")}
-          >
+          <Button size="sm" onClick={() => lockNow("manual")}>
             Lock now
           </Button>
         )}
@@ -270,8 +242,7 @@ export function LockSettings() {
         {() => (
           <Button
             size="sm"
-            variant="outline"
-            className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive pointer-coarse:h-11"
+            variant="danger"
             onClick={() => {
               setConfirmText("");
               setConfirmingErase(true);
@@ -282,51 +253,31 @@ export function LockSettings() {
         )}
       </SettingsRow>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirmingErase}
         onOpenChange={(open) => {
           if (!open && !erasing) setConfirmingErase(false);
         }}
+        title="Erase this device?"
+        description="Every key and cached session list in this browser goes, along with the lock itself. There is no recovery. You sign in again with the relay token. Your tmux sessions keep running."
+        cancelLabel="Keep it"
+        confirmLabel={erasing ? "Erasing…" : "Erase this device"}
+        tone="danger"
+        busy={erasing}
+        confirmDisabled={confirmText.trim().toUpperCase() !== "ERASE"}
+        closeOnConfirm={false}
+        onConfirm={() => void erase()}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Erase this device?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Every key and cached session list in this browser goes, along with the lock itself.
-              There is no recovery. You sign in again with the relay token. Your tmux sessions keep
-              running.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="erase-confirm" className="text-xs">
-              Type ERASE to confirm
-            </Label>
-            <Input
-              id="erase-confirm"
-              value={confirmText}
-              onChange={(e) => setConfirmText(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="characters"
-              placeholder="ERASE"
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={erasing} className="h-11">
-              Keep it
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                void erase();
-              }}
-              disabled={erasing || confirmText.trim().toUpperCase() !== "ERASE"}
-              className="h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {erasing ? "Erasing…" : "Erase this device"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <TextInput
+          id="erase-confirm"
+          label="Type ERASE to confirm"
+          value={confirmText}
+          onChange={(e) => setConfirmText(e.target.value)}
+          autoComplete="off"
+          autoCapitalize="characters"
+          placeholder="ERASE"
+        />
+      </ConfirmDialog>
     </SettingsSection>
   );
 }

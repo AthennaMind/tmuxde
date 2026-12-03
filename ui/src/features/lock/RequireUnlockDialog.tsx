@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/Dialog";
-import { toast } from "sonner";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle, toast } from "@/shared/ui/kit";
 import { readLockRecord, unlockWithPin } from "./lockStore";
 import { PinPad } from "./PinPad";
 
@@ -60,34 +53,32 @@ export function RequireUnlockDialog({
   return (
     <Dialog
       open={open}
+      size="sm"
       onOpenChange={(next) => {
         if (!next) setPin("");
         onOpenChange(next);
       }}
+      initialFocus={() => {
+        void readLockRecord().then((r) => setLength(r?.pinLength ?? 6));
+        return true;
+      }}
     >
-      <DialogContent
-        className="sm:max-w-xs"
-        onOpenAutoFocus={() => {
-          void readLockRecord().then((r) => setLength(r?.pinLength ?? 6));
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Enter your PIN</DialogTitle>
-          <DialogDescription>
-            You asked to be re-prompted before opening{" "}
-            <span className="font-mono">{sessionName}</span>.
-          </DialogDescription>
-        </DialogHeader>
-        <PinPad
-          length={length}
-          value={pin}
-          onChange={setPin}
-          onComplete={(value) => void submit(value)}
-          disabled={busy}
-          label="Enter your PIN"
-          autoFocus
-        />
-      </DialogContent>
+      <DialogHeader>
+        <DialogTitle>Enter your PIN</DialogTitle>
+        <DialogDescription>
+          You asked to be re-prompted before opening{" "}
+          <span className="font-mono">{sessionName}</span>.
+        </DialogDescription>
+      </DialogHeader>
+      <PinPad
+        length={length}
+        value={pin}
+        onChange={setPin}
+        onComplete={(value) => void submit(value)}
+        disabled={busy}
+        label="Enter your PIN"
+        autoFocus
+      />
     </Dialog>
   );
 }

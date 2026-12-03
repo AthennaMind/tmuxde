@@ -21,8 +21,7 @@ import { DownloadButton, UploadControl } from "@/features/files/TransferControls
 import { useTransferStore } from "@/features/files/transferStore";
 import { machineId } from "@/features/connection/machineContext";
 import type { FileEntry } from "@/protocol";
-import { cn } from "@/shared/utils";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton, cx } from "@/shared/ui/kit";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { GroupedHistory } from "./GroupedHistory";
 import { lazyComponent } from "@/shared/lazyComponent";
@@ -92,7 +91,7 @@ export function RepositoryBrowser({
       aria-label="Repository browser"
       // Ctrl with -, = and 0 size the code here. See fontZoom.ts.
       data-zoom-surface="code"
-      className={cn(
+      className={cx(
         "flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background",
         className,
       )}
@@ -126,17 +125,7 @@ export function RepositoryBrowser({
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-11 w-11 shrink-0"
-      onClick={onClose}
-      aria-label="Close files"
-    >
-      <X className="h-4 w-4" />
-    </Button>
-  );
+  return <IconButton size="lg" icon={X} label="Close files" onClick={onClose} />;
 }
 
 function BrowserContents({
@@ -339,7 +328,7 @@ function BrowserContents({
       onClick={() => {
         navigate({ ...view, tab: value, preview: null, commit: null, changesPath: null });
       }}
-      className={cn(
+      className={cx(
         "flex min-h-12 items-center gap-2 border-b-2 px-4 text-sm font-medium",
         tab === value
           ? "border-primary text-foreground"
@@ -375,43 +364,33 @@ function BrowserContents({
           {tabs.map(tabButton)}
         </div>
         <div className="flex items-center">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11"
+          <IconButton
+            size="lg"
+            icon={ArrowLeft}
+            label="Go back"
+            title="Go back"
             onClick={back}
             disabled={!canBack}
-            aria-label="Go back"
-            title="Go back"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11"
+          />
+          <IconButton
+            size="lg"
+            icon={ArrowRight}
+            label="Go forward"
+            title="Go forward"
             onClick={forward}
             disabled={!canForward}
-            aria-label="Go forward"
-            title="Go forward"
-          >
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11"
+          />
+          <IconButton
+            size="lg"
+            icon={RefreshCw}
+            label="Refresh"
+            title="Refresh"
+            spinning={spinning}
             onClick={() => {
               setRefresh((value) => value + 1);
               setRefreshing(true);
             }}
-            aria-label="Refresh"
-            title="Refresh"
-          >
-            <RefreshCw
-              className={cn("h-4 w-4", spinning && "animate-spin motion-reduce:animate-none")}
-            />
-          </Button>
+          />
           {onClose && <CloseButton onClose={onClose} />}
         </div>
       </div>
@@ -434,10 +413,10 @@ function BrowserContents({
                 <div className="flex shrink-0 items-center gap-1 border-b px-2">
                   <Button
                     variant="ghost"
-                    className="h-11 shrink-0 gap-1 px-2"
+                    size="lg"
+                    icon={ArrowLeft}
                     onClick={() => (canBack ? back() : navigate({ ...view, preview: null }))}
                   >
-                    <ArrowLeft className="h-4 w-4" />
                     Back
                   </Button>
                   <RepositoryFileIcon path={preview.path} />
@@ -449,30 +428,24 @@ function BrowserContents({
                   </span>
                   {!preview.scope && <DownloadButton path={preview.path} />}
                   {markdown && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-11 w-11 aria-pressed:bg-accent aria-pressed:text-foreground"
-                      aria-label="Render Markdown"
-                      aria-pressed={rendered}
+                    <IconButton
+                      size="lg"
+                      icon={BookOpen}
+                      label="Render Markdown"
                       title="Render Markdown"
+                      pressed={rendered}
                       onClick={() => setRendered(!rendered)}
-                    >
-                      <BookOpen className={cn("h-4 w-4", rendered && "text-primary")} />
-                    </Button>
+                    />
                   )}
                   {!showRendered && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-11 w-11 aria-pressed:bg-accent aria-pressed:text-foreground"
-                      aria-label="Wrap lines"
-                      aria-pressed={wrap}
+                    <IconButton
+                      size="lg"
+                      icon={WrapText}
+                      label="Wrap lines"
                       title="Wrap lines"
+                      pressed={wrap}
                       onClick={() => setWrap(!wrap)}
-                    >
-                      <WrapText className={cn("h-4 w-4", wrap && "text-primary")} />
-                    </Button>
+                    />
                   )}
                 </div>
                 <div className="shrink-0 border-b bg-muted/30 px-3 py-2">
@@ -516,12 +489,12 @@ function BrowserContents({
                 <div className="flex shrink-0 items-center gap-1 border-b px-2">
                   <Button
                     variant="ghost"
-                    className="h-11 shrink-0 gap-1 px-2"
+                    size="lg"
+                    icon={ArrowLeft}
                     onClick={() =>
                       canBack ? back() : navigate({ ...view, commit: null, changesPath: null })
                     }
                   >
-                    <ArrowLeft className="h-4 w-4" />
                     Back
                   </Button>
                   <GitCommitHorizontal
@@ -534,17 +507,14 @@ function BrowserContents({
                   >
                     {commit.subject || commitResult?.commit.subject || commit.hash.slice(0, 7)}
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-11 w-11"
-                    aria-label="Wrap lines"
-                    aria-pressed={wrap}
+                  <IconButton
+                    size="lg"
+                    icon={WrapText}
+                    label="Wrap lines"
                     title="Wrap lines"
+                    pressed={wrap}
                     onClick={() => setWrap(!wrap)}
-                  >
-                    <WrapText className={cn("h-4 w-4", wrap && "text-primary")} />
-                  </Button>
+                  />
                 </div>
                 {!historySupported ? (
                   <Notice>Update tmuxde on this machine to browse history.</Notice>
@@ -569,14 +539,12 @@ function BrowserContents({
                     <Breadcrumbs path={path ?? context.path} go={go} moves={moves} />
                   </div>
                   {(["file", "folder"] as const).map((kind) => {
-                    const Icon = kind === "file" ? FilePlus : FolderPlus;
                     return (
-                      <Button
+                      <IconButton
                         key={kind}
-                        variant="ghost"
-                        size="icon"
-                        className="h-11 w-11 shrink-0"
-                        aria-label={`New ${kind}`}
+                        size="lg"
+                        icon={kind === "file" ? FilePlus : FolderPlus}
+                        label={`New ${kind}`}
                         title={`New ${kind}`}
                         disabled={!canCreate}
                         onClick={() =>
@@ -588,9 +556,7 @@ function BrowserContents({
                             client,
                           })
                         }
-                      >
-                        <Icon className="h-4 w-4" aria-hidden />
-                      </Button>
+                      />
                     );
                   })}
                   <UploadControl directory={path ?? context.path} />
@@ -723,7 +689,7 @@ function Breadcrumbs({
               title={target}
               {...moves.dropProps(target)}
               onClick={() => go(target)}
-              className={cn(
+              className={cx(
                 "min-h-11 max-w-48 truncate px-2 font-mono hover:text-primary",
                 moves.over === target &&
                   "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary",
@@ -754,7 +720,7 @@ function FileRow({
     <li
       {...moves.dragProps(entry)}
       {...moves.dropProps(isDirectory ? entry.path : null)}
-      className={cn(
+      className={cx(
         "flex items-center",
         moves.over === entry.path &&
           "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary",
@@ -778,15 +744,12 @@ function FileRow({
         )}
       </button>
       {moves.allowed && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-11 w-11 shrink-0"
-          aria-label={`Move ${entry.name}`}
+        <IconButton
+          size="lg"
+          icon={FolderInput}
+          label={`Move ${entry.name}`}
           onClick={() => moves.setSelection(entry)}
-        >
-          <FolderInput className="h-4 w-4" aria-hidden />
-        </Button>
+        />
       )}
       {entry.type === "file" && <DownloadButton path={entry.path} />}
     </li>

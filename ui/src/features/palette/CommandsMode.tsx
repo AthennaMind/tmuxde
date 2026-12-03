@@ -1,12 +1,10 @@
-import { Command } from "cmdk";
 import { Terminal } from "lucide-react";
 import { matchPalette, type Range } from "./paletteMatch";
 import { chordLabel } from "@/features/keybindings/shortcutLabel";
 import { sendCommand } from "@/features/terminal/sendCommand";
+import { CommandGroup, CommandList } from "@/shared/ui/kit";
 import {
   ContextLine,
-  GROUP_CLASS,
-  LIST_CLASS,
   PaletteEmpty,
   PaletteFooter,
   PaletteRow,
@@ -66,25 +64,25 @@ export function CommandsMode() {
 
   return (
     <>
-      <Command.List className={LIST_CLASS} aria-label="Commands">
+      <CommandList aria-label="Commands">
         {total === 0 && !run && (
           <PaletteEmpty>
             {command ? `No commands match “${command}”.` : "Nothing to do here yet."}
           </PaletteEmpty>
         )}
         {visible.map(({ group, items }) => (
-          <Command.Group key={group.id} heading={group.heading} className={GROUP_CLASS}>
+          <CommandGroup key={group.id} heading={group.heading}>
             {items.map(({ item, ranges }) => (
               <PaletteRow key={item.id} item={item} ranges={ranges} />
             ))}
-          </Command.Group>
+          </CommandGroup>
         ))}
         {run && (
-          <Command.Group heading="Shell" className={GROUP_CLASS}>
+          <CommandGroup heading="Shell">
             <PaletteRow item={run} />
-          </Command.Group>
+          </CommandGroup>
         )}
-      </Command.List>
+      </CommandList>
       <PaletteFooter
         left={<ContextLine parts={[context.machine, context.session, context.folder]} />}
         right={

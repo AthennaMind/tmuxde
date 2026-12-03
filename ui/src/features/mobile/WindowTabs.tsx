@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, LayoutGrid, Maximize2 } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { getRelayClient } from "@/features/connection/useWebsocket";
 import { selectStripEntry } from "@/features/terminal/stripController";
 import { resolveStrip } from "@/features/terminal/switchStrip";
@@ -172,7 +172,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
     strip.kind === "window" ? "Windows" : strip.kind === "pane" ? "Panes" : "Sessions";
 
   return (
-    <div className={cn("flex min-h-11 shrink-0 items-center gap-1 px-2 border-b", className)}>
+    <div className={cx("flex min-h-11 shrink-0 items-center gap-1 px-2 border-b", className)}>
       {showStrip ? (
         <div
           ref={listRef}
@@ -206,7 +206,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
                 {...(strip.kind === "window" ? longPress(entry.key) : {})}
               >
                 <span
-                  className={cn(
+                  className={cx(
                     "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                     isActive
                       ? "bg-primary text-primary-foreground"

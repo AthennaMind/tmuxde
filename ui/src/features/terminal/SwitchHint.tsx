@@ -21,7 +21,7 @@ export function SwitchHint() {
       aria-atomic="true"
     >
       {hint && (
-        <span className="animate-in fade-in zoom-in-95 rounded-full bg-foreground/85 px-3 py-1 text-xs font-medium text-background shadow-lg backdrop-blur-sm">
+        <span className="animate-enter rounded-full bg-foreground/85 px-3 py-1 text-xs font-medium text-background shadow-lg backdrop-blur-sm">
           {hint}
         </span>
       )}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef } from "react";
-import * as PopoverPrimitive from "@radix-ui/react-popover";
+import { Popover, PopoverContent, type VirtualAnchor } from "@/shared/ui/kit";
 import { paneCellName, gridAspect } from "./paneGridLayout";
 import { TerminalScreen } from "@/features/terminal/TerminalScreen";
 import { previewKey, useTerminalPreviewStore, watchPreview } from "./terminalPreviewStore";
@@ -58,21 +58,20 @@ export function PanePeek({
   }, [peek]);
   // Beside the whole grid at the cell's height, so the popover never covers
   // the other cells of the window.
-  const anchor = useMemo(() => {
+  const anchor = useMemo((): VirtualAnchor | null => {
     const cell = peek?.anchor;
-    if (!cell) return { current: null };
+    if (!cell) return null;
     return {
-      current: {
-        getBoundingClientRect: () => {
-          const own = cell.getBoundingClientRect();
-          const grid = cell.closest("[role=group]")?.getBoundingClientRect() ?? own;
-          return DOMRect.fromRect({
-            x: grid.left,
-            y: own.top,
-            width: grid.width,
-            height: own.height,
-          });
-        },
+      contextElement: cell,
+      getBoundingClientRect: () => {
+        const own = cell.getBoundingClientRect();
+        const grid = cell.closest("[role=group]")?.getBoundingClientRect() ?? own;
+        return DOMRect.fromRect({
+          x: grid.left,
+          y: own.top,
+          width: grid.width,
+          height: own.height,
+        });
       },
     };
   }, [peek?.anchor]);
@@ -89,93 +88,95 @@ export function PanePeek({
   const name = peek ? paneCellName(peek.pane) : "";
 
   return (
-    <PopoverPrimitive.Root
+    <Popover
       open={!!peek}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(open, details) => {
+        if (open) return;
+        // A touch focuses the pressed cell when the finger lifts, after a
+        // long press opened the peek. That cell is not focus going away.
+        const target = (details.event as FocusEvent).relatedTarget ?? details.event.target;
+        if (
+          details.reason === "focus-out" &&
+          target instanceof Node &&
+          peek?.anchor.contains(target)
+        ) {
+          details.cancel();
+          return;
+        }
+        onClose();
       }}
     >
-      <PopoverPrimitive.Anchor virtualRef={anchor} />
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          ref={contentRef}
-          side="right"
-          align="start"
-          sideOffset={6}
-          collisionPadding={8}
-          hideWhenDetached
-          style={{ width: `max(20rem, min(44rem, calc(65dvh * ${aspect})))` }}
-          aria-label={`Peek at pane ${peek?.pane.index ?? ""}`}
-          onOpenAutoFocus={(event) => {
-            if (peek?.via !== "key") event.preventDefault();
-          }}
-          onCloseAutoFocus={(event) => {
+      <PopoverContent
+        ref={contentRef}
+        anchor={anchor}
+        side="right"
+        align="start"
+        sideOffset={6}
+        collisionPadding={8}
+        style={{ width: `max(20rem, min(44rem, calc(65dvh * ${aspect})))` }}
+        aria-label={`Peek at pane ${peek?.pane.index ?? ""}`}
+        initialFocus={peek?.via === "key"}
+        finalFocus={() => {
+          const was = last.current;
+          if (was?.via !== "key") return false;
+          // Back to the cell, unless focus already went somewhere else.
+          const active = document.activeElement;
+          if (!active || active === document.body || contentRef.current?.contains(active)) {
+            returnFocus(was.pane.id);
+          }
+          return false;
+        }}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") onPointerLeave();
+        }}
+        onKeyDown={(event) => {
+          const p =
+            (event.key === "p" || event.key === "P") &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey;
+          if (p) {
             event.preventDefault();
-            const was = last.current;
-            if (was?.via !== "key") return;
-            // Back to the cell, unless focus already went somewhere else.
-            const active = document.activeElement;
-            if (!active || active === document.body || contentRef.current?.contains(active)) {
-              returnFocus(was.pane.id);
-            }
+            onClose();
+          }
+        }}
+        className="flex max-w-[min(calc(100vw-1rem),var(--available-width))] flex-col font-chrome"
+      >
+        <div className="flex min-w-0 items-center gap-1.5 border-b px-2.5 py-1.5 text-xs leading-4 text-muted-foreground">
+          {peek && <ProcessIcon command={peek.pane.command} size="sm" />}
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+        </div>
+        <div
+          role="region"
+          tabIndex={0}
+          aria-label={`Terminal preview of pane ${peek?.pane.index ?? ""}`}
+          aria-busy={supported && connected && !frame}
+          className="relative w-full overflow-hidden bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          style={{
+            aspectRatio: aspect,
+            maxHeight: "min(65dvh, calc(var(--available-height) - 3.5rem))",
           }}
-          // A touch focuses the pressed cell when the finger lifts, after a
-          // long press opened the peek. That cell is not focus going away.
-          onFocusOutside={(event) => {
-            if (peek?.anchor.contains(event.target as Node)) event.preventDefault();
-          }}
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") onPointerLeave();
-          }}
-          onKeyDown={(event) => {
-            const p =
-              (event.key === "p" || event.key === "P") &&
-              !event.altKey &&
-              !event.ctrlKey &&
-              !event.metaKey;
-            if (p) {
-              event.preventDefault();
-              onClose();
-            }
-          }}
-          className="z-[var(--z-modal)] flex w-[44rem] max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-width))] flex-col overflow-hidden rounded-md border bg-popover font-chrome text-popover-foreground shadow-[var(--shadow-float)] outline-none motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0"
         >
-          <div className="flex min-w-0 items-center gap-1.5 border-b px-2.5 py-1.5 text-xs leading-4 text-muted-foreground">
-            {peek && <ProcessIcon command={peek.pane.command} className="h-3.5 w-3.5" />}
-            <span className="min-w-0 flex-1 truncate">{name}</span>
-          </div>
-          <div
-            role="region"
-            tabIndex={0}
-            aria-label={`Terminal preview of pane ${peek?.pane.index ?? ""}`}
-            aria-busy={supported && connected && !frame}
-            className="relative w-full overflow-hidden bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            style={{
-              aspectRatio: aspect,
-              maxHeight: "min(65dvh, calc(var(--radix-popover-content-available-height) - 3.5rem))",
-            }}
-          >
-            {status ? (
-              <p
-                role="status"
-                className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-muted-foreground"
-              >
-                {status}
-              </p>
-            ) : (
-              frame && (
-                <>
-                  <TerminalScreen frame={frame} />
-                  <pre className="sr-only" aria-live="off">
-                    {frame.content.replace(SGR_ESCAPES, "")}
-                  </pre>
-                </>
-              )
-            )}
-          </div>
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
+          {status ? (
+            <p
+              role="status"
+              className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-muted-foreground"
+            >
+              {status}
+            </p>
+          ) : (
+            frame && (
+              <>
+                <TerminalScreen frame={frame} />
+                <pre className="sr-only" aria-live="off">
+                  {frame.content.replace(SGR_ESCAPES, "")}
+                </pre>
+              </>
+            )
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

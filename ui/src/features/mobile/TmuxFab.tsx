@@ -14,27 +14,17 @@ import {
   LogOut,
   Trash2,
 } from "lucide-react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/Sheet";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import {
+  Button,
+  ConfirmDialog,
   Dialog,
-  DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/Dialog";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { cn } from "@/shared/utils";
+  Sheet,
+  TextInput,
+  cx,
+} from "@/shared/ui/kit";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { useUiStore } from "@/features/workspace/uiStore";
@@ -253,96 +243,84 @@ export function TmuxFab() {
     <>
       {/* Action sheet with tabs */}
       <Sheet open={fabOpen} onOpenChange={setFabOpen}>
-        <SheetContent side="bottom">
-          <SheetHeader className="pb-2">
-            <SheetTitle className="text-sm">Tmux Actions</SheetTitle>
-          </SheetHeader>
+        <DialogHeader>
+          <DialogTitle>Tmux Actions</DialogTitle>
+        </DialogHeader>
 
-          {/* Tab bar */}
-          <div className="mb-3 flex gap-1">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                  activeTab === tab.id
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent",
-                )}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        {/* Tab bar */}
+        <div className="flex gap-1">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              className={cx(
+                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                activeTab === tab.id
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent",
+              )}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {currentActions.map((item) => (
-              <Button
-                key={item.label}
-                variant={"variant" in item ? (item.variant as "destructive") : "outline"}
-                className="flex h-auto items-center gap-2 px-3 py-2.5 text-xs justify-start"
-                disabled={!connected}
-                onClick={item.action}
-              >
-                <item.icon className="h-4 w-4" />
-                {item.label}
-              </Button>
-            ))}
-          </div>
-        </SheetContent>
+        <div className="grid grid-cols-2 gap-2">
+          {currentActions.map((item) => (
+            <Button
+              key={item.label}
+              variant={"variant" in item ? "danger" : "secondary"}
+              size="lg"
+              icon={item.icon}
+              justify="start"
+              disabled={!connected}
+              onClick={item.action}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
       </Sheet>
 
       {/* Kill pane / kill window sit next to harmless actions, so they confirm
           first — same contract as killing a session from the session list. */}
-      <AlertDialog
+      <ConfirmDialog
         open={pendingConfirm !== null}
         onOpenChange={(open) => {
           if (!open) setPendingConfirm(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{pendingConfirm?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{pendingConfirm?.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => pendingConfirm?.run()}
-            >
-              {pendingConfirm?.confirmLabel}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={pendingConfirm?.title}
+        description={pendingConfirm?.description}
+        confirmLabel={pendingConfirm?.confirmLabel}
+        tone="danger"
+        onConfirm={() => pendingConfirm?.run()}
+      />
 
-      <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-base">Rename window</DialogTitle>
-          </DialogHeader>
-          <Input
-            value={renameValue}
-            onChange={(e) => setRenameValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleRenameSubmit();
-            }}
-            placeholder="Window name"
-            aria-label="Window name"
-            autoFocus
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleRenameSubmit} disabled={!connected || !renameValue.trim()}>
-              Rename
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen} size="sm">
+        <DialogHeader>
+          <DialogTitle>Rename window</DialogTitle>
+        </DialogHeader>
+        <TextInput
+          value={renameValue}
+          onChange={(e) => setRenameValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleRenameSubmit();
+          }}
+          placeholder="Window name"
+          aria-label="Window name"
+          autoFocus
+        />
+        <DialogFooter>
+          <Button onClick={() => setRenameOpen(false)}>Cancel</Button>
+          <Button
+            variant="primary"
+            onClick={handleRenameSubmit}
+            disabled={!connected || !renameValue.trim()}
+          >
+            Rename
+          </Button>
+        </DialogFooter>
       </Dialog>
     </>
   );

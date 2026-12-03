@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 export function CommentImagePreview({ file, className }: { file: File; className?: string }) {
   const ref = useRef<HTMLImageElement>(null);
@@ -8,7 +8,5 @@ export function CommentImagePreview({ file, className }: { file: File; className
     if (ref.current) ref.current.src = src;
     return () => URL.revokeObjectURL(src);
   }, [file]);
-  return (
-    <img ref={ref} alt="Attached screenshot" className={cn("rounded object-cover", className)} />
-  );
+  return <img ref={ref} alt="Attached screenshot" className={cx("object-cover", className)} />;
 }

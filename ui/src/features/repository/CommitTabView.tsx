@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { GitCommitHorizontal, WrapText, X } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useMainTabsStore, type CommitTab } from "@/features/workspace/mainTabsStore";
@@ -26,7 +26,7 @@ export function CommitTabView({ tab, className }: { tab: CommitTab; className?: 
       // Ctrl with -, = and 0 size the code here. See fontZoom.ts.
       data-zoom-surface="code"
       // Desk distance code sizes for `text-code`. See globals.css.
-      className={cn(
+      className={cx(
         "flex min-h-0 min-w-0 flex-col bg-background [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
         className,
       )}
@@ -41,7 +41,7 @@ export function CommitTabView({ tab, className }: { tab: CommitTab; className?: 
         )}
         <span className="flex-1" />
         <HeaderButton label="Wrap lines" pressed={wrap} onClick={() => setWrap(!wrap)}>
-          <WrapText className={cn("h-4 w-4", wrap && "text-primary")} />
+          <WrapText className={cx("h-4 w-4", wrap && "text-primary")} />
         </HeaderButton>
         <HeaderButton label="Close" onClick={() => closeTab(tab.id)}>
           <X className="h-4 w-4" />

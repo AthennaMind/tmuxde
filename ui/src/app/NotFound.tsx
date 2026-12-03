@@ -1,6 +1,5 @@
-import { Link } from "react-router";
 import { Compass } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/shared/ui/kit";
 
 /**
  * The app's 404, the catch all route.
@@ -21,8 +20,8 @@ export function NotFound() {
       <p className="mt-2 max-w-md text-sm text-muted-foreground">
         The link may be old, or the address may have a typo in it.
       </p>
-      <Button asChild className="mt-6 h-11">
-        <Link to="/login">Go to TmuxDE</Link>
+      <Button to="/login" variant="primary" size="lg" className="mt-6">
+        Go to TmuxDE
       </Button>
     </div>
   );

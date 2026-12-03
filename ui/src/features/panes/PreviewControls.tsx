@@ -1,11 +1,5 @@
 import { useEffect, useId } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/Select";
+import { Select } from "@/shared/ui/kit";
 import { configurePreviews } from "./terminalPreviewStore";
 
 const SIZES = [
@@ -29,18 +23,15 @@ export function PreviewControls({
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <label htmlFor={sizeId}>Preview size</label>
-      <Select value={size} onValueChange={setSize}>
-        <SelectTrigger id={sizeId} className="w-28 text-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent align="end">
-          {SIZES.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Select
+        id={sizeId}
+        size="sm"
+        align="end"
+        className="w-28"
+        value={size}
+        onValueChange={setSize}
+        options={SIZES}
+      />
     </div>
   );
 }

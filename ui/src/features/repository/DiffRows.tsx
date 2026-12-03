@@ -5,7 +5,7 @@ import { DiffSelection } from "./DiffSelection";
 import { useCommentComposer } from "@/features/files/commentContext";
 import { memo, useMemo, useEffect, useRef } from "react";
 import { MessageSquarePlus, MessageSquare } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { lazyComponent } from "@/shared/lazyComponent";
 import { machineId } from "@/features/connection/machineContext";
 import { RepositorySyntaxLine } from "./RepositorySyntaxLine";
@@ -138,7 +138,7 @@ function PatchRows({ path, oldPath, scope, root, jump, rows, tokens, digits }: C
         type="button"
         aria-label={label}
         title={label}
-        className={cn(
+        className={cx(
           "flex w-6 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:opacity-100",
           existing ? "text-primary" : "text-muted-foreground opacity-50 group-hover:opacity-100",
         )}
@@ -194,7 +194,7 @@ export const DiffRows = memo(function DiffRows({
 }) {
   const gutter = { width: `calc(${digits}ch + 0.75rem)` };
   return rows.map((row) => (
-    <div key={row.index} className={cn("group flex", ROW_COLORS[row.kind])}>
+    <div key={row.index} className={cx("group flex", ROW_COLORS[row.kind])}>
       <span
         aria-hidden
         // In `ch`, so the gutter grows with the code zoom.

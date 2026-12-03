@@ -4,8 +4,7 @@ import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { useComments, empty } from "./commentStore";
 import { CommentContext, type AgentComment, type CommentImage } from "./commentContext";
 import { CornerDownLeft, Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { Button, Dialog, DialogHeader, DialogTitle } from "@/shared/ui/kit";
 import { get } from "@/features/connection/relayRegistry";
 import { machineId } from "@/features/connection/machineContext";
 import { useConnectionStore } from "@/features/connection/connectionStore";
@@ -248,8 +247,7 @@ function ScopedComposer({
       {workspaceReview && comments.length > 0 && (
         <Button
           size="sm"
-          variant="outline"
-          className="sticky right-0 ms-auto shrink-0 self-center rounded-full bg-background"
+          className="sticky right-0 ms-auto self-center"
           onClick={() => {
             setPreview(null);
             setDeliveryError("");
@@ -262,6 +260,9 @@ function ScopedComposer({
       )}
       <Dialog
         open={!!draft || (batchOpen && comments.length > 0)}
+        size="sm"
+        busy={sending}
+        onPaste={draft ? pasteImage : undefined}
         onOpenChange={(open) => {
           if (!open && !sending) {
             setBatchOpen(false);
@@ -271,16 +272,12 @@ function ScopedComposer({
         }}
       >
         {(draft || batchOpen) && (
-          <DialogContent
-            onPaste={draft ? pasteImage : undefined}
-            inert={sending}
-            aria-busy={sending}
-            aria-describedby={undefined}
-            className="max-h-[90dvh] overflow-y-auto w-[calc(100%-1.5rem)] max-w-sm gap-3 rounded-2xl p-4 shadow-xl sm:rounded-2xl"
-          >
-            <DialogTitle className="pr-7 text-base">
-              {draft ? (editing ? "Edit agent comment" : "Agent comment") : "Review batch"}
-            </DialogTitle>
+          <>
+            <DialogHeader>
+              <DialogTitle>
+                {draft ? (editing ? "Edit agent comment" : "Agent comment") : "Review batch"}
+              </DialogTitle>
+            </DialogHeader>
             {draft ? (
               <>
                 <div
@@ -465,7 +462,11 @@ function ScopedComposer({
                       {!!c.images.length && (
                         <div className="flex flex-wrap gap-1">
                           {c.images.map((img) => (
-                            <CommentImagePreview key={img.id} file={img.file} className="size-12" />
+                            <CommentImagePreview
+                              key={img.id}
+                              file={img.file}
+                              className="size-12 rounded"
+                            />
                           ))}
                         </div>
                       )}
@@ -519,25 +520,14 @@ function ScopedComposer({
             )}
             {prompt.length > 32768 && <p role="alert">Shorten prompt to 32768 characters.</p>}
             <div className="flex justify-end gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="rounded-lg"
-                disabled={!canSend}
-                onClick={() => send(false)}
-              >
+              <Button size="sm" disabled={!canSend} onClick={() => send(false)}>
                 Paste only
               </Button>
-              <Button
-                size="sm"
-                className="rounded-lg"
-                disabled={!canSend}
-                onClick={() => send(true)}
-              >
+              <Button size="sm" variant="primary" disabled={!canSend} onClick={() => send(true)}>
                 Paste and Enter <CornerDownLeft size={14} />
               </Button>
             </div>
-          </DialogContent>
+          </>
         )}
       </Dialog>
     </>

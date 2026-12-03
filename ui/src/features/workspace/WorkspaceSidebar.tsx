@@ -9,7 +9,7 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import { MachineContent } from "./MachineWorkspace";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import type { ConnectionState } from "@/protocol";
 import { getRelayClient } from "@/features/connection/useWebsocket";
 import { usePhotoHistory } from "@/features/photos/usePhotoHistory";
@@ -188,9 +188,9 @@ export function WorkspaceSidebar({ onCreateSession }: { onCreateSession: () => v
         </div>
       </nav>
 
-      <div className={cn("min-h-0 flex", collapsed && "hidden")}>
+      <div className={cx("min-h-0", collapsed ? "hidden" : "flex")}>
         <SidebarPanel>
-          <div className={cn("min-h-0 flex-1 flex-col", view === "sessions" ? "flex" : "hidden")}>
+          <div className={cx("min-h-0 flex-1 flex-col", view === "sessions" ? "flex" : "hidden")}>
             <MachinesTree
               onCreateSession={onCreateSession}
               visible={!collapsed && view === "sessions"}
@@ -276,7 +276,7 @@ function RailButton({
       aria-pressed={active}
       title={label}
       onClick={onClick}
-      className={cn(
+      className={cx(
         "relative flex h-9 w-9 items-center justify-center rounded-md transition-colors",
         active
           ? "bg-accent text-foreground"
@@ -340,7 +340,7 @@ function RailConnection() {
     >
       <span
         aria-hidden
-        className={cn(
+        className={cx(
           "h-2.5 w-2.5 rounded-full",
           dot.color,
           status !== "connected" &&

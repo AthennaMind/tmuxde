@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CircleAlert, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { chordKey, formatChord, type Chord } from "@/features/keybindings/chord";
 import { chordSpeech } from "@/features/keybindings/chordSpeech";
 import { COMMAND_INFO, type CommandId } from "@/features/keybindings/commandIds";
@@ -17,8 +16,8 @@ import {
   takesKeyFromShell,
   type ShortcutChange,
 } from "@/features/keybindings/shortcutEdit";
-import { cn } from "@/shared/utils";
-import { Segmented, settingsFocus } from "./SettingsRows";
+import { Button, SegmentedControl, cx } from "@/shared/ui/kit";
+import { settingsFocus } from "./SettingsRows";
 
 export interface RecordedShortcut {
   chord: Chord;
@@ -187,7 +186,7 @@ export function ShortcutRecorder({
             onKeyDown={onKeyDown}
             onFocus={hold}
             onBlur={release}
-            className={cn(
+            className={cx(
               "h-9 w-48 rounded-md border border-input bg-background px-3 font-mono text-sm text-foreground caret-transparent placeholder:font-sans placeholder:text-muted-foreground pointer-coarse:h-11",
               settingsFocus,
             )}
@@ -200,8 +199,10 @@ export function ShortcutRecorder({
           >
             Works in
           </span>
-          <Segmented
-            ids={scopeIds}
+          <SegmentedControl
+            name={scopeIds.controlId}
+            aria-labelledby={scopeIds.labelId}
+            aria-describedby={scopeIds.hintId}
             value={scope}
             onChange={setPickedScope}
             options={BINDING_SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
@@ -239,10 +240,10 @@ export function ShortcutRecorder({
       )}
 
       <div className="flex gap-2">
-        <Button size="sm" className="pointer-coarse:h-11" disabled={saving} onClick={submit}>
+        <Button size="sm" variant="primary" disabled={saving} onClick={submit}>
           {saving ? "Saving…" : "Save"}
         </Button>
-        <Button variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onCancel}>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel
         </Button>
       </div>

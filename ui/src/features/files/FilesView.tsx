@@ -30,12 +30,11 @@ import { UploadControl, type UploadPicker } from "./TransferControls";
 import { startDownload, useTransferStore } from "./transferStore";
 import { machineId } from "@/features/connection/machineContext";
 import type { FileEntry } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { Button, cx } from "@/shared/ui/kit";
 import { copyFailureReason, copyText } from "@/shared/clipboard";
 import { shortenPath } from "@/shared/tmuxLabels";
 import { useAlertStore } from "@/shared/alertStore";
 import { useUiStore } from "@/features/workspace/uiStore";
-import { Button } from "@/components/ui/Button";
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
 import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
@@ -529,7 +528,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
           <span className="flex min-w-0 items-center gap-2">
             <span
               {...moves.dropProps(root)}
-              className={cn(
+              className={cx(
                 "truncate",
                 moves.over === root && "bg-primary/15 outline outline-1 outline-primary",
               )}
@@ -574,7 +573,6 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              variant="secondary"
               size="sm"
               onClick={() => useUiStore.getState().showSidebarView("sessions")}
             >
@@ -582,7 +580,6 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
             </Button>
             <Button
               type="button"
-              variant="outline"
               size="sm"
               onClick={repo.refresh}
               disabled={!client || repo.loading}
@@ -611,7 +608,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
               onContextMenu={(event) => {
                 if (!(event.target as HTMLElement).closest("[data-row-key]")) selection.clear();
               }}
-              className={cn(
+              className={cx(
                 "min-h-0 flex-1 overflow-auto px-1.5 pb-2",
                 moves.over === root &&
                   "bg-primary/10 outline outline-1 -outline-offset-1 outline-primary",
@@ -778,7 +775,7 @@ function FolderChildren({
               path={entry.path}
               type={entry.type}
               repository={entry.repository}
-              className="h-3.5 w-3.5 shrink-0"
+              size="sm"
             />
           ),
           expandable: isDir,
@@ -796,7 +793,7 @@ function FolderChildren({
           },
           meta: change ? (
             <span
-              className={cn("w-3 text-center font-mono font-semibold", codeClass(change.code))}
+              className={cx("w-3 text-center font-mono font-semibold", codeClass(change.code))}
               aria-label={change.label}
               title={change.label}
             >
@@ -882,7 +879,7 @@ function FileTreeEntry({
               ? state.moves.dragProps(entry)
               : {})}
             {...state.moves.dropProps(entry.type === "directory" ? entry.path : null)}
-            className={cn(
+            className={cx(
               "rounded-md",
               state.moves.over === entry.path &&
                 "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary",
@@ -940,7 +937,7 @@ function Note({ children, error = false }: { children: React.ReactNode; error?: 
   return (
     <p
       role={error ? "alert" : "status"}
-      className={cn("px-3 py-4 text-sm", error ? "text-destructive" : "text-muted-foreground")}
+      className={cx("px-3 py-4 text-sm", error ? "text-destructive" : "text-muted-foreground")}
     >
       {children}
     </p>

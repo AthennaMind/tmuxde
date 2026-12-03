@@ -2,7 +2,7 @@ import type { WorkspaceChanges } from "./useWorkspaceChanges";
 import { useMemo } from "react";
 import { ChevronRight, Folder, List, ListCollapse, ListTree } from "lucide-react";
 import type { RepoResult } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { buildChangeTree, type ChangeNode } from "./repositoryTree";
 import { RepositoryFileIcon } from "@/features/files/RepositoryFileIcon";
 import { machineId } from "@/features/connection/machineContext";
@@ -78,7 +78,7 @@ export function ChangesToolbar({
 }) {
   return (
     <div
-      className={cn(
+      className={cx(
         "flex min-w-0 items-center justify-end gap-3",
         dense ? "px-3 pb-1" : "border-b px-3 pb-2",
       )}
@@ -98,7 +98,7 @@ export function ChangesToolbar({
                 group.status?.entries.some((entry) => entry.path.includes("/")),
               )
             }
-            className={cn(
+            className={cx(
               "flex shrink-0 items-center justify-center rounded text-muted-foreground enabled:hover:bg-accent/60 enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
               dense ? "h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11" : "h-11 w-11",
             )}
@@ -109,7 +109,7 @@ export function ChangesToolbar({
         <div
           role="group"
           aria-label="Changed file layout"
-          className={cn(
+          className={cx(
             "flex shrink-0 items-center",
             dense ? "gap-0.5 rounded-md bg-muted/50 p-0.5" : "gap-1",
           )}
@@ -125,7 +125,7 @@ export function ChangesToolbar({
                 title={`${label} view`}
                 aria-pressed={view === value}
                 onClick={() => onSelect(value)}
-                className={cn(
+                className={cx(
                   "flex items-center justify-center gap-2 rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   dense ? "h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11" : "min-h-11 px-3",
                   view === value
@@ -186,7 +186,7 @@ export function ChangesList({
             className={dense ? "mb-2" : "mb-3"}
           >
             <h3
-              className={cn(
+              className={cx(
                 "flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
                 // Dense lives in the sidebar, which sets the code face.
                 dense ? "px-3 py-1.5 font-chrome" : "px-4 py-2 font-sans",
@@ -285,7 +285,7 @@ function ChangeTree({
                       return next;
                     });
                   }}
-                  className={cn(
+                  className={cx(
                     "flex cursor-pointer list-none items-center gap-2 text-sm hover:bg-muted/60 [&::-webkit-details-marker]:hidden",
                     dense ? "min-h-7 px-3 py-0.5" : "min-h-11 px-4 py-2",
                   )}
@@ -345,7 +345,7 @@ function ChangeButton({
         type="button"
         onClick={() => onOpen(entry.path, scope)}
         title={entry.originalPath ? `${entry.originalPath} → ${entry.path}` : entry.path}
-        className={cn(
+        className={cx(
           "flex w-full items-center text-left hover:bg-muted/60 focus-visible:bg-muted",
           dense ? "min-h-7 gap-2 px-3 py-0.5" : "min-h-11 gap-3 px-4 py-2",
         )}

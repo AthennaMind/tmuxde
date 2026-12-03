@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { triggerHaptic } from "@/shared/haptics";
 import { getRelayClient } from "@/features/connection/useWebsocket";
 import { getTerminalHandle } from "./terminalHandle";
@@ -520,7 +520,7 @@ export function TerminalGestureSurface({ children, className }: TerminalGestureS
   return (
     <div
       ref={containerRef}
-      className={cn(
+      className={cx(
         // `touch-callout-none` is the iOS half of the same refusal the
         // `contextmenu` listener performs above: Safari raises its callout
         // without dispatching an event, so there is nothing to cancel and it

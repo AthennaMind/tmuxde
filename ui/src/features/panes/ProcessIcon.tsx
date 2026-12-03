@@ -1,6 +1,6 @@
 import { Bot, Braces, CirclePlay, GitBranch, Server, SquareTerminal } from "lucide-react";
 import { processPresentation } from "@/features/session/sessionPresentation";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 const ICONS = {
   agent: Bot,
@@ -15,11 +15,12 @@ const ICONS = {
 export function ProcessIcon({
   command,
   active,
-  className,
+  size = "md",
 }: {
   command?: string;
   active?: boolean;
-  className?: string;
+  /** sm for chrome rows, md for lists. */
+  size?: "sm" | "md";
 }) {
   const { kind } = processPresentation(command);
   const Icon = ICONS[kind];
@@ -27,11 +28,10 @@ export function ProcessIcon({
     <Icon
       aria-hidden
       strokeWidth={1.5}
-      className={cn(
-        "h-4 w-4 shrink-0 text-muted-foreground",
-        active && "text-foreground",
-        kind === "agent" && "text-primary",
-        className,
+      className={cx(
+        "shrink-0",
+        size === "sm" ? "size-3.5" : "size-4",
+        kind === "agent" ? "text-primary" : active ? "text-foreground" : "text-muted-foreground",
       )}
     />
   );

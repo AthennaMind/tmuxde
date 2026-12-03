@@ -1,6 +1,6 @@
 import { Outlet } from "react-router";
 import { ThemeProvider } from "@/theme/ThemeProvider";
-import { ToastProvider } from "./ToastProvider";
+import { Toaster } from "@/shared/ui/kit";
 import { PwaProvider } from "@/features/pwa/PwaProvider";
 
 /**
@@ -14,7 +14,7 @@ export function RootLayout() {
     <ThemeProvider defaultTheme="dark">
       <PwaProvider />
       <Outlet />
-      <ToastProvider />
+      <Toaster />
     </ThemeProvider>
   );
 }

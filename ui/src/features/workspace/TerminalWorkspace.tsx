@@ -25,7 +25,7 @@ import { PaneResizeControls } from "@/features/mobile/PaneResizeControls";
 import { TerminalGestureSurface } from "@/features/terminal/TerminalGestureSurface";
 import { SwitchHint } from "@/features/terminal/SwitchHint";
 import { DictationIndicator } from "@/features/dictation/DictationIndicator";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { getFileViewMode } from "@/features/files/fileUtils";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { useFileStore } from "@/features/files/fileStore";
@@ -231,7 +231,7 @@ export function TerminalWorkspace() {
             key={tab.id}
             tab={tab}
             active={activeTab?.id === tab.id}
-            className={cn("absolute inset-0", activeTab?.id !== tab.id && "hidden")}
+            className={cx("absolute inset-0", activeTab?.id !== tab.id && "hidden")}
           />
         ) : null,
       )}
@@ -247,7 +247,7 @@ export function TerminalWorkspace() {
         {/* Terminal tab: use visibility+absolute instead of display:none to keep xterm's
             internal renderer dimensions valid and prevent Viewport ResizeObserver crashes */}
         <div
-          className={cn(
+          className={cx(
             "h-full flex flex-col",
             mobileTab !== "terminal" && "invisible absolute inset-0 pointer-events-none",
           )}
@@ -264,7 +264,7 @@ export function TerminalWorkspace() {
                   to be split across two stacked components that fought each
                   other. See features/terminal/touchGestures.ts. */}
               <TerminalGestureSurface
-                className={cn("absolute inset-0", selectedTab && "invisible pointer-events-none")}
+                className={cx("absolute inset-0", selectedTab && "invisible pointer-events-none")}
               >
                 <MachineContent>
                   <TerminalView
@@ -301,7 +301,7 @@ export function TerminalWorkspace() {
             </div>
           </div>
         </div>
-        <div className={cn("h-full flex-col", mobileTab === "sessions" ? "flex" : "hidden")}>
+        <div className={cx("h-full flex-col", mobileTab === "sessions" ? "flex" : "hidden")}>
           {(!zenMode || mobileTab === "sessions") && (
             <MachinesTree
               onCreateSession={() => setCreateDialogOpen(true)}
@@ -309,14 +309,14 @@ export function TerminalWorkspace() {
             />
           )}
         </div>
-        <div className={cn("h-full flex-col", mobileTab === "files" ? "flex" : "hidden")}>
+        <div className={cx("h-full flex-col", mobileTab === "files" ? "flex" : "hidden")}>
           {mobileTab === "files" && (
             <MachineContent>
               <RepositoryBrowser className="min-h-0 flex-1" />
             </MachineContent>
           )}
         </div>
-        <div className={cn("h-full flex-col", mobileTab === "settings" ? "flex" : "hidden")}>
+        <div className={cx("h-full flex-col", mobileTab === "settings" ? "flex" : "hidden")}>
           {(!zenMode || mobileTab === "settings") && <SettingsPanel className="h-full" />}
         </div>
         {/* Outside the terminal tab, which turns invisible on the others, and
@@ -363,7 +363,7 @@ export function TerminalWorkspace() {
         {!zenMode && <MainTabs />}
         <div className="relative min-h-0 flex-1">
           <div
-            className={cn(
+            className={cx(
               "absolute inset-0 flex flex-col",
               tabActive && "invisible pointer-events-none",
             )}

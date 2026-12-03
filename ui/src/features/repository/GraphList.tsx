@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import type { RepoCommit } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useTreeKeyboard } from "@/features/workspace/useTreeKeyboard";
 import { RefChip } from "./CommitLog";
 import { commitAge, formatCommitDate, parseRefs } from "./commitFormat";
@@ -97,7 +97,7 @@ const GraphRowItem = memo(function GraphRowItem({
         aria-current={selected ? "true" : undefined}
         onFocus={() => onFocus(commit.hash)}
         onClick={() => onOpen(commit)}
-        className={cn(
+        className={cx(
           "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
           // A bar marks the open commit. The fill alone is too faint.
           selected

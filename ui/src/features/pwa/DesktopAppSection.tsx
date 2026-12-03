@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/shared/ui/kit";
 import { SettingsRow, SettingsSection, SwitchRow } from "@/features/settings/SettingsRows";
 import {
   changeServerInShell,
@@ -46,7 +46,7 @@ export function DesktopAppSection() {
       )}
       <SettingsRow label="Server" hint={window.location.origin} textLabel>
         {() => (
-          <Button variant="outline" size="sm" onClick={() => changeServerInShell()}>
+          <Button size="sm" onClick={() => changeServerInShell()}>
             Change server
           </Button>
         )}
@@ -68,7 +68,7 @@ export function DesktopAppSection() {
             textLabel
           >
             {() => (
-              <Button variant="outline" size="sm" onClick={() => checkForUpdatesInShell()}>
+              <Button size="sm" onClick={() => checkForUpdatesInShell()}>
                 Check now
               </Button>
             )}

@@ -6,7 +6,7 @@ import { useRouteError } from "react-router";
  * boundary.
  *
  * It renders in place of the root layout, so it cannot use anything that
- * layout provides. That rules out `ThemeProvider` and every `components/ui`
+ * layout provides. That rules out `ThemeProvider` and every kit
  * component that depends on it. The styling is inline and deliberately plain,
  * so the worst case is a legible sentence and a working button.
  */

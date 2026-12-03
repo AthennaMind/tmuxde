@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Command } from "cmdk";
 import { RepositoryFileIcon } from "@/features/files/RepositoryFileIcon";
 import { useQuickOpenQuery } from "./useQuickOpenQuery";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { isMobileViewport } from "@/shared/mobileQuery";
+import { CommandGroup, CommandItem, CommandList } from "@/shared/ui/kit";
 import { filesDisabled, useConnectionStore } from "@/features/connection/connectionStore";
 import { useMachineStore } from "@/features/connection/machineStore";
 import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
@@ -11,14 +11,7 @@ import { usePaneStore } from "@/features/panes/paneStore";
 import { relativeFile, useQuickOpenStore } from "@/features/files/quickOpenStore";
 import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
 import { useUiStore } from "@/features/workspace/uiStore";
-import {
-  ContextLine,
-  GROUP_CLASS,
-  LIST_CLASS,
-  PaletteEmpty,
-  PaletteFooter,
-  ROW_CLASS,
-} from "./PalettePrimitives";
+import { ContextLine, PaletteEmpty, PaletteFooter } from "./PalettePrimitives";
 import { usePalette } from "./paletteContext";
 
 /** Workspace context resets the queries. The typed query lives above. */
@@ -127,19 +120,13 @@ function FilesModeContent({
 
   return (
     <>
-      <Command.List className={LIST_CLASS} aria-busy={busy} aria-label="Files">
+      <CommandList aria-busy={busy} aria-label="Files">
         {paths.length > 0 && (
-          <Command.Group heading={term ? "Files" : "Recent"} className={GROUP_CLASS}>
+          <CommandGroup heading={term ? "Files" : "Recent"}>
             {paths.map((path) => {
               const slash = path.lastIndexOf("/");
               return (
-                <Command.Item
-                  key={path}
-                  value={path}
-                  onSelect={() => openFile(path)}
-                  title={path}
-                  className={ROW_CLASS}
-                >
+                <CommandItem key={path} value={path} onSelect={() => openFile(path)} title={path}>
                   <span
                     aria-hidden
                     className="flex size-[18px] shrink-0 items-center justify-center [&_svg]:size-[18px]"
@@ -154,10 +141,10 @@ function FilesModeContent({
                       </span>
                     )}
                   </span>
-                </Command.Item>
+                </CommandItem>
               );
             })}
-          </Command.Group>
+          </CommandGroup>
         )}
         {message && (
           <PaletteEmpty
@@ -168,7 +155,7 @@ function FilesModeContent({
             {message}
           </PaletteEmpty>
         )}
-      </Command.List>
+      </CommandList>
       <PaletteFooter
         left={<ContextLine parts={[machineName, root, count]} />}
         right={[

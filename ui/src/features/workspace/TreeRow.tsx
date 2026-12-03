@@ -4,17 +4,16 @@ import type { PaneInfo } from "@/protocol";
 import { PanePeek } from "@/features/panes/PanePeek";
 import { usePanePeek } from "@/features/panes/usePanePeek";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
-import { cn } from "@/shared/utils";
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+  cx,
+} from "@/shared/ui/kit";
 
 type Icon = React.ComponentType<{ className?: string }>;
 
@@ -171,14 +170,16 @@ export function TreeRow({
 
   return (
     <div
-      className={cn(
+      className={cx(
         "group/row relative flex items-center gap-0.5 rounded-md pe-0.5 text-[13px]",
         row.description ? "min-h-11 py-1" : "h-7",
         "has-[[data-tree-row]:focus-visible]:ring-2 has-[[data-tree-row]:focus-visible]:ring-ring",
-        row.selected || row.selection
-          ? "bg-accent text-accent-foreground"
-          : "text-foreground hover:bg-accent/50",
-        row.muted && !row.selected && "text-muted-foreground",
+        row.selected || row.selection ? "bg-accent" : "hover:bg-accent/50",
+        row.muted && !row.selected
+          ? "text-muted-foreground"
+          : row.selected || row.selection
+            ? "text-accent-foreground"
+            : "text-foreground",
         row.pending && "opacity-70",
       )}
       style={{ paddingInlineStart: indent }}
@@ -212,7 +213,7 @@ export function TreeRow({
             className="flex h-5 w-4 items-center justify-center rounded text-muted-foreground hover:text-foreground"
           >
             <ChevronRight
-              className={cn(
+              className={cx(
                 "h-3.5 w-3.5 transition-[rotate] duration-150",
                 row.expanded && "rotate-90",
               )}
@@ -262,9 +263,9 @@ export function TreeRow({
           )}
           {row.icon}
           <span
-            className={cn("min-w-0", row.description ? "flex flex-1 flex-col gap-0.5" : "shrink")}
+            className={cx("min-w-0", row.description ? "flex flex-1 flex-col gap-0.5" : "shrink")}
           >
-            <span className={cn("block truncate", row.current && "font-medium")}>{row.label}</span>
+            <span className={cx("block truncate", row.current && "font-medium")}>{row.label}</span>
             {row.description && (
               <span className="truncate text-[11px] leading-4 text-muted-foreground">
                 {row.description}
@@ -278,11 +279,11 @@ export function TreeRow({
           )}
           {row.meta && (
             <span
-              className={cn(
-                "ms-auto flex shrink-0 items-center gap-1.5 ps-1 text-xs tabular-nums text-muted-foreground",
+              className={cx(
+                "ms-auto shrink-0 items-center gap-1.5 ps-1 text-xs tabular-nums text-muted-foreground",
+                menuOpen ? "hidden" : "flex",
                 (inline.length > 0 || menu.length > 0) &&
                   "group-hover/row:hidden group-has-[:focus-visible]/row:hidden",
-                menuOpen && "hidden",
               )}
             >
               {row.meta}
@@ -293,9 +294,9 @@ export function TreeRow({
 
       {inline.length > 0 && !renaming && (
         <div
-          className={cn(
-            "hidden shrink-0 items-center group-hover/row:flex group-has-[:focus-visible]/row:flex",
-            menuOpen && "flex",
+          className={cx(
+            "shrink-0 items-center",
+            menuOpen ? "flex" : "hidden group-hover/row:flex group-has-[:focus-visible]/row:flex",
           )}
         >
           {inline.map((action) => {
@@ -308,7 +309,7 @@ export function TreeRow({
                 aria-label={action.label}
                 title={action.label}
                 onClick={action.onSelect}
-                className={cn(
+                className={cx(
                   "flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background/70 hover:text-foreground",
                   action.wide && "@max-[15.5rem]/tree:hidden",
                 )}
@@ -321,38 +322,39 @@ export function TreeRow({
       )}
 
       {menu.length > 0 && !renaming && (
-        <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`Actions for ${row.label}`}
-              title="More actions"
-              className={cn(
-                "flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-background/70 hover:text-foreground",
-                "group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100",
-                menuOpen && "opacity-100",
-              )}
-            >
-              <Ellipsis className="h-3.5 w-3.5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            // Portalled out of the sidebar, so it does not inherit the face.
-            className="min-w-48 font-chrome text-[13px]"
+        <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
+          <MenuTrigger
+            render={
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={`Actions for ${row.label}`}
+                title="More actions"
+                className={cx(
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/70 hover:text-foreground",
+                  menuOpen
+                    ? "opacity-100"
+                    : "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100",
+                )}
+              >
+                <Ellipsis className="h-3.5 w-3.5" />
+              </button>
+            }
+          />
+          <MenuContent
+            width="md"
             // Back to the row, not the hidden trigger. While renaming there is
             // no row button, so focus stays in the name field.
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
+            finalFocus={() => {
               mainRef.current?.focus({ preventScroll: true });
+              return false;
             }}
           >
             {menu.map((action) => (
               <TreeMenuItem key={action.label} action={action} />
             ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </MenuContent>
+        </Menu>
       )}
 
       {row.drop && <DropFeedback drop={row.drop} />}
@@ -380,7 +382,7 @@ function DropFeedback({ drop }: { drop: RowDrop }) {
     "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary forced-colors:outline-[Highlight]";
   if (drop.kind === "break") {
     return (
-      <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-md", lit)} />
+      <span aria-hidden className={cx("pointer-events-none absolute inset-0 rounded-md", lit)} />
     );
   }
   return (
@@ -388,7 +390,7 @@ function DropFeedback({ drop }: { drop: RowDrop }) {
       {(["h", "v"] as const).map((direction) => (
         <span
           key={direction}
-          className={cn(
+          className={cx(
             "flex-1 rounded-md",
             direction === drop.direction
               ? lit
@@ -402,38 +404,30 @@ function DropFeedback({ drop }: { drop: RowDrop }) {
 
 /** One entry of a row menu. The pane grid draws the same menu. */
 export function TreeMenuItem({ action }: { action: TreeAction }) {
-  const Icon = action.icon;
-  const content = (
-    <>
-      {Icon ? <Icon className="me-2 h-3.5 w-3.5" /> : <span className="me-2 w-3.5" />}
-      {action.label}
-      {action.shortcut && (
-        <DropdownMenuShortcut className="ps-4 font-mono tracking-normal text-muted-foreground opacity-100">
-          {action.shortcut}
-        </DropdownMenuShortcut>
-      )}
-    </>
-  );
   return (
     <>
-      {action.separated && <DropdownMenuSeparator />}
+      {action.separated && <MenuSeparator />}
       {action.submenu ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{content}</DropdownMenuSubTrigger>
-          {/* Portalled like the menu, so it takes the same face. */}
-          <DropdownMenuSubContent className="min-w-40 font-chrome text-[13px]">
+        <MenuSub>
+          <MenuSubTrigger icon={action.icon} iconSpace>
+            {action.label}
+          </MenuSubTrigger>
+          <MenuSubContent>
             {action.submenu.map((item) => (
               <TreeMenuItem key={item.label} action={item} />
             ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+          </MenuSubContent>
+        </MenuSub>
       ) : (
-        <DropdownMenuItem
+        <MenuItem
+          icon={action.icon}
+          iconSpace
+          shortcut={action.shortcut}
+          tone={action.destructive ? "danger" : "default"}
           onSelect={action.onSelect}
-          className={cn(action.destructive && "text-destructive focus:text-destructive")}
         >
-          {content}
-        </DropdownMenuItem>
+          {action.label}
+        </MenuItem>
       )}
     </>
   );

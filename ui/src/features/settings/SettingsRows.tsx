@@ -1,7 +1,5 @@
 import { useId } from "react";
-import { Minus, Plus } from "lucide-react";
-import { Switch } from "@/components/ui/Switch";
-import { cn } from "@/shared/utils";
+import { Switch, cx } from "@/shared/ui/kit";
 
 /**
  * Focus indicator for raw controls on this page.
@@ -93,12 +91,12 @@ export function SettingsRow({
   const name = "block text-sm font-medium leading-5 text-foreground";
   return (
     <div
-      className={cn(
+      className={cx(
         "flex gap-x-6 gap-y-3 px-4 py-3.5",
         stacked ? "flex-col" : "flex-wrap items-center justify-between",
       )}
     >
-      <div className={cn("min-w-0 space-y-0.5", !stacked && "flex-1 basis-56")}>
+      <div className={cx("min-w-0 space-y-0.5", !stacked && "flex-1 basis-56")}>
         {textLabel ? (
           <span id={ids.labelId} className={name}>
             {label}
@@ -117,127 +115,6 @@ export function SettingsRow({
       {children && (
         <div className={stacked ? "min-w-0" : "max-w-full shrink-0"}>{children(ids)}</div>
       )}
-    </div>
-  );
-}
-
-export interface SegmentOption<T> {
-  value: T;
-  label: React.ReactNode;
-  icon?: React.ReactNode;
-  style?: React.CSSProperties;
-  className?: string;
-}
-
-/**
- * One choice out of a few, as native radios.
- *
- * Native radios with a shared name give arrow key movement and the checked
- * state to assistive tech for free. The inputs are visually hidden and the
- * wrapping label is the segment.
- */
-export function Segmented<T extends string | number>({
-  value,
-  options,
-  onChange,
-  ids,
-}: {
-  value: T | undefined;
-  options: SegmentOption<T>[];
-  onChange: (value: T) => void;
-  ids: RowIds;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-labelledby={ids.labelId}
-      aria-describedby={ids.hintId}
-      className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border border-line-subtle bg-surface-sunken p-[3px]"
-    >
-      {options.map((option) => (
-        <label
-          key={String(option.value)}
-          style={option.style}
-          className={cn(
-            "flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11",
-            // Brand ring on the chosen one. Surfaces alone sit near 1:1 here.
-            "has-[:checked]:bg-card has-[:checked]:text-foreground has-[:checked]:shadow-sm has-[:checked]:ring-1 has-[:checked]:ring-primary",
-            settingsLabelFocus,
-            option.className,
-          )}
-        >
-          <input
-            type="radio"
-            name={ids.controlId}
-            value={String(option.value)}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-            className="sr-only"
-          />
-          {option.icon}
-          {option.label}
-        </label>
-      ))}
-    </div>
-  );
-}
-
-/** A number with a step down and a step up. */
-export function Stepper({
-  value,
-  display,
-  min,
-  max,
-  step = 1,
-  onChange,
-  ids,
-  noun,
-}: {
-  value: number;
-  display: string;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (value: number) => void;
-  ids: RowIds;
-  /** Names the buttons: "Decrease {noun}". */
-  noun: string;
-}) {
-  const button = cn(
-    "flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11",
-    settingsFocus,
-  );
-  return (
-    <div
-      role="group"
-      aria-labelledby={ids.labelId}
-      aria-describedby={ids.hintId}
-      className="inline-flex items-center rounded-lg border border-line-subtle bg-surface-sunken p-[3px]"
-    >
-      <button
-        type="button"
-        aria-label={`Decrease ${noun}`}
-        disabled={value <= min}
-        onClick={() => onChange(value - step)}
-        className={button}
-      >
-        <Minus className="h-4 w-4" aria-hidden />
-      </button>
-      <output
-        aria-live="polite"
-        className="min-w-14 text-center text-[13px] font-medium tabular-nums text-foreground"
-      >
-        {display}
-      </output>
-      <button
-        type="button"
-        aria-label={`Increase ${noun}`}
-        disabled={value >= max}
-        onClick={() => onChange(value + step)}
-        className={button}
-      >
-        <Plus className="h-4 w-4" aria-hidden />
-      </button>
     </div>
   );
 }

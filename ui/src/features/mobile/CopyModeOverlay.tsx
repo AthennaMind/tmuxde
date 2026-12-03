@@ -1,14 +1,15 @@
 import { useEffect, useCallback } from "react";
 import { X, RefreshCw, Copy, ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
+  Button,
+  IconButton,
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/shared/ui/kit";
 import { MonacoEditor } from "@/features/files/MonacoEditor";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { usePaneStore } from "@/features/panes/paneStore";
@@ -85,42 +86,40 @@ export function CopyModeOverlay() {
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <span className="text-sm font-medium">Copy Mode</span>
         <div className="flex-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 gap-1 text-xs max-w-[180px]">
-              <span className="truncate">
-                {currentPane
-                  ? `${currentPane.index}: ${formatPaneName(currentPane.command, currentPane.path)}`
-                  : "Select pane"}
-              </span>
-              <ChevronDown className="h-3 w-3 shrink-0" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button size="sm" className="max-w-[180px]">
+                <span className="truncate">
+                  {currentPane
+                    ? `${currentPane.index}: ${formatPaneName(currentPane.command, currentPane.path)}`
+                    : "Select pane"}
+                </span>
+                <ChevronDown className="h-3 w-3 shrink-0" aria-hidden />
+              </Button>
+            }
+          />
+          <MenuContent align="end">
             {Array.from(panesByWindow.entries()).map(([windowId, windowPanes], i) => {
               const win = windows.find((w) => w.id === windowId);
+              const items = windowPanes.map((pane) => (
+                <MenuItem key={pane.id} onSelect={() => handlePaneSwitch(pane.id)}>
+                  {pane.index}: {formatPaneName(pane.command, pane.path)}
+                </MenuItem>
+              ));
               return (
                 <div key={windowId}>
-                  {i > 0 && <DropdownMenuSeparator />}
-                  {windows.length > 1 && (
-                    <DropdownMenuLabel className="text-xs">
-                      {win?.name ?? windowId}
-                    </DropdownMenuLabel>
+                  {i > 0 && <MenuSeparator />}
+                  {windows.length > 1 ? (
+                    <MenuGroup label={win?.name ?? windowId}>{items}</MenuGroup>
+                  ) : (
+                    items
                   )}
-                  {windowPanes.map((pane) => (
-                    <DropdownMenuItem
-                      key={pane.id}
-                      className="text-xs"
-                      onClick={() => handlePaneSwitch(pane.id)}
-                    >
-                      {pane.index}: {formatPaneName(pane.command, pane.path)}
-                    </DropdownMenuItem>
-                  ))}
                 </div>
               );
             })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </MenuContent>
+        </Menu>
       </div>
 
       {/* Content */}
@@ -143,28 +142,12 @@ export function CopyModeOverlay() {
 
       {/* Bottom action bar — thumb-reachable actions */}
       <div className="flex items-center gap-2 border-t px-3 py-2">
-        <Button variant="ghost" size="sm" className="h-11 gap-1 text-xs" onClick={handleClose}>
-          <X className="h-4 w-4" />
+        <Button variant="ghost" size="lg" icon={X} onClick={handleClose}>
           Close
         </Button>
         <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-11 w-11"
-          aria-label="Recapture pane"
-          onClick={handleRefresh}
-        >
-          <RefreshCw className="h-4 w-4" />
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="h-11 gap-1 text-xs"
-          onClick={handleCopyAll}
-          disabled={!capturedContent}
-        >
-          <Copy className="h-3.5 w-3.5" />
+        <IconButton size="lg" icon={RefreshCw} label="Recapture pane" onClick={handleRefresh} />
+        <Button size="lg" icon={Copy} onClick={handleCopyAll} disabled={!capturedContent}>
           Copy All
         </Button>
       </div>

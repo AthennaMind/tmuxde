@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Command } from "cmdk";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { filesDisabled, useConnectionStore } from "@/features/connection/connectionStore";
 import { useMachineStore } from "@/features/connection/machineStore";
@@ -10,16 +9,10 @@ import { useSettingsStore } from "@/features/settings/settingsStore";
 import { relativeFile } from "@/features/files/quickOpenStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { isMobileViewport } from "@/shared/mobileQuery";
+import { CommandItem, CommandList } from "@/shared/ui/kit";
 import { useQuickOpenQuery } from "./useQuickOpenQuery";
 import { usePalette } from "./paletteContext";
-import {
-  ContextLine,
-  Highlight,
-  LIST_CLASS,
-  PaletteEmpty,
-  PaletteFooter,
-  ROW_CLASS,
-} from "./PalettePrimitives";
+import { ContextLine, Highlight, PaletteEmpty, PaletteFooter } from "./PalettePrimitives";
 import type { RepoResult } from "@/protocol";
 
 type ContentResult = Extract<RepoResult, { kind: "content-search" }>;
@@ -190,14 +183,13 @@ function CodeResults({
           ignore rules.
         </p>
       </div>
-      <Command.List className={LIST_CLASS} aria-busy={busy} aria-label="Repository matches">
+      <CommandList aria-busy={busy} aria-label="Repository matches">
         {!message &&
           result?.matches.map((match) => (
-            <Command.Item
+            <CommandItem
               key={`${match.path}:${match.line}`}
               value={`${match.path}:${match.line}`}
               onSelect={() => open(match)}
-              className={ROW_CLASS}
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-xs text-muted-foreground" title={match.path}>
@@ -207,7 +199,7 @@ function CodeResults({
                   <Highlight text={match.preview} ranges={[[match.matchStart, match.matchEnd]]} />
                 </span>
               </span>
-            </Command.Item>
+            </CommandItem>
           ))}
         {message && (
           <PaletteEmpty
@@ -224,7 +216,7 @@ function CodeResults({
             filters.
           </p>
         )}
-      </Command.List>
+      </CommandList>
       <PaletteFooter
         left={
           <ContextLine

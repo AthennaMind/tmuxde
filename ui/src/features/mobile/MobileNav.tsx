@@ -1,5 +1,5 @@
 import { Terminal, LayoutList, FolderOpen, Settings } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { filesDisabled, useConnectionStore } from "@/features/connection/connectionStore";
 
 export type MobileTab = "terminal" | "sessions" | "files" | "settings";
@@ -28,7 +28,7 @@ export function MobileNav({ activeTab, onTabChange, className }: MobileNavProps)
   return (
     <nav
       aria-label="Workspace"
-      className={cn("px-3 py-1.5 font-sans landscape:px-2 landscape:py-1", className)}
+      className={cx("px-3 py-1.5 font-sans landscape:px-2 landscape:py-1", className)}
     >
       <div className="mx-auto flex max-w-lg items-stretch gap-1 rounded-2xl bg-surface-panel p-1 shadow-ambient ring-1 ring-inset ring-line-subtle">
         {visible.map(({ id, label, icon: Icon }) => {
@@ -38,7 +38,7 @@ export function MobileNav({ activeTab, onTabChange, className }: MobileNavProps)
               key={id}
               type="button"
               aria-current={active ? "page" : undefined}
-              className={cn(
+              className={cx(
                 "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--radius-2xl)-0.25rem)] px-1 py-1 text-xs leading-4 landscape:min-h-11 landscape:flex-row landscape:gap-2",
                 "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 "motion-safe:transition-[background-color,color] motion-safe:duration-150",

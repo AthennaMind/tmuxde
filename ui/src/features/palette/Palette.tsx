@@ -1,26 +1,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Command } from "cmdk";
 import { ChevronRight, FileSearch, Loader2, TextSearch, X } from "lucide-react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import {
-  Dialog,
+  CommandInput,
+  CommandList,
+  CommandRoot,
+  ConfirmDialog,
   DialogClose,
-  DialogContentRaw,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-} from "@/components/ui/Dialog";
+  DialogPopupRaw,
+  DialogRootRaw,
+  IconButton,
+  Kbd,
+  cx,
+} from "@/shared/ui/kit";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
-import { cn } from "@/shared/utils";
 import { isMobileViewport } from "@/shared/mobileQuery";
 import type { PaletteMode } from "./paletteKey";
 import type { CommandId } from "@/features/keybindings/commandIds";
@@ -31,7 +23,7 @@ import { closePalette, usePaletteStore, type PalettePrompt } from "./paletteStor
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { searchTerminals, useTerminalSearchStore } from "./terminalSearchStore";
-import { CONTROL_CLASS, Kbd, PaletteFooter } from "./PalettePrimitives";
+import { CONTROL_CLASS, PaletteFooter } from "./PalettePrimitives";
 import { PaletteContext } from "./paletteContext";
 import { CommandsMode } from "./CommandsMode";
 import { CodeMode } from "./CodeMode";
@@ -92,14 +84,20 @@ export function Palette() {
   const open = usePaletteStore((s) => s.open);
   return (
     <>
-      <Dialog
+      <DialogRootRaw
         open={open}
-        onOpenChange={(next) => {
+        onOpenChange={(next, details) => {
+          // Escape leaves a prompt first and closes on the second press.
+          if (!next && details.reason === "escape-key" && usePaletteStore.getState().prompt) {
+            details.cancel();
+            usePaletteStore.setState({ prompt: null });
+            return;
+          }
           if (!next) closePalette();
         }}
       >
         {open && <PaletteDialog />}
-      </Dialog>
+      </DialogRootRaw>
       <PaletteConfirm />
     </>
   );
@@ -151,7 +149,7 @@ function PaletteDialog() {
   }
 
   const focusInput = () => focusQuery(input.current, mode, prompt);
-  // Radix focuses on open. Later mode and prompt changes refocus here.
+  // The dialog focuses the query on open. Later mode and prompt changes refocus here.
   const mounted = useRef(false);
   useEffect(() => {
     if (!mounted.current) {
@@ -203,166 +201,144 @@ function PaletteDialog() {
 
   return (
     <PaletteContext.Provider value={{ query, finish, setMode, setBusy }}>
-      <DialogPortal>
-        <DialogOverlay className="bg-black/70 backdrop-blur-sm duration-150 motion-reduce:animate-none" />
-        <DialogContentRaw
-          data-palette=""
-          aria-label={current.title}
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            focusInput();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (after.current === "terminal") {
-              if (!isMobileViewport()) getTerminalHandle()?.focus();
-            } else if (after.current !== "editor" && opener?.isConnected) {
-              opener.focus();
-            }
-          }}
-          onEscapeKeyDown={(event) => {
-            // Escape leaves a prompt first and closes on the second press.
-            if (!usePaletteStore.getState().prompt) return;
-            event.preventDefault();
-            usePaletteStore.setState({ prompt: null });
-          }}
-          className={cn(
-            "fixed inset-x-3 z-[var(--z-modal)] flex flex-col overflow-hidden rounded-[1.375rem] bg-surface-base font-sans text-foreground shadow-float ring-1 ring-foreground/10 outline-none",
-            "top-[var(--palette-top)] h-[calc(var(--vv-height,100dvh)_-_var(--palette-top)_-_0.75rem)] [--palette-top:calc(var(--vv-offset-top,0px)_+_max(0.75rem,env(safe-area-inset-top)))]",
-            "sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:h-[min(32rem,calc(100dvh_-_4rem))] sm:w-[40rem] sm:max-w-[calc(100vw-3rem)] sm:-translate-x-1/2 sm:-translate-y-1/2",
-            "duration-150 ease-out data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 motion-reduce:animate-none",
-          )}
-        >
-          <DialogTitle className="sr-only">{current.title}</DialogTitle>
-          <Command
-            label={current.title}
-            shouldFilter={false}
-            loop
-            vimBindings={false}
-            onKeyDown={onKeyDown}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <div className="shrink-0 border-b border-foreground/10">
-              <div className="flex h-14 items-center gap-3 pe-2 ps-4">
-                {prompt ? (
-                  <span className="shrink-0 rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                    {prompt.label}
-                  </span>
-                ) : busy ? (
-                  <Loader2
-                    className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
-                    aria-hidden
-                  />
-                ) : (
-                  <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                )}
-                <Command.Input
-                  ref={input}
-                  value={prompt ? promptValue : query}
-                  onValueChange={prompt ? setPromptValue : setQuery}
-                  placeholder={prompt?.placeholder ?? current.placeholder}
-                  maxLength={256}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint={mode === "terminals" ? "search" : "go"}
-                  className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+      <DialogPopupRaw
+        data-palette=""
+        aria-label={current.title}
+        initialFocus={() => {
+          focusInput();
+          return false;
+        }}
+        finalFocus={() => {
+          if (after.current === "terminal") {
+            if (!isMobileViewport()) getTerminalHandle()?.focus();
+          } else if (after.current !== "editor" && opener?.isConnected) {
+            opener.focus();
+          }
+          return false;
+        }}
+        className={cx(
+          "fixed inset-x-3 z-(--z-modal) flex flex-col overflow-hidden rounded-[1.375rem] border border-line bg-surface-panel font-sans text-text shadow-float outline-none",
+          "top-[var(--palette-top)] h-[calc(var(--vv-height,100dvh)_-_var(--palette-top)_-_0.75rem)] [--palette-top:calc(var(--vv-offset-top,0px)_+_max(0.75rem,env(safe-area-inset-top)))]",
+          "sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:h-[min(32rem,calc(100dvh_-_4rem))] sm:w-[40rem] sm:max-w-[calc(100vw-3rem)] sm:-translate-x-1/2 sm:-translate-y-1/2",
+          "transition-[opacity,scale] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
+        )}
+      >
+        <CommandRoot loop onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
+          <div className="shrink-0 border-b border-foreground/10">
+            <div className="flex h-14 items-center gap-3 pe-2 ps-4">
+              {prompt ? (
+                <span className="shrink-0 rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                  {prompt.label}
+                </span>
+              ) : busy ? (
+                <Loader2
+                  className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+                  aria-hidden
                 />
-                {(mode === "terminals" || mode === "code") && !prompt && (
-                  <button
-                    type="button"
-                    aria-pressed={caseSensitive}
-                    aria-label="Match case"
-                    title="Match case"
-                    onClick={() => {
-                      setCaseSensitive((value) => !value);
-                      input.current?.focus();
-                    }}
-                    className={cn(
-                      "flex size-10 shrink-0 items-center justify-center rounded-xl font-mono text-sm",
-                      CONTROL_CLASS,
-                      caseSensitive
-                        ? "bg-accent text-accent-foreground"
-                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                    )}
-                  >
-                    Aa
-                  </button>
-                )}
-                <Kbd className="hidden sm:inline-flex">esc</Kbd>
-                <DialogClose
-                  aria-label="Close"
-                  className={cn(
-                    "flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground sm:hidden",
+              ) : (
+                <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              )}
+              <CommandInput
+                ref={input}
+                aria-label={current.title}
+                value={prompt ? promptValue : query}
+                onValueChange={prompt ? setPromptValue : setQuery}
+                placeholder={prompt?.placeholder ?? current.placeholder}
+                maxLength={256}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint={mode === "terminals" ? "search" : "go"}
+              />
+              {(mode === "terminals" || mode === "code") && !prompt && (
+                <button
+                  type="button"
+                  aria-pressed={caseSensitive}
+                  aria-label="Match case"
+                  title="Match case"
+                  onClick={() => {
+                    setCaseSensitive((value) => !value);
+                    input.current?.focus();
+                  }}
+                  className={cx(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl font-mono text-sm",
                     CONTROL_CLASS,
+                    caseSensitive
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
                 >
-                  <X className="size-5" aria-hidden />
-                </DialogClose>
-              </div>
-              {!prompt && (
-                <div
-                  role="group"
-                  aria-label="Search in"
-                  className="flex flex-wrap items-center gap-1 px-3 pb-2.5"
-                >
-                  {MODES.map((entry) => {
-                    const active = entry.id === mode;
-                    const keys = shortcutLabel(entry.command, keymap);
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        aria-pressed={active}
-                        title={keys}
-                        onClick={() => setMode(entry.id)}
-                        className={cn(
-                          "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
-                          CONTROL_CLASS,
-                          active
-                            ? "bg-accent text-accent-foreground"
-                            : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                        )}
-                      >
-                        <entry.icon className="size-3.5" aria-hidden />
-                        {entry.label}
-                        {keys && (
-                          <Kbd aria-hidden className="hidden md:inline-flex">
-                            {keys}
-                          </Kbd>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                  Aa
+                </button>
               )}
+              <span className="hidden sm:flex">
+                <Kbd>esc</Kbd>
+              </span>
+              <DialogClose
+                render={<IconButton size="lg" icon={X} label="Close" className="sm:hidden" />}
+              />
             </div>
-            {prompt ? (
-              <>
-                <Command.List className="min-h-0 flex-1">
-                  <p className="px-4 py-6 text-sm text-muted-foreground">{prompt.hint}</p>
-                </Command.List>
-                <PaletteFooter
-                  right={[
-                    ["↵", prompt.label.toLowerCase()],
-                    ["esc", "back"],
-                  ]}
-                />
-              </>
-            ) : mode === "commands" ? (
-              <CommandsMode />
-            ) : mode === "code" ? (
-              <CodeMode caseSensitive={caseSensitive} />
-            ) : mode === "files" ? (
-              <FilesMode />
-            ) : (
-              <TerminalsMode caseSensitive={caseSensitive} />
+            {!prompt && (
+              <div
+                role="group"
+                aria-label="Search in"
+                className="flex flex-wrap items-center gap-1 px-3 pb-2.5"
+              >
+                {MODES.map((entry) => {
+                  const active = entry.id === mode;
+                  const keys = shortcutLabel(entry.command, keymap);
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      aria-pressed={active}
+                      title={keys}
+                      onClick={() => setMode(entry.id)}
+                      className={cx(
+                        "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
+                        CONTROL_CLASS,
+                        active
+                          ? "bg-accent text-accent-foreground"
+                          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      )}
+                    >
+                      <entry.icon className="size-3.5" aria-hidden />
+                      {entry.label}
+                      {keys && (
+                        <span aria-hidden className="hidden md:flex">
+                          <Kbd>{keys}</Kbd>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </Command>
-        </DialogContentRaw>
-      </DialogPortal>
+          </div>
+          {prompt ? (
+            <>
+              <CommandList aria-label={prompt.label}>
+                <p className="px-2 py-4 text-sm text-muted-foreground">{prompt.hint}</p>
+              </CommandList>
+              <PaletteFooter
+                right={[
+                  ["↵", prompt.label.toLowerCase()],
+                  ["esc", "back"],
+                ]}
+              />
+            </>
+          ) : mode === "commands" ? (
+            <CommandsMode />
+          ) : mode === "code" ? (
+            <CodeMode caseSensitive={caseSensitive} />
+          ) : mode === "files" ? (
+            <FilesMode />
+          ) : (
+            <TerminalsMode caseSensitive={caseSensitive} />
+          )}
+        </CommandRoot>
+      </DialogPopupRaw>
     </PaletteContext.Provider>
   );
 }
@@ -380,30 +356,19 @@ function PaletteConfirm() {
   const confirm = usePaletteStore((s) => s.confirm);
   const clear = () => usePaletteStore.setState({ confirm: null });
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={confirm !== null}
       onOpenChange={(open) => {
         if (!open) clear();
       }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{confirm?.title}</AlertDialogTitle>
-          <AlertDialogDescription>{confirm?.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={() => {
-              confirm?.run();
-              clear();
-            }}
-          >
-            {confirm?.label}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={confirm?.title}
+      description={confirm?.description}
+      confirmLabel={confirm?.label}
+      tone="danger"
+      onConfirm={() => {
+        confirm?.run();
+        clear();
+      }}
+    />
   );
 }

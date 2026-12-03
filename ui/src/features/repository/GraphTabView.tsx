@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { GitBranch, GitGraph, RefreshCw, X } from "lucide-react";
 import type { RepoCommit } from "@/protocol";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { useVisibleInterval } from "@/shared/useVisibleInterval";
 import { sameRoot, type RepoChange } from "./repoChange";
@@ -110,7 +110,7 @@ export function GraphTabView({
   return (
     <section
       aria-label={`Graph of ${folder}`}
-      className={cn("flex min-h-0 min-w-0 flex-col bg-background", className)}
+      className={cx("flex min-h-0 min-w-0 flex-col bg-background", className)}
     >
       <div className="flex min-h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1 font-chrome">
         <GitGraph className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -134,7 +134,7 @@ export function GraphTabView({
         <span className="flex-1" />
         <HeaderButton label="Refresh graph" onClick={retry}>
           <RefreshCw
-            className={cn("h-4 w-4", log.refreshing && "animate-spin motion-reduce:animate-none")}
+            className={cx("h-4 w-4", log.refreshing && "animate-spin motion-reduce:animate-none")}
           />
         </HeaderButton>
         <HeaderButton label="Close" onClick={() => closeTab(tab.id)}>
@@ -178,7 +178,7 @@ export function GraphTabView({
                   className="flex min-h-8 w-full items-center justify-center gap-2 rounded-md border text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <RefreshCw
-                    className={cn(
+                    className={cx(
                       "h-3.5 w-3.5",
                       log.loadingMore ? "animate-spin motion-reduce:animate-none" : "hidden",
                     )}

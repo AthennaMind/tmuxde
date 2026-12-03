@@ -51,8 +51,7 @@ import {
 import { setTerminalHandle, type TerminalHandle } from "./terminalHandle";
 import { noteDetachSent } from "@/features/session/sessionTarget";
 import { Terminal, Plus, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { cn } from "@/shared/utils";
+import { Button, cx } from "@/shared/ui/kit";
 import type { ServerMessage } from "@/protocol";
 
 interface TerminalViewProps {
@@ -982,7 +981,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
 
   return (
     <div
-      className={cn("relative", className)}
+      className={cx("relative", className)}
       style={{ width: "100%", height: "100%" }}
       // Ctrl with -, = and 0 size the terminal font here. See fontZoom.ts.
       data-zoom-surface="terminal"
@@ -1001,7 +1000,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         ref={containerRef}
         role="group"
         aria-label={sessionName ? `Terminal, session ${sessionName}` : "Terminal"}
-        className={cn("h-full w-full", !sessionName && "invisible")}
+        className={cx("h-full w-full", !sessionName && "invisible")}
       />
 
       {/* Attaching — pointer-events-none so keyboard/touch input still lands
@@ -1024,8 +1023,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
             <p className="text-sm mt-1">Create or select a session to get started</p>
           </div>
           {onCreateSession && (
-            <Button onClick={onCreateSession} className="animate-pulse hover:animate-none">
-              <Plus className="mr-1.5 h-4 w-4" />
+            <Button variant="primary" icon={Plus} onClick={onCreateSession}>
               Create Session
             </Button>
           )}

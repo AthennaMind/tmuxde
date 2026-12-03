@@ -1,13 +1,6 @@
 import { useState } from "react";
 import { Pin } from "lucide-react";
-import { cn } from "@/shared/utils";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/Select";
+import { Select, cx } from "@/shared/ui/kit";
 import {
   GROUP_LABELS,
   useSettingsStore,
@@ -47,19 +40,18 @@ export function TerminalKeys() {
         <label htmlFor="terminal-key-group" className="text-sm font-medium">
           Key group
         </label>
-        <Select value={group} onValueChange={(value) => setGroup(value as typeof group)}>
-          <SelectTrigger id="terminal-key-group" className="h-11 w-44 text-base">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectItem value="pinned">Pinned keys</SelectItem>
-            {groups.map((id) => (
-              <SelectItem key={id} value={id}>
-                {GROUP_LABELS[id]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <Select
+          id="terminal-key-group"
+          size="lg"
+          align="end"
+          className="w-44"
+          value={group}
+          onValueChange={setGroup}
+          options={[
+            { value: "pinned" as const, label: "Pinned keys" },
+            ...groups.map((id) => ({ value: id, label: GROUP_LABELS[id] })),
+          ]}
+        />
       </div>
       <p className="text-xs leading-5 text-muted-foreground">
         {group === "core"
@@ -87,7 +79,7 @@ export function TerminalKeys() {
                   title={key.visible ? "Unpin key" : "Pin key"}
                   aria-label={`${key.visible ? "Unpin" : "Pin"} ${keyLabel(key)}`}
                   onClick={() => togglePin(key.id)}
-                  className={cn(
+                  className={cx(
                     "flex min-h-11 w-11 shrink-0 items-center justify-center rounded-e-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-surface-hover",
                     key.visible ? "text-primary" : "text-muted-foreground",
                   )}

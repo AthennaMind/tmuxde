@@ -1,6 +1,6 @@
 import { PanelLeftClose } from "lucide-react";
 import { useShortcutTitle } from "@/features/keybindings/shortcutLabel";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useUiStore } from "./uiStore";
 
 /**
@@ -24,7 +24,7 @@ export function PanelHeader({
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const hideLabel = useShortcutTitle("Hide sidebar", "sidebar.toggle");
   return (
-    <div className={cn("flex min-h-11 shrink-0 items-center gap-1 border-b ps-3 pe-1", className)}>
+    <div className={cx("flex min-h-11 shrink-0 items-center gap-1 border-b ps-3 pe-1", className)}>
       <h2 className="min-w-0 flex-1 truncate font-chrome text-[13px] font-medium">{title}</h2>
       {children}
       {showSidebarToggle && (
@@ -57,12 +57,12 @@ export function PanelIconButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={cn(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
-        pressed && "bg-accent text-foreground",
+      className={cx(
+        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40",
+        pressed ? "bg-accent text-foreground" : "text-muted-foreground",
       )}
     >
-      <Icon className={cn("h-4 w-4", spinning && "animate-spin motion-reduce:animate-none")} />
+      <Icon className={cx("h-4 w-4", spinning && "animate-spin motion-reduce:animate-none")} />
     </button>
   );
 }

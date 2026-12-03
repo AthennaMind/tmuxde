@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { toast } from "sonner";
+import { toast } from "@/shared/ui/kit";
 import { getUserDocument, putUserDocument } from "@/features/connection/userDocumentsApi";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
@@ -78,7 +78,10 @@ vi.mock("@/features/connection/storageKeys", async (importOriginal) => ({
   readSelfHostedToken: () => "token",
 }));
 
-vi.mock("sonner", () => ({ toast: { warning: vi.fn(), error: vi.fn() } }));
+vi.mock("@/shared/ui/kit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/ui/kit")>()),
+  toast: { warning: vi.fn(), error: vi.fn() },
+}));
 
 const get = vi.mocked(getUserDocument);
 const put = vi.mocked(putUserDocument);

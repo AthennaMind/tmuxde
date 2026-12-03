@@ -1,7 +1,8 @@
 /* ==========================================================================
    tmuxde design system tokens
 
-   app/globals.css imports this file.
+   app/globals.css imports this file. Kit primitives in src/shared/ui/kit
+   read these tokens through the utilities Layer 2 defines.
 
    Ported from apps/site so the app and the site it is linked from stop
    reading as two different products. Every colour in the app is defined here
@@ -156,12 +157,13 @@
 }
 
 /* --------------------------------------------------------------------------
-   The shadcn/ui contract.
+   The shadcn/ui alias layer.
 
-   Every shadcn component in this package is written against
-   --background/--primary/etc. Aliasing them onto the tokens above rather than
-   giving them values of their own is what stops the two systems drifting into
-   two palettes that nearly match.
+   Older feature code is still written against --background/--primary/etc.
+   The kit in src/shared/ui/kit reads the tokens above directly. Aliasing the
+   old names onto those tokens rather than giving them values of their own is
+   what stops the two systems drifting into two palettes that nearly match.
+   Remove an alias once nothing reads it.
 
    The aliases are scheme-independent — the tokens they point at already flip —
    with one exception noted inline.
@@ -241,9 +243,9 @@
 
 /* Z-index scale. Every stacked layer picks a step from here — ad-hoc numbers
    are how the FAB ended up painting over the command bar's send button.
-   Full-screen panels sit *below* --z-modal on purpose: Radix portals (dropdown,
-   dialog, tooltip) mount on <body>, so a panel above them would bury its own
-   menus.
+   Full-screen panels sit *below* --z-modal on purpose. Kit overlays (menus,
+   dialogs, sheets, popovers) portal to <body>, so a panel above them would
+   bury its own menus. Toasts sit above every overlay.
 
    Kept out of the port deliberately: the site has nothing like it, because the
    site has no floating terminal chrome to get wrong. */
@@ -253,8 +255,9 @@
   --z-fab: 30; /* floating controls inside a pane */
   --z-panel: 40; /* full-screen app panels (file viewer/editor, copy mode) */
   --z-popover: 45; /* hand-rolled popovers / context menus */
-  --z-modal: 50; /* Radix portals: dialog, sheet, dropdown, tooltip */
+  --z-modal: 50; /* kit overlays: dialog, sheet, menu, select, popover */
   --z-transient: 60; /* transient full-screen modes layered over everything */
+  --z-toast: 70; /* kit toasts, above dialogs so a failure inside one shows */
 }
 
 /* Font family names. The @font-face rules live in app/globals.css. */
@@ -394,6 +397,9 @@
   --animate-scanline: scanline 7s linear infinite;
   --animate-marquee: marquee 42s linear infinite;
   --animate-pulse-fast: pulse-fast 800ms cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  /* A small fade and lift for inline hints that mount in place. Overlays use
+     transitions on data-starting-style and data-ending-style instead. */
+  --animate-enter: enter 150ms ease-out both;
 
   @keyframes blink {
     0%,
@@ -447,6 +453,12 @@
   @keyframes pulse-fast {
     50% {
       opacity: 0.6;
+    }
+  }
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(-0.25rem) scale(0.98);
     }
   }
 }

@@ -1,9 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Label } from "@/components/ui/Label";
-import { toast } from "sonner";
+import { Button, TextInput, toast } from "@/shared/ui/kit";
 import { RelayClient } from "@/features/connection/wsClient";
 import { resolveRelayWsUrl } from "@/features/connection/relayUrl";
 import { TOKEN_KEY, clearStored, writeStored } from "@/features/connection/storageKeys";
@@ -112,19 +109,24 @@ export function LoginPage() {
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="token">Relay token</Label>
-          <Input
-            id="token"
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="64 hex characters"
-            autoComplete="off"
-            autoFocus
-          />
-        </div>
-        <Button className="h-11 w-full" type="submit" disabled={isLoading} aria-busy={isLoading}>
+        <TextInput
+          id="token"
+          label="Relay token"
+          type="password"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="64 hex characters"
+          autoComplete="off"
+          autoFocus
+        />
+        <Button
+          variant="primary"
+          size="lg"
+          fullWidth
+          type="submit"
+          disabled={isLoading}
+          aria-busy={isLoading}
+        >
           {isLoading ? "Connecting…" : "Connect"}
         </Button>
       </form>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { useBelievedInCopyMode } from "@/features/terminal/useCopyMode";
@@ -8,18 +8,13 @@ import { usePhotoHistory } from "./usePhotoHistory";
 import { PhotoThumbnail } from "./PhotoThumbnail";
 import { canUploadPhotos, insertPhoto, usePhotoUploads } from "./photoInsert";
 
-export function PhotoUpload({
-  className,
-  labelClassName,
-  compact = false,
-  stacked = false,
-}: {
-  className?: string;
-  /** Lets a narrow toolbar hide the visible label. */
-  labelClassName?: string;
-  compact?: boolean;
-  stacked?: boolean;
-}) {
+/** `row` sits in the sidebar Photos panel. `tile` is an action tile in terminal controls. */
+const LOOK = {
+  row: "h-9 w-full justify-start rounded-md border border-border bg-background px-3 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+  tile: "min-h-14 w-full justify-center rounded-xl bg-surface-panel px-3 py-2 text-sm active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+} as const;
+
+export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {
   const input = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   // Shared with paste, so a pasted screenshot shows progress here too.
@@ -51,10 +46,9 @@ export function PhotoUpload({
 
   return (
     <div
-      className={cn(
-        "flex shrink-0 items-center gap-2",
-        compact && "relative min-w-0",
-        stacked && "min-w-0 flex-col items-stretch",
+      className={cx(
+        "flex shrink-0 gap-2",
+        look === "tile" ? "min-w-0 flex-col items-stretch" : "items-center",
       )}
     >
       <input
@@ -75,36 +69,27 @@ export function PhotoUpload({
         aria-busy={uploading}
         disabled={uploading || status !== "connected" || !session || inCopyMode}
         title={inCopyMode ? "Leave copy mode to upload a photo" : "Upload photo"}
-        className={cn(
-          "flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-          compact && "w-full min-w-0 px-1",
-          compact && paths[0] && "flex-col gap-0",
-          className,
+        className={cx(
+          "flex min-w-0 shrink-0 items-center gap-1.5 font-medium text-foreground disabled:opacity-40",
+          LOOK[look],
         )}
         onClick={() => input.current?.click()}
       >
         {paths[0] ? (
-          <PhotoThumbnail
-            key={`${scope}:${paths[0]}`}
-            path={paths[0]}
-            className={compact ? "h-4 w-4" : "h-5 w-5"}
-          />
-        ) : !compact ? (
+          <PhotoThumbnail key={`${scope}:${paths[0]}`} path={paths[0]} className="h-5 w-5" />
+        ) : (
           <ImagePlus className="h-4 w-4" aria-hidden />
-        ) : null}
-        <span className={labelClassName}>
-          {uploading ? (compact ? "…" : "Uploading…") : "Photo"}
-        </span>
+        )}
+        <span>{uploading ? "Uploading…" : "Photo"}</span>
       </button>
       {savedPath && (
         <input
           aria-label="Uploaded photo path"
           value={savedPath}
           readOnly
-          className={cn(
-            "w-48 min-w-0 rounded border border-border bg-background p-2 text-xs",
-            compact && "absolute bottom-full right-0 z-10",
-            stacked && "w-full",
+          className={cx(
+            "min-w-0 rounded border border-border bg-background p-2 text-xs",
+            look === "tile" ? "w-full" : "w-48",
           )}
           onFocus={(e) => e.target.select()}
         />

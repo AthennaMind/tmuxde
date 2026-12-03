@@ -1,13 +1,4 @@
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogFooter,
-  AlertDialogCancel,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/shared/ui/kit";
 import type { ChangeTarget } from "./changeActions";
 
 export function ChangeDiscardDialog({
@@ -29,61 +20,50 @@ export function ChangeDiscardDialog({
   const label =
     target.entries.length === 1 ? target.entries[0]!.path : `${target.entries.length} files`;
   return (
-    <AlertDialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <AlertDialogContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          requestAnimationFrame(() =>
-            document
-              .querySelector<HTMLElement>("[data-change-menu-origin], [data-changes-list]")
-              ?.focus({ preventScroll: true }),
-          );
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle className="break-words">
-            {deleting ? `Delete ${label}?` : `Discard changes to ${label}?`}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {deleting
-              ? "Selected untracked files will be permanently deleted. Git cannot recover them."
-              : "Unstaged changes will be lost. Files will return to their staged versions. Staged changes will be kept."}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <ul className="max-h-48 overflow-auto text-sm">
-          {target.entries.map((entry) => (
-            <li key={entry.path} className="break-all">
-              {entry.path}
-            </li>
-          ))}
-        </ul>
-        {pending && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {completed} of {target.entries.length} files changed
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {completed > 0 && `${completed} of ${target.entries.length} files changed. `}
-            {error} Refresh Changes before trying again.
-          </p>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel className="pointer-coarse:min-h-11" disabled={pending}>
-            {error ? "Close" : "Cancel"}
-          </AlertDialogCancel>
-          {!error && (
-            <Button
-              className="pointer-coarse:min-h-11"
-              variant="destructive"
-              disabled={pending}
-              onClick={onConfirm}
-            >
-              {pending ? "Working…" : deleting ? "Delete" : "Discard changes"}
-            </Button>
-          )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => !open && !pending && onClose()}
+      finalFocus={() => {
+        requestAnimationFrame(() =>
+          document
+            .querySelector<HTMLElement>("[data-change-menu-origin], [data-changes-list]")
+            ?.focus({ preventScroll: true }),
+        );
+        return false;
+      }}
+      title={deleting ? `Delete ${label}?` : `Discard changes to ${label}?`}
+      description={
+        deleting
+          ? "Selected untracked files will be permanently deleted. Git cannot recover them."
+          : "Unstaged changes will be lost. Files will return to their staged versions. Staged changes will be kept."
+      }
+      cancelLabel={error ? "Close" : "Cancel"}
+      confirmLabel={
+        error ? undefined : pending ? "Working…" : deleting ? "Delete" : "Discard changes"
+      }
+      tone="danger"
+      busy={pending}
+      closeOnConfirm={false}
+      onConfirm={onConfirm}
+    >
+      <ul className="max-h-48 overflow-auto text-sm">
+        {target.entries.map((entry) => (
+          <li key={entry.path} className="break-all">
+            {entry.path}
+          </li>
+        ))}
+      </ul>
+      {pending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {completed} of {target.entries.length} files changed
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {completed > 0 && `${completed} of ${target.entries.length} files changed. `}
+          {error} Refresh Changes before trying again.
+        </p>
+      )}
+    </ConfirmDialog>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 /**
  * A fixed-length digit entry.
@@ -70,7 +70,7 @@ export function PinPad({
         {Array.from({ length }, (_, i) => (
           <span
             key={i}
-            className={cn(
+            className={cx(
               "h-3.5 w-3.5 rounded-full border transition-colors",
               i < value.length ? "border-primary bg-primary" : "border-border bg-transparent",
             )}

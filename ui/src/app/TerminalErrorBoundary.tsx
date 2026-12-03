@@ -1,6 +1,6 @@
 import React from "react";
 import { AlertTriangle, RefreshCw, Copy, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/shared/ui/kit";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { copyText, copyFailureReason } from "@/shared/clipboard";
@@ -111,16 +111,13 @@ export class TerminalErrorBoundary extends React.Component<
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={this.handleCopyError}>
-              <Copy className="mr-1.5 h-3 w-3" />
+            <Button size="sm" icon={Copy} onClick={this.handleCopyError}>
               Copy Error
             </Button>
-            <Button variant="outline" size="sm" onClick={this.handleRetry}>
-              <RefreshCw className="mr-1.5 h-3 w-3" />
+            <Button size="sm" icon={RefreshCw} onClick={this.handleRetry}>
               Retry
             </Button>
-            <Button variant="outline" size="sm" onClick={this.handleReload}>
-              <RotateCcw className="mr-1.5 h-3 w-3" />
+            <Button size="sm" icon={RotateCcw} onClick={this.handleReload}>
               Reload Page
             </Button>
           </div>

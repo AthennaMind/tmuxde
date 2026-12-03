@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Lock, Plus, PlugZap, SquareTerminal } from "lucide-react";
 import type { ClientMessage } from "@/protocol";
-import { Button } from "@/components/ui/Button";
+import { Button, cx } from "@/shared/ui/kit";
 import { LivePreview } from "./LivePreview";
 import { PreviewControls } from "./PreviewControls";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
 import { subscribeKeys } from "@/features/lock/unlocked";
 import { isSessionLocked } from "@/features/lock/lockStore";
 import { isMobileViewport } from "@/shared/mobileQuery";
-import { cn } from "@/shared/utils";
 import { openMachineSession, openWorkspace } from "@/features/workspace/workspaceTarget";
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
 import { useMachineStore } from "@/features/connection/machineStore";
@@ -118,7 +117,7 @@ export function OverviewView({ className }: { className?: string }) {
   return (
     <div
       style={{ "--preview-size": previewSize } as React.CSSProperties}
-      className={cn(
+      className={cx(
         "@container overflow-y-auto overscroll-contain bg-background font-chrome",
         className,
       )}
@@ -168,8 +167,12 @@ export function OverviewView({ className }: { className?: string }) {
             body="Start a session to see its panes here."
             action={
               !readOnly && available ? (
-                <Button size="sm" onClick={() => newSession(available.machine.id)}>
-                  <Plus aria-hidden className="size-4" />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => newSession(available.machine.id)}
+                >
                   New session
                 </Button>
               ) : undefined
@@ -264,7 +267,7 @@ function Loading({ label, compact = false }: { label: string; compact?: boolean 
   return (
     <p
       role="status"
-      className={cn(
+      className={cx(
         "flex items-center gap-2 text-muted-foreground",
         compact ? "text-xs" : "text-sm",
       )}

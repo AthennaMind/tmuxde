@@ -1,13 +1,13 @@
 import { useId, useRef } from "react";
-import { Button } from "@/components/ui/Button";
 import {
+  Button,
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/Dialog";
+  Kbd,
+} from "@/shared/ui/kit";
 import { formatChord, parseChord, type Chord } from "@/features/keybindings/chord";
 import { chordSpeech } from "@/features/keybindings/chordSpeech";
 import { COMMAND_GROUPS, COMMAND_IDS, COMMAND_INFO } from "@/features/keybindings/commandIds";
@@ -20,7 +20,6 @@ import {
   KEYBOARD_SHORTCUTS_SECTION,
   revealSettingsSection,
 } from "@/features/settings/settingsReveal";
-import { Kbd } from "./PalettePrimitives";
 import { useShortcutsDialog } from "./shortcutsDialogStore";
 
 /**
@@ -134,8 +133,8 @@ export function KeyboardShortcutsDialog() {
   // Set by Edit shortcuts. The dialog gives focus back to its opener as it
   // closes, so the section takes focus only after that.
   const revealOnClose = useRef(false);
-  // A key or the palette opens the dialog, never a trigger, so Radix has no
-  // element to give focus back to. Remember the one that had it.
+  // A key or the palette opens the dialog, never a trigger. Remember the
+  // element that had focus, so it gets it back.
   const opener = useRef<HTMLElement | null>(null);
 
   /** Opens Settings at its Keyboard shortcuts section. */
@@ -146,87 +145,82 @@ export function KeyboardShortcutsDialog() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto"
-        onOpenAutoFocus={() => {
-          const active = document.activeElement;
-          opener.current =
-            active instanceof HTMLElement && active !== document.body ? active : null;
-        }}
-        onCloseAutoFocus={(event) => {
-          const target = opener.current;
-          opener.current = null;
-          if (revealOnClose.current) {
-            revealOnClose.current = false;
-            event.preventDefault();
-            revealSettingsSection(KEYBOARD_SHORTCUTS_SECTION);
-            return;
-          }
-          if (!target?.isConnected) return;
-          event.preventDefault();
-          target.focus();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>
-            Shortcuts sync to every browser. Change them in Settings.
-          </DialogDescription>
-        </DialogHeader>
-        <div>
-          <section aria-labelledby={`${base}agent`}>
-            <h3 id={`${base}agent`} className={HEADING_CLASS}>
-              Agent CLIs
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      size="md"
+      initialFocus={() => {
+        const active = document.activeElement;
+        opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+        return true;
+      }}
+      finalFocus={() => {
+        const target = opener.current;
+        opener.current = null;
+        if (revealOnClose.current) {
+          revealOnClose.current = false;
+          revealSettingsSection(KEYBOARD_SHORTCUTS_SECTION);
+          return false;
+        }
+        return target?.isConnected ? target : true;
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Keyboard shortcuts</DialogTitle>
+        <DialogDescription>
+          Shortcuts sync to every browser. Change them in Settings.
+        </DialogDescription>
+      </DialogHeader>
+      <div>
+        <section aria-labelledby={`${base}agent`}>
+          <h3 id={`${base}agent`} className={HEADING_CLASS}>
+            Agent CLIs
+          </h3>
+          <ul>
+            {agentKeys.map(({ chords, description }) => (
+              <ShortcutRow
+                key={description}
+                description={description}
+                keys={fixedKeysOf(chords, keymap.platform)}
+              />
+            ))}
+          </ul>
+        </section>
+        {groups.map((group) => (
+          <section key={group.id} aria-labelledby={`${base}${group.id}`}>
+            <h3 id={`${base}${group.id}`} className={HEADING_CLASS}>
+              {group.title}
             </h3>
             <ul>
-              {agentKeys.map(({ chords, description }) => (
+              {group.rows.map((row) => (
                 <ShortcutRow
-                  key={description}
-                  description={description}
-                  keys={fixedKeysOf(chords, keymap.platform)}
+                  key={row.id}
+                  description={row.description}
+                  keys={row.keys}
+                  note={row.note}
                 />
               ))}
             </ul>
           </section>
-          {groups.map((group) => (
-            <section key={group.id} aria-labelledby={`${base}${group.id}`}>
-              <h3 id={`${base}${group.id}`} className={HEADING_CLASS}>
-                {group.title}
-              </h3>
-              <ul>
-                {group.rows.map((row) => (
-                  <ShortcutRow
-                    key={row.id}
-                    description={row.description}
-                    keys={row.keys}
-                    note={row.note}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-          <section aria-labelledby={`${base}other`}>
-            <h3 id={`${base}other`} className={HEADING_CLASS}>
-              Other keys
-            </h3>
-            <ul>
-              {fixedKeys.map(({ chords, description }) => (
-                <ShortcutRow
-                  key={description}
-                  description={description}
-                  keys={fixedKeysOf(chords, keymap.platform)}
-                />
-              ))}
-            </ul>
-          </section>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" className="pointer-coarse:h-11" onClick={editShortcuts}>
-            Edit shortcuts
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+        ))}
+        <section aria-labelledby={`${base}other`}>
+          <h3 id={`${base}other`} className={HEADING_CLASS}>
+            Other keys
+          </h3>
+          <ul>
+            {fixedKeys.map(({ chords, description }) => (
+              <ShortcutRow
+                key={description}
+                description={description}
+                keys={fixedKeysOf(chords, keymap.platform)}
+              />
+            ))}
+          </ul>
+        </section>
+      </div>
+      <DialogFooter>
+        <Button onClick={editShortcuts}>Edit shortcuts</Button>
+      </DialogFooter>
     </Dialog>
   );
 }

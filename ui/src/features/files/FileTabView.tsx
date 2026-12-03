@@ -1,5 +1,5 @@
 import { EditableFileTab } from "./EditableFileTab";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { isMarkdownPath } from "./markdown";
 import { getFileViewMode } from "./fileUtils";
@@ -63,7 +63,7 @@ function PreviewFileTab({ tab, className }: { tab: FileTab; className?: string }
       // Ctrl with -, = and 0 size the code here. See fontZoom.ts.
       data-zoom-surface="code"
       // Desk distance code sizes for `text-code`. See globals.css.
-      className={cn(
+      className={cx(
         "flex min-h-0 min-w-0 flex-col bg-background [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
         className,
       )}

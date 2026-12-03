@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { useTheme } from "@/theme/useTheme";
-import { cn } from "@/shared/utils";
+import { Button, SegmentedControl, Stepper, TextInput, cx } from "@/shared/ui/kit";
 import {
   DEFAULT_TERMINAL_THEME,
   getTerminalTheme,
@@ -35,10 +33,8 @@ import { KeyboardShortcutsSection } from "./KeyboardShortcutsSection";
 import { SettingsFilesSection } from "./SettingsFilesSection";
 import { UpdatesSection } from "@/features/updates/UpdatesSection";
 import {
-  Segmented,
   SettingsRow,
   SettingsSection,
-  Stepper,
   SwitchRow,
   settingsFocus,
   settingsLabelFocus,
@@ -97,7 +93,7 @@ export function SettingsPanel({
   className?: string;
 }) {
   return (
-    <div className={cn("@container overflow-y-auto overscroll-contain bg-background", className)}>
+    <div className={cx("@container overflow-y-auto overscroll-contain bg-background", className)}>
       <div className="mx-auto w-full max-w-2xl space-y-10 px-4 pt-6 pb-16 @lg:px-8 @lg:pt-10">
         <header className="space-y-1">
           <h1 className="text-xl font-semibold text-foreground text-balance">Settings</h1>
@@ -135,7 +131,7 @@ function MicrophoneSection() {
     >
       <details className="text-sm">
         <summary
-          className={cn("min-h-11 cursor-pointer rounded-md py-3 font-medium", settingsFocus)}
+          className={cx("min-h-11 cursor-pointer rounded-md py-3 font-medium", settingsFocus)}
         >
           Remember microphone access
         </summary>
@@ -168,8 +164,10 @@ function AppearanceSection() {
     <SettingsSection title="Appearance">
       <SettingsRow label="App theme" hint="System follows your device." textLabel>
         {(ids) => (
-          <Segmented
-            ids={ids}
+          <SegmentedControl
+            name={ids.controlId}
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
             value={theme}
             onChange={setTheme}
             options={[
@@ -233,7 +231,7 @@ function ThemeGrid({
       {options.map(({ key, name, theme }) => (
         <label
           key={key}
-          className={cn(
+          className={cx(
             "group cursor-pointer rounded-lg border bg-card p-1 transition-colors hover:border-line-strong",
             "has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary",
             settingsLabelFocus,
@@ -315,7 +313,8 @@ function TextSection({ touch }: { touch: boolean }) {
       >
         {(ids) => (
           <Stepper
-            ids={ids}
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
             noun="terminal font size"
             value={fontSize}
             display={`${fontSize}px`}
@@ -344,7 +343,8 @@ function TextSection({ touch }: { touch: boolean }) {
       >
         {(ids) => (
           <Stepper
-            ids={ids}
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
             noun="file and diff text size"
             value={codeZoom}
             display={`${Math.round(codeZoom * 100)}%`}
@@ -372,15 +372,17 @@ function WeightPicker({
   onChange: (weight: CodeWeight) => void;
 }) {
   return (
-    <Segmented
-      ids={ids}
+    <SegmentedControl
+      name={ids.controlId}
+      aria-labelledby={ids.labelId}
+      aria-describedby={ids.hintId}
       value={value}
       onChange={onChange}
       options={CODE_WEIGHTS.map((weight) => ({
         value: weight,
         label: WEIGHT_LABELS[weight],
         // Each label previews its own weight in the code face.
-        className: "font-mono",
+        mono: true,
         style: { fontWeight: weight },
       }))}
     />
@@ -401,8 +403,10 @@ function TerminalSection({ touch }: { touch: boolean }) {
     <SettingsSection title="Terminal">
       <SettingsRow label="Cursor" textLabel>
         {(ids) => (
-          <Segmented
-            ids={ids}
+          <SegmentedControl
+            name={ids.controlId}
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
             value={cursorStyle}
             onChange={setCursorStyle}
             options={CURSOR_OPTIONS.map((option) => ({
@@ -410,7 +414,7 @@ function TerminalSection({ touch }: { touch: boolean }) {
               label: option.label,
               icon: (
                 <span aria-hidden className="flex h-3.5 w-2 justify-center">
-                  <span className={cn("rounded-[1px] bg-current", option.mark)} />
+                  <span className={cx("rounded-[1px] bg-current", option.mark)} />
                 </span>
               ),
             }))}
@@ -489,9 +493,12 @@ function ScrollbackInput({ ids }: { ids: RowIds }) {
   };
 
   return (
-    <Input
+    <TextInput
       id={ids.controlId}
       aria-describedby={ids.hintId}
+      size="sm"
+      align="end"
+      className="w-28"
       type="number"
       inputMode="numeric"
       min={SCROLLBACK_MIN}
@@ -503,7 +510,6 @@ function ScrollbackInput({ ids }: { ids: RowIds }) {
       onKeyDown={(event) => {
         if (event.key === "Enter") commit();
       }}
-      className="h-8 w-28 text-end tabular-nums pointer-coarse:h-11"
     />
   );
 }
@@ -518,12 +524,7 @@ function KeyboardToolbarSection() {
       title="Pinned terminal keys"
       description="Choose keys shown in Controls > Keys > Pinned keys. Esc, Tab, Ctrl, Alt, and arrows stay beside terminal."
       action={
-        <Button
-          variant="ghost"
-          size="sm"
-          className="shrink-0 pointer-coarse:h-11"
-          onClick={() => resetToolbarKeys()}
-        >
+        <Button variant="ghost" size="sm" onClick={() => resetToolbarKeys()}>
           Reset keys
         </Button>
       }
@@ -543,7 +544,7 @@ function KeyboardToolbarSection() {
                     aria-label={key.hint ? `${key.label}, ${key.hint}` : undefined}
                     title={key.hint}
                     onClick={() => toggleToolbarKey(key.id)}
-                    className={cn(
+                    className={cx(
                       "min-h-9 rounded-md border px-2.5 text-[13px] transition-colors pointer-coarse:min-h-11",
                       settingsFocus,
                       // Solid when shown, dashed when hidden. Not color alone.

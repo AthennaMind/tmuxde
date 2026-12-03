@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { X, Download, FileText } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, IconButton } from "@/shared/ui/kit";
 import { useFileStore } from "./fileStore";
 import { startDownload } from "./transferStore";
 import { formatFileSize, getFileViewMode, type FileViewMode } from "./fileUtils";
@@ -56,39 +55,22 @@ export function FileViewer() {
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{fileName}</span>
-        <Badge variant="secondary" className="text-[10px]">
-          {VIEW_MODE_LABELS[viewMode]}
-        </Badge>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+        <Badge size="sm">{VIEW_MODE_LABELS[viewMode]}</Badge>
+        <IconButton
+          size="sm"
+          icon={Download}
+          label="Download"
           title="Download"
-          aria-label="Download"
           onClick={() => startDownload(editorFile)}
-        >
-          <Download className="h-4 w-4" aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
+        />
+        <IconButton
+          size="sm"
+          icon={FileText}
+          label="Open as text"
           title="Open as text"
-          aria-label="Open as text"
           onClick={() => openEditorAsText(editorFile)}
-        >
-          <FileText className="h-4 w-4" aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          title="Close"
-          aria-label="Close"
-          onClick={closeEditor}
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </Button>
+        />
+        <IconButton size="sm" icon={X} label="Close" title="Close" onClick={closeEditor} />
       </div>
 
       {/* Content */}

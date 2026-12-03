@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { cn } from "./utils";
+import { cx } from "@/shared/ui/kit";
 import { useAlertStore } from "./alertStore";
 
 // A `/15` wash is nearly the page background, so the text has to be the *solid*
@@ -24,8 +24,8 @@ export function AlertBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={cn(
-        "flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-all animate-in fade-in slide-in-from-top-1 duration-200",
+      className={cx(
+        "flex animate-enter items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-all duration-200",
         // The banner grows on a touch device so its dismiss button can reach
         // the 44px floor. It was 16px — which is not a small target, it is a
         // target you miss, on the one control whose whole job is to get an

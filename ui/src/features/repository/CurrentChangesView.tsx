@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, GitCompareArrows, RefreshCw, WrapText, X } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { sameRoot } from "./repoChange";
 import { useRelayClient } from "@/features/connection/useWebsocket";
 import { useVisibleInterval } from "@/shared/useVisibleInterval";
@@ -27,7 +27,7 @@ export function ChangesTabView({ tab, className }: { tab: ChangesTab; className?
         ? "Update tmuxde on this machine to view changes."
         : null;
   return unavailable || !client ? (
-    <div className={cn("bg-background", className)}>
+    <div className={cx("bg-background", className)}>
       <Notice>{unavailable}</Notice>
     </div>
   ) : (
@@ -157,7 +157,7 @@ export function CurrentChangesView({
     enabled: attached,
     debounceMs: 1_000,
   });
-  const button = cn(
+  const button = cx(
     "flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
     touch ? "h-11 w-11" : "h-8 w-8",
   );
@@ -165,13 +165,13 @@ export function CurrentChangesView({
     <section
       aria-label="Current changes"
       data-zoom-surface="code"
-      className={cn(
+      className={cx(
         "flex min-h-0 min-w-0 flex-1 flex-col bg-background [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
         className,
       )}
     >
       <div
-        className={cn(
+        className={cx(
           "flex min-h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1",
           !touch && "font-chrome",
         )}
@@ -191,7 +191,7 @@ export function CurrentChangesView({
           className={button}
         >
           <RefreshCw
-            className={cn("h-4 w-4", loading && "animate-spin motion-reduce:animate-none")}
+            className={cx("h-4 w-4", loading && "animate-spin motion-reduce:animate-none")}
           />
         </button>
         <button
@@ -202,7 +202,7 @@ export function CurrentChangesView({
           onClick={() => setWrap(!wrap)}
           className={button}
         >
-          <WrapText className={cn("h-4 w-4", wrap && "text-primary")} />
+          <WrapText className={cx("h-4 w-4", wrap && "text-primary")} />
         </button>
         {onClose && (
           <button

@@ -1,16 +1,16 @@
 import { useState } from "react";
 import {
+  Button,
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/Dialog";
-import { Button } from "@/components/ui/Button";
-import { cn } from "@/shared/utils";
-import { Fingerprint, Loader2, ShieldAlert } from "lucide-react";
-import { toast } from "sonner";
+  Spinner,
+  cx,
+  toast,
+} from "@/shared/ui/kit";
+import { Fingerprint, ShieldAlert } from "lucide-react";
 import { addFactor, enrollPin } from "./lockStore";
 import { duringCeremony } from "./lockController";
 import { enrollPasskeyFactor, prfSupport } from "./passkeyPrf";
@@ -124,135 +124,137 @@ export function LockEnrollDialog({
   return (
     <Dialog
       open={open}
+      size="md"
       onOpenChange={(next) => {
         if (!next) reset();
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        {step === "pin" && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Lock this device</DialogTitle>
-              <DialogDescription>
-                Your keys are encrypted with this PIN and only decrypted while you are using them.
-              </DialogDescription>
-            </DialogHeader>
+      {step === "pin" && (
+        <>
+          <DialogHeader>
+            <DialogTitle>Lock this device</DialogTitle>
+            <DialogDescription>
+              Your keys are encrypted with this PIN and only decrypted while you are using them.
+            </DialogDescription>
+          </DialogHeader>
 
-            <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <span>
-                <strong>There is no way to reset this PIN.</strong> Forget it and this browser has
-                to sign in again with the relay token. Nothing on the machine is lost.
-              </span>
+          <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>
+              <strong>There is no way to reset this PIN.</strong> Forget it and this browser has to
+              sign in again with the relay token. Nothing on the machine is lost.
+            </span>
+          </p>
+
+          <div className="space-y-2">
+            {PIN_LENGTHS.map((option) => (
+              <button
+                key={option.digits}
+                type="button"
+                onClick={() => {
+                  setLength(option.digits);
+                  setPin("");
+                }}
+                aria-pressed={length === option.digits}
+                className={cx(
+                  "flex w-full items-baseline gap-3 rounded-md border p-3 text-left",
+                  length === option.digits
+                    ? "border-primary bg-primary/10"
+                    : "border-border hover:bg-accent",
+                )}
+              >
+                <span className="text-sm font-medium">{option.digits} digits</span>
+                <span className="text-xs text-muted-foreground">{option.note}</span>
+              </button>
+            ))}
+          </div>
+
+          <PinPad
+            length={length}
+            value={pin}
+            onChange={setPin}
+            onComplete={() => setStep("confirm")}
+            label="Choose a PIN"
+            autoFocus
+          />
+        </>
+      )}
+
+      {step === "confirm" && (
+        <>
+          <DialogHeader>
+            <DialogTitle>Type it again</DialogTitle>
+            <DialogDescription>So a slip now does not lock you out later.</DialogDescription>
+          </DialogHeader>
+          <PinPad
+            length={length}
+            value={confirm}
+            onChange={setConfirm}
+            onComplete={(value) => void commit(value)}
+            disabled={busy}
+            label="Confirm your PIN"
+            autoFocus
+          />
+          {busy && (
+            <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+              <Spinner />
+              Encrypting your keys…
             </p>
+          )}
+        </>
+      )}
 
-            <div className="space-y-2">
-              {PIN_LENGTHS.map((option) => (
-                <button
-                  key={option.digits}
-                  type="button"
-                  onClick={() => {
-                    setLength(option.digits);
-                    setPin("");
-                  }}
-                  aria-pressed={length === option.digits}
-                  className={cn(
-                    "flex w-full items-baseline gap-3 rounded-md border p-3 text-left",
-                    length === option.digits
-                      ? "border-primary bg-primary/10"
-                      : "border-border hover:bg-accent",
-                  )}
-                >
-                  <span className="text-sm font-medium">{option.digits} digits</span>
-                  <span className="text-xs text-muted-foreground">{option.note}</span>
-                </button>
-              ))}
-            </div>
+      {step === "passkey" && (
+        <>
+          <DialogHeader>
+            <DialogTitle>Add a passkey too?</DialogTitle>
+            <DialogDescription>
+              A PIN stops someone picking up your phone. A passkey is the only factor that also
+              stops someone who copies this browser&apos;s storage and takes it away — its secret
+              has 256 bits of entropy and never leaves your device.
+            </DialogDescription>
+          </DialogHeader>
 
-            <PinPad
-              length={length}
-              value={pin}
-              onChange={setPin}
-              onComplete={() => setStep("confirm")}
-              label="Choose a PIN"
-              autoFocus
-            />
-          </>
-        )}
-
-        {step === "confirm" && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Type it again</DialogTitle>
-              <DialogDescription>So a slip now does not lock you out later.</DialogDescription>
-            </DialogHeader>
-            <PinPad
-              length={length}
-              value={confirm}
-              onChange={setConfirm}
-              onComplete={(value) => void commit(value)}
-              disabled={busy}
-              label="Confirm your PIN"
-              autoFocus
-            />
-            {busy && (
-              <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                Encrypting your keys…
+          {support === "available" ? (
+            <>
+              <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+                <strong className="text-foreground">You will be asked twice.</strong> Creating the
+                passkey and reading its key are two separate prompts — that is how the standard
+                works, not a bug.
               </p>
-            )}
-          </>
-        )}
-
-        {step === "passkey" && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Add a passkey too?</DialogTitle>
-              <DialogDescription>
-                A PIN stops someone picking up your phone. A passkey is the only factor that also
-                stops someone who copies this browser&apos;s storage and takes it away — its secret
-                has 256 bits of entropy and never leaves your device.
-              </DialogDescription>
-            </DialogHeader>
-
-            {support === "available" ? (
-              <>
-                <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                  <strong className="text-foreground">You will be asked twice.</strong> Creating the
-                  passkey and reading its key are two separate prompts — that is how the standard
-                  works, not a bug.
-                </p>
-                <DialogFooter className="gap-2 sm:justify-between">
-                  <Button variant="ghost" onClick={finish} disabled={busy}>
-                    Not now
-                  </Button>
-                  <Button onClick={() => void addPasskey()} disabled={busy}>
-                    {busy ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                    ) : (
-                      <Fingerprint className="h-4 w-4" aria-hidden />
-                    )}
-                    Add a passkey
-                  </Button>
-                </DialogFooter>
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  {support === "insecure-context"
-                    ? "Passkeys need HTTPS. Open your local HTTPS address to add one."
-                    : "This browser does not support passkeys."}{" "}
-                  Your PIN is set and working.
-                </p>
-                <DialogFooter>
-                  <Button onClick={finish}>Done</Button>
-                </DialogFooter>
-              </>
-            )}
-          </>
-        )}
-      </DialogContent>
+              <DialogFooter align="between">
+                <Button variant="ghost" onClick={finish} disabled={busy}>
+                  Not now
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={Fingerprint}
+                  loading={busy}
+                  disabled={busy}
+                  onClick={() => void addPasskey()}
+                >
+                  Add a passkey
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {support === "insecure-context"
+                  ? "Passkeys need HTTPS. Open your local HTTPS address to add one."
+                  : "This browser does not support passkeys."}{" "}
+                Your PIN is set and working.
+              </p>
+              <DialogFooter>
+                <Button variant="primary" onClick={finish}>
+                  Done
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </>
+      )}
     </Dialog>
   );
 }

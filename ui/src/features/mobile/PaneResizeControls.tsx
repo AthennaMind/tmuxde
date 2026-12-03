@@ -1,14 +1,12 @@
 import { useEffect, useRef, useCallback } from "react";
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, X } from "lucide-react";
 import {
-  Dialog,
-  DialogContentRaw,
   DialogDescription,
-  DialogOverlay,
-  DialogPortal,
+  DialogPopupRaw,
+  DialogRootRaw,
   DialogTitle,
-} from "@/components/ui/Dialog";
-import { Button } from "@/components/ui/Button";
+  IconButton,
+} from "@/shared/ui/kit";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { getRelayClient } from "@/features/connection/useWebsocket";
@@ -23,15 +21,15 @@ const DIRECTION_LABELS: Record<"U" | "D" | "L" | "R", string> = {
 /**
  * A D-pad layered over the terminal while resize mode is on.
  *
- * Built on Radix `Dialog` rather than the `fixed inset-0` pattern this
+ * Built on the kit dialog rather than the `fixed inset-0` pattern this
  * directory grew up with — the same call the command composer makes, for the
  * same reason: that pattern has no focus trap, no `role="dialog"`, no
  * `aria-modal` and no Escape handling, so what sits behind it is a live pty
  * that keyboard focus can wander back into while an opaque overlay hides it.
  * A surface whose whole job is to swallow input has to actually swallow it.
  *
- * `DialogContentRaw` rather than `DialogContent`, because the chrome here is
- * the full-bleed backdrop, not a centred card.
+ * `DialogPopupRaw` rather than `Dialog`, because the chrome here is the
+ * full-bleed backdrop, not a centred card.
  */
 export function PaneResizeControls() {
   const activePaneId = usePaneStore((s) => s.activePaneId);
@@ -76,11 +74,11 @@ export function PaneResizeControls() {
   useEffect(() => stopRepeat, [stopRepeat]);
 
   const directionButton = (direction: "U" | "D" | "L" | "R", Icon: typeof ArrowUp) => (
-    <Button
-      variant="outline"
-      size="icon"
-      className="h-12 w-12"
-      aria-label={DIRECTION_LABELS[direction]}
+    <IconButton
+      variant="secondary"
+      size="xl"
+      icon={Icon}
+      label={DIRECTION_LABELS[direction]}
       onPointerDown={() => startRepeat(direction)}
       onPointerUp={stopRepeat}
       onPointerLeave={stopRepeat}
@@ -89,13 +87,11 @@ export function PaneResizeControls() {
       // and nothing else — so without this the pane resizes until the tab is
       // closed.
       onPointerCancel={stopRepeat}
-    >
-      <Icon className="h-5 w-5" />
-    </Button>
+    />
   );
 
   return (
-    <Dialog
+    <DialogRootRaw
       open={resizeModeActive}
       onOpenChange={(open) => {
         if (!open) {
@@ -104,42 +100,35 @@ export function PaneResizeControls() {
         }
       }}
     >
-      <DialogPortal>
-        <DialogOverlay className="z-[var(--z-transient)] bg-background/80 backdrop-blur-sm" />
-        <DialogContentRaw className="fixed inset-0 z-[var(--z-transient)] flex items-center justify-center pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] focus:outline-none">
-          <div className="flex flex-col items-center gap-2">
-            <DialogTitle className="mb-2 text-sm font-medium text-muted-foreground">
-              Resize Pane
-            </DialogTitle>
-            {/* Not decoration: Radix names the dialog from the title and
-                describes it from this, and "what does holding one of these
+      <DialogPopupRaw className="fixed inset-0 z-(--z-transient) flex items-center justify-center pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-line bg-surface-panel p-4 shadow-float">
+          <DialogTitle>Resize Pane</DialogTitle>
+          {/* Not decoration: the dialog takes its name from the title and
+                its description from this, and "what does holding one of these
                 do" is the one thing the arrows cannot say themselves. */}
-            <DialogDescription className="sr-only">
-              Each press moves the pane boundary five cells. Press and hold to keep moving it. Press
-              Escape to leave resize mode.
-            </DialogDescription>
-            <div className="grid grid-cols-3 gap-2">
-              <div />
-              {directionButton("U", ArrowUp)}
-              <div />
-              {directionButton("L", ArrowLeft)}
-              <Button
-                variant="destructive"
-                size="icon"
-                className="h-12 w-12"
-                aria-label="Done resizing"
-                onClick={() => setResizeModeActive(false)}
-              >
-                <X className="h-5 w-5" />
-              </Button>
-              {directionButton("R", ArrowRight)}
-              <div />
-              {directionButton("D", ArrowDown)}
-              <div />
-            </div>
+          <DialogDescription srOnly>
+            Each press moves the pane boundary five cells. Press and hold to keep moving it. Press
+            Escape to leave resize mode.
+          </DialogDescription>
+          <div className="grid grid-cols-3 gap-2">
+            <div />
+            {directionButton("U", ArrowUp)}
+            <div />
+            {directionButton("L", ArrowLeft)}
+            <IconButton
+              variant="danger"
+              size="xl"
+              icon={X}
+              label="Done resizing"
+              onClick={() => setResizeModeActive(false)}
+            />
+            {directionButton("R", ArrowRight)}
+            <div />
+            {directionButton("D", ArrowDown)}
+            <div />
           </div>
-        </DialogContentRaw>
-      </DialogPortal>
-    </Dialog>
+        </div>
+      </DialogPopupRaw>
+    </DialogRootRaw>
   );
 }

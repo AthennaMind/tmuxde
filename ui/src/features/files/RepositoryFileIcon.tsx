@@ -21,7 +21,7 @@ import {
   Table2,
   Type,
 } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import type { FileEntry } from "@/protocol";
 import { repositoryFileKind } from "./repositoryFileKind";
 
@@ -53,12 +53,13 @@ export function RepositoryFileIcon({
   path,
   type = "file",
   repository,
-  className,
+  size = "md",
 }: {
   path: string;
   type?: FileEntry["type"];
   repository?: boolean;
-  className?: string;
+  /** sm for chrome rows and tabs, md for lists. */
+  size?: "sm" | "md";
 }) {
   const kind = repository
     ? "git"
@@ -72,8 +73,9 @@ export function RepositoryFileIcon({
     <Icon
       aria-hidden="true"
       data-file-kind={kind}
-      className={cn(
-        "h-4 w-4 shrink-0",
+      className={cx(
+        "shrink-0",
+        size === "sm" ? "size-3.5" : "size-4",
         kind === "file" || kind === "symlink"
           ? "text-muted-foreground"
           : kind === "code" || kind === "react" || kind === "shell"
@@ -85,7 +87,6 @@ export function RepositoryFileIcon({
                 kind === "font"
               ? "text-term-value"
               : "text-term-path",
-        className,
       )}
     />
   );

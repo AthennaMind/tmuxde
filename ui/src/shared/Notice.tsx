@@ -1,4 +1,4 @@
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 
 /** One line of status or error text inside a panel. */
 export function Notice({
@@ -11,7 +11,7 @@ export function Notice({
   return (
     <p
       role={error ? "alert" : "status"}
-      className={cn(
+      className={cx(
         "px-4 py-6 text-sm leading-relaxed",
         error ? "text-destructive" : "text-muted-foreground",
       )}

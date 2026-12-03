@@ -1,26 +1,17 @@
 import { useState } from "react";
 import { LayoutGrid, Maximize2, Minimize2, Trash2 } from "lucide-react";
 import {
+  Button,
+  ConfirmDialog,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  EmptyState,
+  IconButton,
   Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/Sheet";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
-import { Button } from "@/components/ui/Button";
+} from "@/shared/ui/kit";
 import { PaneGrid, type PaneGridProps } from "@/features/panes/PaneGrid";
 import { ProcessIcon } from "@/features/panes/ProcessIcon";
-import { cn } from "@/shared/utils";
 import { useStableMediaQuery } from "@/shared/useMediaQuery";
 import { zoomPane } from "@/features/panes/paneZoom";
 import { MOBILE_MEDIA_QUERY } from "@/shared/mobileQuery";
@@ -70,19 +61,21 @@ export function PaneListPanel() {
   if (panes.length === 0) {
     if (!paneListOpen) return null;
     return (
-      <Sheet open={paneListOpen} onOpenChange={onOpenChange}>
-        {/* px/pt only: the sheet's own bottom padding carries the safe-area inset. */}
-        <SheetContent side={side} className={cn("px-4 pt-4", isMobile && "h-[30vh]")}>
-          <SheetHeader className="pb-2">
-            <SheetTitle className="text-sm">Panes</SheetTitle>
-            <SheetDescription className="sr-only">Panes of the window on screen.</SheetDescription>
-          </SheetHeader>
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <LayoutGrid className="h-10 w-10 mb-2 opacity-40" />
-            <p className="text-sm">No panes available</p>
-            <p className="text-xs mt-1">Attach to a session to see panes</p>
-          </div>
-        </SheetContent>
+      <Sheet
+        open={paneListOpen}
+        onOpenChange={onOpenChange}
+        side={side}
+        className={isMobile ? "h-[30vh]" : undefined}
+      >
+        <DialogHeader>
+          <DialogTitle>Panes</DialogTitle>
+        </DialogHeader>
+        <EmptyState
+          icon={LayoutGrid}
+          title="No panes available"
+          body="Attach to a session to see panes"
+          className="flex-1"
+        />
       </Sheet>
     );
   }
@@ -144,121 +137,92 @@ export function PaneListPanel() {
 
   return (
     <>
-      <Sheet open={paneListOpen} onOpenChange={onOpenChange}>
-        <SheetContent
-          side={side}
-          className={cn("flex flex-col gap-3 px-4 pt-4", isMobile && "max-h-[85dvh]")}
-        >
-          {/* `pe-8` clears the sheet's own close button in the top corner. */}
-          <SheetHeader className="space-y-0 pe-8 text-start sm:text-start">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 space-y-0.5">
-                <SheetTitle className="text-sm">Panes</SheetTitle>
-                <SheetDescription className="truncate text-xs">
-                  {[
-                    win ? `Window ${win.index} ${label}` : undefined,
-                    `${panes.length} pane${panes.length === 1 ? "" : "s"}`,
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                </SheetDescription>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-11 w-11 shrink-0"
-                aria-label={zoomedPaneId ? "Unzoom pane" : "Zoom pane"}
-                title={zoomedPaneId ? "Unzoom" : "Zoom"}
-                onClick={() => zoomPane()}
-              >
-                {zoomedPaneId ? (
-                  <Minimize2 className="h-3.5 w-3.5" aria-hidden />
-                ) : (
-                  <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-                )}
-              </Button>
-            </div>
-          </SheetHeader>
+      <Sheet open={paneListOpen} onOpenChange={onOpenChange} side={side}>
+        {/* `pe-12` clears the sheet's own close button in the top corner. */}
+        <div className="flex items-center justify-between gap-2 pe-12">
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle>Panes</DialogTitle>
+            <DialogDescription>
+              {[
+                win ? `Window ${win.index} ${label}` : undefined,
+                `${panes.length} pane${panes.length === 1 ? "" : "s"}`,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </DialogDescription>
+          </div>
+          <IconButton
+            size="lg"
+            label={zoomedPaneId ? "Unzoom pane" : "Zoom pane"}
+            title={zoomedPaneId ? "Unzoom" : "Zoom"}
+            icon={zoomedPaneId ? Minimize2 : Maximize2}
+            onClick={() => zoomPane()}
+          />
+        </div>
 
-          {/* Full sheet width. The grid caps itself at 128px for the
+        {/* Full sheet width. The grid caps itself at 128px for the
               sidebar. A phone window is tall, so the cap is lifted here to
               keep stacked panes a thumb high. */}
-          <div className="font-chrome">
-            <PaneGrid
-              size="card"
-              maxHeight="min(45dvh, 24rem)"
-              layout={win?.layout ?? ""}
-              panes={panes}
-              dimensions={win?.dimensions}
-              focusId={activePaneId}
-              zoomedId={zoomedPaneId}
-              active
-              pendingId={pendingKey}
-              showIndex={showIndex}
-              label={win ? `Panes of window ${win.index} ${label}` : "Panes"}
-              onSelect={(pane) => handleSelectPane(pane.id)}
-              onKill={(pane) => setKilling(pane.id)}
-              menu={paneMenu}
-              onFocusPane={(pane) => setFocused(pane.id)}
-            />
-          </div>
+        <div className="font-chrome">
+          <PaneGrid
+            size="card"
+            maxHeight="min(45dvh, 24rem)"
+            layout={win?.layout ?? ""}
+            panes={panes}
+            dimensions={win?.dimensions}
+            focusId={activePaneId}
+            zoomedId={zoomedPaneId}
+            active
+            pendingId={pendingKey}
+            showIndex={showIndex}
+            label={win ? `Panes of window ${win.index} ${label}` : "Panes"}
+            onSelect={(pane) => handleSelectPane(pane.id)}
+            onKill={(pane) => setKilling(pane.id)}
+            menu={paneMenu}
+            onFocusPane={(pane) => setFocused(pane.id)}
+          />
+        </div>
 
-          {/* The pane the kill button acts on, by its index and what runs.
+        {/* The pane the kill button acts on, by its index and what runs.
               Kept for the keyboard. Touch kills from the cell menu. */}
-          <div className="flex min-h-11 items-center gap-2 font-chrome">
-            <ProcessIcon command={target.command} active className="h-4 w-4" />
-            <p className="min-w-0 flex-1 truncate text-[13px] leading-5">
-              <span className="font-medium text-foreground">Pane {target.index}</span>{" "}
-              <span className="text-muted-foreground">
-                {[targetText.label, targetText.folder].filter(Boolean).join(" · ")}
-              </span>
-            </p>
-            {/* Confirms, like the same action does on the tmux sheet. A
+        <div className="flex min-h-11 items-center gap-2 font-chrome">
+          <ProcessIcon command={target.command} active />
+          <p className="min-w-0 flex-1 truncate text-[13px] leading-5">
+            <span className="font-medium text-foreground">Pane {target.index}</span>{" "}
+            <span className="text-muted-foreground">
+              {[targetText.label, targetText.folder].filter(Boolean).join(" · ")}
+            </span>
+          </p>
+          {/* Confirms, like the same action does on the tmux sheet. A
                 killed pane cannot be brought back. */}
-            <Button
-              variant="ghost"
-              className="h-11 shrink-0 px-3 text-muted-foreground hover:text-destructive"
-              aria-label={`Kill pane ${target.index}`}
-              onClick={() => setKilling(target.id)}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden />
-              Kill
-            </Button>
-          </div>
-        </SheetContent>
+          <Button
+            variant="danger"
+            size="lg"
+            icon={Trash2}
+            aria-label={`Kill pane ${target.index}`}
+            onClick={() => setKilling(target.id)}
+          >
+            Kill
+          </Button>
+        </div>
       </Sheet>
 
-      <AlertDialog
+      <ConfirmDialog
         open={killing !== null}
         onOpenChange={(open) => {
           if (!open) setKilling(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {killingPane ? `Kill pane ${killingPane.index}?` : "Kill this pane?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              The pane and every process running in it are terminated. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => {
-                if (killing) {
-                  getRelayClient()?.send({ type: "pane:kill", id: killing });
-                }
-                setFocused(null);
-              }}
-            >
-              Kill pane
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={killingPane ? `Kill pane ${killingPane.index}?` : "Kill this pane?"}
+        description="The pane and every process running in it are terminated. This cannot be undone."
+        confirmLabel="Kill pane"
+        tone="danger"
+        onConfirm={() => {
+          if (killing) {
+            getRelayClient()?.send({ type: "pane:kill", id: killing });
+          }
+          setFocused(null);
+        }}
+      />
     </>
   );
 }

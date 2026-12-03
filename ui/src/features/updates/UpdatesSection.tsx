@@ -1,15 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/Button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
+import { Button, ConfirmDialog } from "@/shared/ui/kit";
 import type { UpdateStatus } from "@/protocol/updates";
 import {
   cancelUpdate,
@@ -155,11 +145,12 @@ export function UpdatesSection() {
       description="Check and install updates when you choose. No automatic checks or downloads."
     >
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <Button variant="outline" size="sm" disabled={busy || active} onClick={() => void check()}>
+        <Button size="sm" disabled={busy || active} onClick={() => void check()}>
           {checking ? "Checking…" : "Check for updates"}
         </Button>
         {eligibleSelected.length > 0 && (
           <Button
+            variant="primary"
             size="sm"
             disabled={busy || active}
             onClick={() => {
@@ -176,7 +167,7 @@ export function UpdatesSection() {
           </Button>
         )}
         {serverUpdated && !active && (
-          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          <Button size="sm" onClick={() => window.location.reload()}>
             Reload updated UI
           </Button>
         )}
@@ -240,7 +231,6 @@ export function UpdatesSection() {
               </div>
               {component.eligible && (
                 <Button
-                  variant="outline"
                   size="sm"
                   disabled={active || busy}
                   onClick={() => {
@@ -255,38 +245,27 @@ export function UpdatesSection() {
           );
         })}
       </div>
-      <AlertDialog
+      <ConfirmDialog
         open={confirm.length > 0}
         onOpenChange={(open) => {
           if (!open && !busy) setConfirm([]);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Install {state?.snapshot?.release.tag_name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {state?.components
-                .filter((component) => confirm.includes(component.id))
-                .map((component) => component.name)
-                .join(", ")}{" "}
-              will restart. Connections briefly disconnect while terminal sessions keep running.
-              Speech updates pause dictation.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy}
-              onClick={(event) => {
-                event.preventDefault();
-                void install();
-              }}
-            >
-              Update
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`Install ${state?.snapshot?.release.tag_name}?`}
+        description={
+          <>
+            {state?.components
+              .filter((component) => confirm.includes(component.id))
+              .map((component) => component.name)
+              .join(", ")}{" "}
+            will restart. Connections briefly disconnect while terminal sessions keep running.
+            Speech updates pause dictation.
+          </>
+        }
+        confirmLabel="Update"
+        busy={busy}
+        closeOnConfirm={false}
+        onConfirm={() => void install()}
+      />
     </SettingsSection>
   );
 }

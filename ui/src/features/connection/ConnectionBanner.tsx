@@ -1,5 +1,5 @@
 import { Loader2, WifiOff } from "lucide-react";
-import { cn } from "@/shared/utils";
+import { cx } from "@/shared/ui/kit";
 import { useConnectionStore } from "./connectionStore";
 import { getRelayClient } from "./useWebsocket";
 
@@ -29,7 +29,7 @@ export function ConnectionBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={cn(
+      className={cx(
         "flex w-full flex-wrap items-center justify-center gap-2 px-3 py-1 text-xs font-medium",
         reconnecting
           ? "bg-warning/95 text-warning-foreground"

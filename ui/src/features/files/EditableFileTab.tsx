@@ -7,8 +7,7 @@ import { get } from "@/features/connection/relayRegistry";
 import { lazyComponent } from "@/shared/lazyComponent";
 import { Notice } from "@/shared/Notice";
 import { FileLoading } from "./FileLoading";
-import { cn } from "@/shared/utils";
-import { Button } from "@/components/ui/Button";
+import { Button, cx } from "@/shared/ui/kit";
 import { getMonacoLanguage } from "./fileUtils";
 import { isMarkdownPath } from "./markdown";
 import {
@@ -90,7 +89,7 @@ export function EditableFileTab({
     <section
       aria-label={tab.path.split("/").pop()}
       data-zoom-surface="code"
-      className={cn("flex min-h-0 min-w-0 flex-col bg-background", className)}
+      className={cx("flex min-h-0 min-w-0 flex-col bg-background", className)}
     >
       <span role="status" className="sr-only">
         {status}
@@ -106,7 +105,6 @@ export function EditableFileTab({
           </div>
           <Button
             size="sm"
-            variant="outline"
             disabled={!client || !draft.online || draft.checking}
             onClick={() => {
               if (client) void checkDraft(key, client);
@@ -119,18 +117,18 @@ export function EditableFileTab({
       {draft?.conflict ? (
         <div className="flex flex-wrap items-center gap-2 border-b bg-warning/10 px-3 py-2 text-sm">
           <span className="flex-1">File changed on disk. Your edits are kept.</span>
-          <Button size="sm" variant="outline" onClick={() => setCompare(!compare)}>
+          <Button size="sm" onClick={() => setCompare(!compare)}>
             {compare ? "Back to editor" : "Compare"}
           </Button>
           <Button
             size="sm"
-            variant="outline"
             disabled={draft.saving || draft.checking}
             onClick={() => acceptDiskVersion(key)}
           >
             Use disk version
           </Button>
           <Button
+            variant="primary"
             size="sm"
             disabled={!canSave || !draft.conflict.writable}
             onClick={() => {
@@ -195,10 +193,9 @@ export function EditableFileTab({
           ].map(({ label, value }) => (
             <Button
               key={String(value)}
-              size="sm"
+              size="xs"
               variant="ghost"
               aria-pressed={!comparing && rendered === value}
-              className={cn("h-7 text-xs", !comparing && rendered === value && "bg-accent")}
               onClick={() => {
                 setCompare(false);
                 setRendered(value);

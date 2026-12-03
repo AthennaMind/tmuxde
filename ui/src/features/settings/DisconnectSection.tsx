@@ -1,16 +1,5 @@
 import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/Button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/AlertDialog";
+import { Button, ConfirmDialog, toast } from "@/shared/ui/kit";
 import { disconnectDevice } from "@/features/lock/signOut";
 import { SettingsRow, SettingsSection } from "./SettingsRows";
 
@@ -45,46 +34,25 @@ export function DisconnectSection() {
         textLabel
       >
         {() => (
-          <Button
-            size="sm"
-            variant="outline"
-            className="pointer-coarse:h-11"
-            onClick={() => setConfirming(true)}
-          >
+          <Button size="sm" onClick={() => setConfirming(true)}>
             Disconnect
           </Button>
         )}
       </SettingsRow>
 
-      <AlertDialog
+      <ConfirmDialog
         open={confirming}
         onOpenChange={(open) => {
           if (!open && !leaving) setConfirming(false);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Disconnect this browser?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The relay token is removed from this browser. You need it to sign in again. Your tmux
-              sessions keep running.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={leaving}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={leaving}
-              onClick={(event) => {
-                // Stay open while it runs. The page navigates away after.
-                event.preventDefault();
-                void disconnect();
-              }}
-            >
-              {leaving ? "Disconnecting…" : "Disconnect"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title="Disconnect this browser?"
+        description="The relay token is removed from this browser. You need it to sign in again. Your tmux sessions keep running."
+        confirmLabel={leaving ? "Disconnecting…" : "Disconnect"}
+        busy={leaving}
+        // Stay open while it runs. The page navigates away after.
+        closeOnConfirm={false}
+        onConfirm={() => void disconnect()}
+      />
     </SettingsSection>
   );
 }
