@@ -216,9 +216,12 @@ func (d *desktop) setNativeTitleBar(native bool) {
 }
 
 // replaceWindow opens the new window before closing old, so the app never
-// runs out of windows and quits.
+// runs out of windows and quits. On macOS a cgo window stays hidden until its
+// page loads, and closing old while the new one is hidden leaves no visible
+// window, which quits the app. So the new window shows first; its background
+// colour covers the load.
 func (d *desktop) replaceWindow(old *application.WebviewWindow, overlay bool, url string) {
-	d.openWindow(overlay, url)
+	d.openWindow(overlay, url).Show()
 	if old != nil {
 		old.Close()
 	}
