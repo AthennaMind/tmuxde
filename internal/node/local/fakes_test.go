@@ -754,8 +754,17 @@ func (h *harness) open(id node.ConnID) *fakeSink {
 	return s
 }
 
+// handle runs msg and waits for the repository reads it started, so a
+// test sees their answers in the sink.
 func (h *harness) handle(id node.ConnID, msg client.Message) error {
-	return h.n.Handle(context.Background(), id, msg)
+	err := h.n.Handle(context.Background(), id, msg)
+	h.n.mu.Lock()
+	c := h.n.conns[id]
+	h.n.mu.Unlock()
+	if c != nil {
+		c.reads.Wait()
+	}
+	return err
 }
 
 // must runs msg and fails on an error return.

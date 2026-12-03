@@ -298,7 +298,6 @@ function ChangeTree({
                   <span className="min-w-0 flex-1 truncate" title={node.path}>
                     {node.name}
                   </span>
-                  <span className="text-xs tabular-nums text-muted-foreground">{node.count}</span>
                 </summary>
               </ChangeContextMenu>
               {renderNodes(node.children, depth + 1)}
@@ -368,7 +367,6 @@ function ChangeButton({
             </span>
           )}
         </span>
-        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </button>
     </ChangeContextMenu>
   );

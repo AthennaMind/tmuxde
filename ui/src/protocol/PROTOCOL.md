@@ -150,7 +150,7 @@ inside attached session. Each request receives `repo:result` with matching
   type: "repo:request";
   requestId: string;
   id: string; // Target pane ID. Required for every action.
-  action: "context" | "roots" | "list" | "read" | "status" | "diff" | "log" | "show" | "search" | "stage" | "unstage" | "discard";
+  action: "context" | "roots" | "workspace" | "list" | "read" | "status" | "diff" | "log" | "show" | "search" | "stage" | "unstage" | "discard";
   path?: string;
   file?: string;
   scope?: "unstaged" | "staged" | "untracked";
@@ -169,9 +169,27 @@ to get their changed files. Parent status omits the untracked directory marker.
 
 `roots` requires `repo:roots`. It finds work trees under `path` or the pane
 directory, including the directory itself. Discovery skips symlinks, denied
-paths and Git internals. A partial scan sets `truncated`. The default limits
-are 5 seconds, 100,000 entries and 128 roots. Use each returned path for its
-own history and commit requests.
+paths and Git internals. It also skips dependency, build and cache folders
+such as `node_modules`, `.venv`, `target` and `.cache`, and stops 6 folder
+levels below the start. Machines set both with `TMUXDE_REPO_SCAN_EXCLUDE` and
+`TMUXDE_REPO_SCAN_DEPTH`. Stopping at the depth limit is not truncation. A
+partial scan sets `truncated`. The default limits are 5 seconds, 100,000
+entries and 128 roots. Use each returned path for its own history and commit
+requests.
+
+`workspace` requires `repo:workspace`. It runs the same discovery as `roots`
+and adds a short status for each work tree: `branch`, `changes`, the number of
+changed entries, and `truncated`. Clients can show counts for every repository
+without one `status` request each. The requested directory itself gets no
+summary, since the pane status covers it. Summaries share one 5 second
+deadline and stop after 64 roots. A root past either limit has no `summary`.
+A root whose status failed has `error` instead. Request `status` for a root
+to get its entries.
+
+Read actions may answer out of order: `context`, `roots`, `workspace`,
+`list`, `read`, `baseline`, `status`, `diff`, `log` and `show` run beside the
+connection's other messages, 4 at a time. Searches and mutations keep message
+order. A read sent after a mutation starts after that mutation answers.
 
 `log` and `show` require `repo:history` in `auth:success.features`. `log`
 pages history from `HEAD`, 100 commits per page, starting after `skip`
@@ -306,6 +324,7 @@ None of these messages are queued across a reconnect.
 | --- | --- |
 | `context` | `path`, `root: string \| null`, `branch: string \| null` |
 | `roots` | `roots: string[]`, `truncated` |
+| `workspace` | `roots: { root, summary?: { branch: string \| null, changes, truncated }, error? }[]`, `truncated` |
 | `list` | `path`, `entries: FileEntry[]`, `truncated` |
 | `read` | `path`, `content`, `truncated`, `binary` |
 | `status` | `root`, `branch`, `entries: { path, originalPath?, index, worktree }[]`, `truncated` |

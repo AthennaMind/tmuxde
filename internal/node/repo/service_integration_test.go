@@ -543,6 +543,45 @@ func TestIntegrationNestedRepositoryChanges(t *testing.T) {
 	}
 }
 
+func TestIntegrationWorkspaceSummaries(t *testing.T) {
+	base := tempBase(t)
+	parent := filepath.Join(base, "src")
+	dirty := filepath.Join(parent, "dirty")
+	clean := filepath.Join(parent, "clean")
+	broken := filepath.Join(parent, "broken")
+	git := newGit(t, filepath.Join(base, "home"))
+	for _, dir := range []string{parent, dirty, clean} {
+		mustMkdir(t, dir)
+		git.init(dir, "-b", "main")
+	}
+	git.run(clean, "commit", "--allow-empty", "-qm", "clean")
+	mustWrite(t, filepath.Join(dirty, "a.txt"), "a")
+	mustWrite(t, filepath.Join(dirty, "b.txt"), "b")
+	mustMkdir(t, broken)
+	mustWrite(t, filepath.Join(broken, ".git"), "invalid pointer")
+	s := newService(newTestGuard(t, []string{base}, nil), Options{})
+	got := as[*protocol.RepoWorkspace](t, request(t, s, parent, client.RepoRequest{Action: "workspace", Path: &parent}))
+	if got.Truncated || len(got.Roots) != 4 {
+		t.Fatalf("workspace = %+v", got)
+	}
+	byRoot := map[string]protocol.RepoWorkspaceRoot{}
+	for _, item := range got.Roots {
+		byRoot[item.Root] = item
+	}
+	if item := byRoot[parent]; item.Summary != nil || item.Error != nil {
+		t.Fatalf("requested root = %+v, want no summary", item)
+	}
+	if item := byRoot[dirty]; item.Summary == nil || item.Summary.Changes != 2 || deref(item.Summary.Branch) != "main" || item.Summary.Truncated {
+		t.Fatalf("dirty summary = %+v", item.Summary)
+	}
+	if item := byRoot[clean]; item.Summary == nil || item.Summary.Changes != 0 || deref(item.Summary.Branch) != "main" {
+		t.Fatalf("clean summary = %+v", item.Summary)
+	}
+	if item := byRoot[broken]; item.Summary != nil || deref(item.Error) != msgPointer {
+		t.Fatalf("broken = %+v", item)
+	}
+}
+
 func TestIntegrationWorkspaceWithInvalidParent(t *testing.T) {
 	base := tempBase(t)
 	parent := filepath.Join(base, "src")

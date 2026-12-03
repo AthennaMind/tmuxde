@@ -51,9 +51,18 @@ Certificate verification stays enabled. Server URL must be HTTPS origin without
 path, credentials or query. Dev Compose enables `TMUXDE_DEV_ALLOW_HTTP=true`
 for direct HTTP connections between containers; no certificates are needed locally.
 
-Agent also supports `TMUX_SOCKET`, `TMUX_DEFAULT_SHELL`, `TMUXDE_CONFIG_DIR` and
-`TMUXDE_TMUX_LAUNCHER`. It ignores hub settings such as browser token, listener,
-origins and dictation socket.
+Agent also supports `TMUX_SOCKET`, `TMUX_DEFAULT_SHELL`, `TMUXDE_CONFIG_DIR`,
+`TMUXDE_TMUX_LAUNCHER`, `TMUXDE_REPO_SCAN_EXCLUDE` and `TMUXDE_REPO_SCAN_DEPTH`.
+It ignores hub settings such as browser token, listener, origins and dictation
+socket.
+
+Nested repository discovery skips dependency, build and cache folders. Defaults
+cover common ones such as `node_modules`, `.venv`, `target`, `Pods` and
+`.cache`. `TMUXDE_REPO_SCAN_EXCLUDE` adds comma separated folder names, and a
+`!name` entry scans a default folder again, for example
+`TMUXDE_REPO_SCAN_EXCLUDE=vendor,deps,!target`. `TMUXDE_REPO_SCAN_DEPTH` sets
+how many folder levels discovery reads, 1 to 32, default 6. The server reads
+both for its local machine too.
 
 ## User service
 

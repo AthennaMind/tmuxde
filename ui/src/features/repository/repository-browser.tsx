@@ -350,7 +350,7 @@ function BrowserContents({
       {value === "changes" && workspace.count ? (
         <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums">
           {workspace.count}
-          {workspace.truncated ? "+" : ""}
+          {workspace.truncated || workspace.partial ? "+" : ""}
         </span>
       ) : null}
     </button>

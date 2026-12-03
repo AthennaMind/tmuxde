@@ -12,7 +12,7 @@ import (
 // packages. This file holds what they carry.
 
 // RepoActions are the values of repo:request action.
-var RepoActions = []string{"context", "roots", "list", "read", "baseline", "status", "diff", "log", "show", "search", "content-search", "stage", "unstage", "discard"}
+var RepoActions = []string{"context", "roots", "workspace", "list", "read", "baseline", "status", "diff", "log", "show", "search", "content-search", "stage", "unstage", "discard"}
 
 // RepoScopes mirrors RepoScope.
 var RepoScopes = []string{"unstaged", "staged", "untracked"}
@@ -32,6 +32,7 @@ type RepoResult interface {
 // repoKinds maps result.kind to an empty payload.
 var repoKinds = map[string]func() RepoResult{
 	"roots":          func() RepoResult { return &RepoRoots{} },
+	"workspace":      func() RepoResult { return &RepoWorkspace{} },
 	"context":        func() RepoResult { return &RepoContext{} },
 	"list":           func() RepoResult { return &RepoList{} },
 	"read":           func() RepoResult { return &RepoRead{} },
@@ -46,7 +47,7 @@ var repoKinds = map[string]func() RepoResult{
 }
 
 // RepoKinds lists the values of result.kind, in the order of the union.
-var RepoKinds = []string{"context", "roots", "list", "read", "baseline", "status", "diff", "log", "show", "search", "content-search", "error"}
+var RepoKinds = []string{"context", "roots", "workspace", "list", "read", "baseline", "status", "diff", "log", "show", "search", "content-search", "error"}
 
 // errNotResultObject is returned for a result that is not a JSON object.
 // Within adds the field name.
@@ -111,6 +112,36 @@ type RepoRoots struct {
 func (*RepoRoots) RepoKind() string { return "roots" }
 func (r *RepoRoots) Validate() error {
 	return errors.Join(kindLiteral(r, r.Kind), RequiredSlice("roots", r.Roots))
+}
+
+// RepoWorkspace names work trees beneath the requested directory with a
+// short status for each. Truncated means the scan stopped early.
+type RepoWorkspace struct {
+	Kind      string              `json:"kind"`
+	Roots     []RepoWorkspaceRoot `json:"roots"`
+	Truncated bool                `json:"truncated"`
+}
+
+func (*RepoWorkspace) RepoKind() string { return "workspace" }
+func (r *RepoWorkspace) Validate() error {
+	return errors.Join(kindLiteral(r, r.Kind), RequiredSlice("roots", r.Roots))
+}
+
+// RepoWorkspaceRoot is one work tree. Summary is absent when the server
+// skipped it: the requested directory itself, a root past the summary cap
+// or one the deadline cut off. Error replaces Summary when status failed.
+type RepoWorkspaceRoot struct {
+	Root    string       `json:"root"`
+	Summary *RepoSummary `json:"summary,omitempty"`
+	Error   *string      `json:"error,omitempty"`
+}
+
+// RepoSummary is what status reports without its entries. Changes counts
+// them. Truncated means status was cut at its cap.
+type RepoSummary struct {
+	Branch    *string `json:"branch"`
+	Changes   float64 `json:"changes"`
+	Truncated bool    `json:"truncated"`
 }
 
 // RepoList answers action list.

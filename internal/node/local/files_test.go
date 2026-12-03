@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"tmuxde/internal/config"
 	"tmuxde/internal/node"
@@ -39,6 +40,12 @@ type fakeRepo struct {
 	watches []*fakeWatch
 	// rootCalls records the folder and context path of each WatchRoot.
 	rootCalls []string
+	// hold, when set, makes Request wait for it, or for its context, on
+	// the actions it names.
+	hold    chan struct{}
+	holdFor map[string]bool
+	// canceled counts held requests whose context ended first.
+	canceled int
 }
 
 // fakeWatch is a watch of fakeRepo. Send pushes a change as the real one
@@ -110,10 +117,26 @@ type repoCall struct {
 	req *client.RepoRequest
 }
 
-func (r *fakeRepo) Request(_ context.Context, cwd string, req *client.RepoRequest) *server.RepoResult {
+func (r *fakeRepo) Request(ctx context.Context, cwd string, req *client.RepoRequest) *server.RepoResult {
+	r.mu.Lock()
+	r.calls = append(r.calls, repoCall{cwd, req})
+	hold := r.hold
+	if !r.holdFor[req.Action] {
+		hold = nil
+	}
+	r.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			r.mu.Lock()
+			r.canceled++
+			r.mu.Unlock()
+			return repo.ErrorResult(req.RequestID, "Request canceled")
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, repoCall{cwd, req})
 	if e, ok := r.result.(*protocol.RepoError); ok {
 		return repo.ErrorResult(req.RequestID, e.Message)
 	}
@@ -807,6 +830,70 @@ func TestRepoRequestRouting(t *testing.T) {
 			t.Fatalf("repo:result = %+v", got)
 		}
 	})
+}
+
+// TestRepoReadsLeaveTheQueue checks that a slow repository read holds
+// neither the connection queue nor a mutation, and that Close waits for it.
+func TestRepoReadsLeaveTheQueue(t *testing.T) {
+	fh := newFileHarness(t)
+	sink := fh.open(1)
+	fh.setAttached(1, "work")
+	p := pane("%1", "@1")
+	p.Path = ptr("/w")
+	fh.tm.set(func(f *fakeTmux) { f.panes = []protocol.PaneInfo{p} })
+	fh.repo.mu.Lock()
+	fh.repo.hold = make(chan struct{})
+	fh.repo.holdFor = map[string]bool{"status": true}
+	fh.repo.mu.Unlock()
+	handle := func(req *client.RepoRequest) {
+		t.Helper()
+		req.Type, req.ID = "repo:request", "%1"
+		if err := fh.n.Handle(context.Background(), 1, req); err != nil {
+			t.Fatalf("Handle %s: %v", req.Action, err)
+		}
+	}
+	answered := func(id string) func([]server.Message) bool {
+		return func(msgs []server.Message) bool {
+			return slices.ContainsFunc(msgs, func(m server.Message) bool {
+				r, ok := m.(*server.RepoResult)
+				return ok && r.RequestID == id
+			})
+		}
+	}
+	handle(&client.RepoRequest{RequestID: "slow", Action: "status"})
+	handle(&client.RepoRequest{RequestID: "quick", Action: "context"})
+	sink.waitFor(answered("quick"))
+	// A mutation answers before Handle returns, slow read or not.
+	handle(&client.RepoRequest{RequestID: "write", Action: "stage", File: ptr("a"), Scope: ptr("unstaged")})
+	if msgs := sink.all(); !answered("write")(msgs) || answered("slow")(msgs) {
+		t.Fatalf("sink = %v, want the stage answer before the slow read", typesOf(msgs))
+	}
+	handle(&client.RepoRequest{RequestID: "held", Action: "status"})
+	waitUntil(t, "both reads in the service", func() bool {
+		held := 0
+		for _, call := range fh.repo.called() {
+			if call.req.Action == "status" {
+				held++
+			}
+		}
+		return held == 2
+	})
+	closed := make(chan struct{})
+	go func() {
+		fh.n.Close(1)
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(waitTimeout):
+		t.Fatal("Close did not end the held reads")
+	}
+	fh.repo.mu.Lock()
+	canceled := fh.repo.canceled
+	fh.repo.mu.Unlock()
+	if canceled != 2 {
+		t.Fatalf("canceled reads = %d, want 2", canceled)
+	}
 }
 
 // TestNewWiresFiles checks what New builds for files: the guard from the

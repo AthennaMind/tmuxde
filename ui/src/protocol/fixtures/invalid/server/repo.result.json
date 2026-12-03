@@ -39,6 +39,18 @@
     }
   },
   {
+    "field": "result.roots[0].summary.changes",
+    "message": {
+      "type": "repo:result",
+      "requestId": "workspace-1",
+      "result": {
+        "kind": "workspace",
+        "roots": [{ "root": "/src/foo", "summary": { "branch": "main", "truncated": false } }],
+        "truncated": false
+      }
+    }
+  },
+  {
     "field": "result.roots",
     "message": {
       "type": "repo:result",

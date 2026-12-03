@@ -8,7 +8,12 @@ import { relativeTo } from "./repo-change";
 import { useRepoWatch } from "./repo-watch-store";
 import type { RepositoryClient } from "./repository-request";
 import type { RepositoryContext } from "./use-repository-state";
-import type { WorkspaceChanges } from "./use-workspace-changes";
+import {
+  changeCount,
+  isCleanGroup,
+  type WorkspaceChanges,
+  type WorkspaceGroup,
+} from "./use-workspace-changes";
 
 const VIEW_KEY = "tmuxde-change-view";
 
@@ -49,6 +54,18 @@ interface Props {
 
 export function GroupedChanges({ workspace, ...props }: Props) {
   const { view, selectView } = useChangesLayout();
+  const [showClean, setShowClean] = useState(false);
+  const clean = workspace.groups.filter(isCleanGroup);
+  const Chevron = showClean ? ChevronDown : ChevronRight;
+  const group = (item: WorkspaceGroup) => (
+    <ChangeGroup
+      key={item.root}
+      group={item}
+      onToggle={(open) => workspace.setOpen(item.root, open)}
+      view={view}
+      {...props}
+    />
+  );
   return (
     <>
       {workspace.count > 0 && (
@@ -60,15 +77,23 @@ export function GroupedChanges({ workspace, ...props }: Props) {
           onSelect={selectView}
         />
       )}
-      {workspace.groups.map((group, index) => (
-        <ChangeGroup
-          key={group.root}
-          group={group}
-          initiallyOpen={index < 4}
-          view={view}
-          {...props}
-        />
-      ))}
+      {workspace.groups.filter((item) => !isCleanGroup(item)).map(group)}
+      {clean.length > 0 && (
+        <section aria-label="Clean repositories">
+          <button
+            type="button"
+            aria-expanded={showClean}
+            onClick={() => setShowClean(!showClean)}
+            className={`flex w-full items-center gap-1.5 border-b bg-surface-sunken px-2 text-start text-sm text-muted-foreground hover:bg-accent ${props.dense ? "min-h-8" : "min-h-11"}`}
+          >
+            <Chevron className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {clean.length} clean {clean.length === 1 ? "repository" : "repositories"}
+            </span>
+          </button>
+          {showClean && clean.map(group)}
+        </section>
+      )}
       {workspace.loading && <Notice>Finding repositories…</Notice>}
       {workspace.error && <Notice error>{workspace.error}</Notice>}
       {!workspace.loading && !workspace.error && !workspace.groups.length && (
@@ -82,7 +107,7 @@ export function GroupedChanges({ workspace, ...props }: Props) {
 function ChangeGroup({
   group,
   view,
-  initiallyOpen,
+  onToggle,
   context,
   client,
   paneId,
@@ -92,16 +117,17 @@ function ChangeGroup({
   onReveal,
   parentError,
 }: Omit<Props, "workspace"> & {
-  group: WorkspaceChanges["groups"][number];
+  group: WorkspaceGroup;
   view: "tree" | "list";
-  initiallyOpen: boolean;
+  onToggle: (open: boolean) => void;
 }) {
-  const { root, status } = group;
-  const error = group.error ?? (root === context.root ? parentError : undefined);
-  const [open, setOpen] = useState(initiallyOpen);
-  useRepoWatch(root !== context.root && open ? client : null, root, { paneId, path: root });
+  const { root, status, open } = group;
+  const error = group.error ?? (group.primary ? parentError : undefined);
+  useRepoWatch(!group.primary && open ? client : null, root, { paneId, path: root });
   const label = relativeTo(context.root ?? context.path, root) || root.split("/").pop() || "/";
   const Chevron = open ? ChevronDown : ChevronRight;
+  const count = changeCount(group);
+  const branch = status ? status.branch : group.summary?.branch;
   return (
     <section aria-label={`Changes in ${label}`}>
       <div className="flex items-center gap-1 border-b bg-surface-sunken px-1">
@@ -109,22 +135,26 @@ function ChangeGroup({
           type="button"
           aria-expanded={open}
           title={root}
-          onClick={() => setOpen(!open)}
+          onClick={() => onToggle(!open)}
           className={`flex min-w-0 flex-1 items-center gap-1.5 px-1 text-start text-sm hover:bg-accent ${dense ? "min-h-8" : "min-h-11"}`}
         >
           <Chevron className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate font-medium">{label}</span>
-          {status && (
-            <>
-              <span className="ms-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                <GitBranch className="size-3 shrink-0" aria-hidden />
-                <span className="truncate">{status.branch ?? "Detached HEAD"}</span>
-              </span>
-              <span className="text-xs tabular-nums">{status.entries.length}</span>
-            </>
+          {error && !open ? (
+            <span className="ms-auto shrink-0 text-xs text-destructive">Unavailable</span>
+          ) : (
+            count !== undefined && (
+              <>
+                <span className="ms-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                  <GitBranch className="size-3 shrink-0" aria-hidden />
+                  <span className="truncate">{branch ?? "Detached HEAD"}</span>
+                </span>
+                <span className="text-xs tabular-nums">{count}</span>
+              </>
+            )
           )}
         </button>
-        {!!status?.entries.length && (
+        {!!count && (
           <PanelIconButton
             label={`View all changes in ${label}`}
             icon={GitCompareArrows}

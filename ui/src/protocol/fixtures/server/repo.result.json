@@ -36,6 +36,20 @@
   },
   {
     "type": "repo:result",
+    "requestId": "workspace-1",
+    "result": {
+      "kind": "workspace",
+      "roots": [
+        { "root": "/src" },
+        { "root": "/src/foo", "summary": { "branch": "main", "changes": 3, "truncated": false } },
+        { "root": "/src/bar", "summary": { "branch": null, "changes": 0, "truncated": false } },
+        { "root": "/src/broken", "error": "Invalid Git directory pointer" }
+      ],
+      "truncated": false
+    }
+  },
+  {
+    "type": "repo:result",
     "requestId": "roots-1",
     "result": {
       "kind": "roots",

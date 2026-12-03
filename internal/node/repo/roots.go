@@ -16,7 +16,14 @@ import (
 const (
 	rootScanEntryLimit  = 100_000
 	rootScanResultLimit = 128
+	// defaultScanDepth is Options.ScanDepth when unset.
+	defaultScanDepth = 6
 )
+
+type pendingDir struct {
+	path  string
+	depth int
+}
 
 // repositoryFolder checks the marker only. Git requests validate its contents.
 func (s *Service) repositoryFolder(dir string) bool {
@@ -40,7 +47,7 @@ func (s *Service) roots(ctx context.Context, path string) (*protocol.RepoRoots, 
 	}
 	defer tree.Close()
 	result := &protocol.RepoRoots{Kind: "roots", Roots: []string{}}
-	pending := []string{"."}
+	pending := []pendingDir{{path: "."}}
 	deadline := time.Now().Add(s.opts.Timeout)
 	inspected := 0
 	for len(pending) > 0 {
@@ -51,8 +58,9 @@ func (s *Service) roots(ctx context.Context, path string) (*protocol.RepoRoots, 
 			result.Truncated = true
 			break
 		}
-		dir := pending[0]
+		next := pending[0]
 		pending = pending[1:]
+		dir := next.path
 		full := filepath.Join(base, dir)
 		safe, err := s.checked(full)
 		if err != nil || safe != full {
@@ -81,8 +89,8 @@ func (s *Service) roots(ctx context.Context, path string) (*protocol.RepoRoots, 
 					}
 					continue
 				}
-				if entry.IsDir() && utf8.ValidString(entry.Name()) {
-					pending = append(pending, filepath.Join(dir, entry.Name()))
+				if entry.IsDir() && next.depth < s.opts.ScanDepth && !s.scanSkip[entry.Name()] && utf8.ValidString(entry.Name()) {
+					pending = append(pending, pendingDir{path: filepath.Join(dir, entry.Name()), depth: next.depth + 1})
 				}
 			}
 			if readErr != nil {

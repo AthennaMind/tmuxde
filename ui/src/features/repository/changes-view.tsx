@@ -23,7 +23,7 @@ export function ChangesView({
             {workspace.count > 0 && (
               <span className="rounded bg-muted px-1.5 text-xs font-normal tabular-nums">
                 {workspace.count}
-                {workspace.truncated ? "+" : ""}
+                {workspace.truncated || workspace.partial ? "+" : ""}
               </span>
             )}
           </span>

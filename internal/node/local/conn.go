@@ -16,9 +16,11 @@ import (
 // conn is the node side of one browser connection.
 //
 // Handle runs one message at a time per connection. The hub guarantees
-// that, as the relay's queue did. The mutex guards the fields below it
-// against the output pump, broadcasts from other connections, the monitor
-// and Close. It is never held across tmux, pty, file or sink calls.
+// that, as the relay's queue did. Repository reads leave that order and
+// answer from their own goroutines. The mutex guards the fields below it
+// against the output pump, broadcasts from other connections, the monitor,
+// repository reads and Close. It is never held across tmux, pty, file or
+// sink calls.
 type conn struct {
 	id   node.ConnID
 	sink node.Sink
@@ -29,6 +31,11 @@ type conn struct {
 	// connections never share a partial file. Nil without the file
 	// service. Set at Open and safe for concurrent use.
 	uploads *files.Uploads
+	// repoQueue and repoSlots bound this connection's repository reads,
+	// waiting and running. reads counts the goroutines Close waits for.
+	repoQueue chan struct{}
+	repoSlots chan struct{}
+	reads     sync.WaitGroup
 
 	mu      sync.Mutex
 	closed  bool

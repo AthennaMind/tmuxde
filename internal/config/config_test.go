@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,9 @@ func TestLoad(t *testing.T) {
 					Home:         "/home/dev",
 					IdleTimeout:  30 * time.Minute,
 					TmuxLauncher: "auto",
+
+					RepoScanExclude: slices.Sorted(slices.Values(DefaultRepoScanExclude)),
+					RepoScanDepth:   DefaultRepoScanDepth,
 				}
 				if !reflect.DeepEqual(c, want) {
 					t.Fatalf("got  %+v\nwant %+v", c, want)
@@ -155,6 +159,23 @@ func TestLoad(t *testing.T) {
 			env:   map[string]string{"IDLE_TIMEOUT_MINUTES": "0"},
 			check: func(t *testing.T, c Config) { want(t, c.IdleTimeout, time.Duration(0)) },
 		},
+		{
+			name: "repo scan settings",
+			env:  map[string]string{"TMUXDE_REPO_SCAN_EXCLUDE": " vendor, !node_modules ,,deps", "TMUXDE_REPO_SCAN_DEPTH": "3"},
+			check: func(t *testing.T, c Config) {
+				if !slices.Contains(c.RepoScanExclude, "vendor") || !slices.Contains(c.RepoScanExclude, "deps") || slices.Contains(c.RepoScanExclude, "node_modules") || !slices.Contains(c.RepoScanExclude, ".venv") {
+					t.Errorf("exclude %q", c.RepoScanExclude)
+				}
+				if !slices.IsSorted(c.RepoScanExclude) {
+					t.Errorf("exclude not sorted %q", c.RepoScanExclude)
+				}
+				want(t, c.RepoScanDepth, 3)
+			},
+		},
+		{name: "repo scan path", env: map[string]string{"TMUXDE_REPO_SCAN_EXCLUDE": "a/b"}, errVar: []string{"TMUXDE_REPO_SCAN_EXCLUDE"}, errMsg: "not a path"},
+		{name: "repo scan dot", env: map[string]string{"TMUXDE_REPO_SCAN_EXCLUDE": "!.."}, errVar: []string{"TMUXDE_REPO_SCAN_EXCLUDE"}, errMsg: "not a folder name"},
+		{name: "repo scan depth zero", env: map[string]string{"TMUXDE_REPO_SCAN_DEPTH": "0"}, errVar: []string{"TMUXDE_REPO_SCAN_DEPTH"}, errMsg: "from 1 to 32"},
+		{name: "repo scan depth word", env: map[string]string{"TMUXDE_REPO_SCAN_DEPTH": "deep"}, errVar: []string{"TMUXDE_REPO_SCAN_DEPTH"}, errMsg: "from 1 to 32"},
 		{name: "idle timeout negative", env: map[string]string{"IDLE_TIMEOUT_MINUTES": "-1"}, errVar: []string{"IDLE_TIMEOUT_MINUTES"}, errMsg: "whole number of minutes"},
 		{name: "idle timeout fraction", env: map[string]string{"IDLE_TIMEOUT_MINUTES": "1.5"}, errVar: []string{"IDLE_TIMEOUT_MINUTES"}, errMsg: "whole number of minutes"},
 		{name: "idle timeout word", env: map[string]string{"IDLE_TIMEOUT_MINUTES": "never"}, errVar: []string{"IDLE_TIMEOUT_MINUTES"}, errMsg: "whole number of minutes"},
