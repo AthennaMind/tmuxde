@@ -1,3 +1,5 @@
+import { saveInShell } from "./desktop";
+
 /** How long the Blob URL lives after the click. Some browsers read it late. */
 const REVOKE_DELAY_MS = 10_000;
 
@@ -9,6 +11,8 @@ const REVOKE_DELAY_MS = 10_000;
  * pause, since Safari reads it after `click` returns.
  */
 export function downloadText(fileName: string, text: string, type = "application/json"): void {
+  // The desktop webview has no downloads. The app saves the text itself.
+  if (saveInShell(fileName, text)) return;
   const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
   const anchor = document.createElement("a");
   anchor.href = url;

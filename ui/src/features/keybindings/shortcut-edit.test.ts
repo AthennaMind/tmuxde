@@ -311,6 +311,15 @@ describe("recorder checks", () => {
     expect(isBrowserReserved(chord("ctrl+k"), "other")).toBe(false);
   });
 
+  it("frees tab and window keys in the desktop app but keeps quit", () => {
+    expect(isBrowserReserved(chord("cmd+w", "mac"), "mac", true)).toBe(false);
+    expect(isBrowserReserved(chord("cmd+t", "mac"), "mac", true)).toBe(false);
+    expect(isBrowserReserved(chord("cmd+shift+n", "mac"), "mac", true)).toBe(false);
+    expect(isBrowserReserved(chord("cmd+q", "mac"), "mac", true)).toBe(true);
+    expect(isBrowserReserved(chord("ctrl+w"), "other", true)).toBe(false);
+    expect(isBrowserReserved(chord("ctrl+q"), "other", true)).toBe(true);
+  });
+
   it("starts plain keys outside the terminal", () => {
     expect(defaultScope(chord("shift+/"))).toBe("app");
     expect(defaultScope(chord("ctrl+k"))).toBe("global");

@@ -20,7 +20,7 @@ include_ext = ["go"]
 # Not watched. Paths are relative to root, so only top level dirs match.
 # Vite in the ui service reloads ui, so Air skips it.
 # After a go-vendor run, restart server-dev to pick up new modules.
-exclude_dir = ["vendor", "testdata", "ui", ".cache", ".git", ".local", ".agents", "dist"]
+exclude_dir = ["vendor", "testdata", "ui", "desktop", ".cache", ".git", ".local", ".agents", "dist"]
 # Tests are not part of the binary.
 exclude_regex = ["_test.go"]
 # Wait this many ms after a change, so a save of many files builds once.

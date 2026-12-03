@@ -27,6 +27,18 @@ tar -xzf tmuxde_${VERSION}_linux_amd64.tar.gz
 ./tmuxde version
 ```
 
+## Desktop app for macOS
+
+`TmuxDE_${VERSION}_macos_universal.dmg` opens your TmuxDE server in a native window. It runs on Apple silicon and Intel with macOS 13 or newer. See [desktop guide](https://github.com/${REPOSITORY}/blob/${TAG}/docs/DESKTOP.md).
+
+The app is signed with the project certificate and not notarized yet. macOS blocks the first launch. Open System Settings, then Privacy & Security, and choose Open Anyway. Or clear the download flag once:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/TmuxDE.app
+```
+
+Installed apps update from TmuxDE, then Check for Updates. `TmuxDE_${VERSION}_macos_universal.app.tar.gz` is the update archive, and `TmuxDE_macos_checksums.txt` lists both desktop files.
+
 ## Container images
 
 | Image | Digest |
@@ -38,7 +50,7 @@ Both images support linux/amd64 and linux/arm64. Server and agent use the same `
 
 ## Verify signatures
 
-Images and `checksums.txt` are signed with cosign keyless signing from the release workflow. The certificate identity is the workflow and tag below. Use cosign 3.
+Images, `checksums.txt` and `TmuxDE_macos_checksums.txt` are signed with cosign keyless signing from the release workflow. The certificate identity is the workflow and tag below. Use cosign 3.
 
 ```sh
 cosign verify ${IMAGE}@${DIGEST} \
@@ -51,6 +63,11 @@ cosign verify ${IMAGE}-stt@${STT_DIGEST} \
 
 cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
+  --certificate-identity ${IDENTITY} \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+cosign verify-blob TmuxDE_macos_checksums.txt \
+  --bundle TmuxDE_macos_checksums.txt.sigstore.json \
   --certificate-identity ${IDENTITY} \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

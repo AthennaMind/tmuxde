@@ -11,6 +11,8 @@ node_modules/
 # Build outputs
 dist/
 out/
+# Local desktop app disk images.
+*.dmg
 
 # Tool caches
 .cache/
