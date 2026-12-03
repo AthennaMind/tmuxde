@@ -3,6 +3,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal as XTerm } from "@xterm/xterm";
+import { isDesktopShell, openInShell } from "@/shared/desktop";
 
 import { refreshWhenFontLoads, terminalFontFamily } from "./terminal-font";
 import { brightenDimText } from "./terminal-dim";
@@ -131,7 +132,11 @@ export function createXterm(options: XtermOptions): XtermBundle {
   const fitAddon = new FitAddon();
   const searchAddon = new SearchAddon();
   const unicode11Addon = new Unicode11Addon();
-  const webLinksAddon = new WebLinksAddon();
+  // The addon opens an empty popup and then sets its address. A webview has
+  // no popups, so the desktop app gets the link instead.
+  const webLinksAddon = new WebLinksAddon(
+    isDesktopShell() ? (_event, uri) => void openInShell(uri) : undefined,
+  );
 
   terminal.loadAddon(fitAddon);
   terminal.loadAddon(searchAddon);

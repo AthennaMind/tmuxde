@@ -19,6 +19,7 @@ TmuxDE (Tmux Development Environment) is a self-hosted DE built on top of tmux. 
 - [Install guide](docs/INSTALL.md)
 - [Updates](docs/UPDATES.md)
 - [macOS agent setup](docs/MACOS.md)
+- [Desktop app for macOS](docs/DESKTOP.md)
 - [Development guide](docs/DEVELOPMENT.md)
 - [Credits](#credits)
 
@@ -71,6 +72,8 @@ flowchart LR
 ```
 
 Same Go binary runs as server or agent. Server serves browser UI and manages local tmux. Agents connect remote machines, each with its own tmux, files and Git. One browser controls them all. Optional speech service turns dictation into text at your cursor.
+
+Prefer a native window? [Desktop app](docs/DESKTOP.md) opens the same UI in the system webview on macOS, with browser shortcuts like Cmd+W free for TmuxDE.
 
 Native `tmuxde` archives target Linux, macOS, FreeBSD, OpenBSD and NetBSD on amd64 and arm64, plus DragonFly BSD on amd64. [Install guide](docs/INSTALL.md) covers platform setup. Bundled `tmuxde-stt` speech service and container images target Linux only.
 

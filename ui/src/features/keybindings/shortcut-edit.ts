@@ -1,4 +1,5 @@
 import { USER_DOCUMENT_MAX_ENTRIES } from "@/protocol";
+import { isDesktopShell } from "@/shared/desktop";
 import {
   chordFromEvent,
   chordKey,
@@ -41,14 +42,22 @@ export function primaryBinding(keymap: Keymap, command: CommandId): ResolvedBind
 }
 
 const RESERVED_KEYS = new Set(["w", "t", "n", "q"]);
+/** The desktop app passes tab and window keys to the page and keeps quit. */
+const DESKTOP_RESERVED_KEYS = new Set(["q"]);
 
 /**
  * Close tab, new tab, new window and quit, with or without Shift. Outside an
- * installed app the browser acts on these before the page sees them.
+ * installed app the browser acts on these before the page sees them. The
+ * desktop app keeps only quit.
  */
-export function isBrowserReserved(chord: Chord, platform: Platform): boolean {
+export function isBrowserReserved(
+  chord: Chord,
+  platform: Platform,
+  desktop = isDesktopShell(),
+): boolean {
   const mod = platform === "mac" ? chord.cmd && !chord.ctrl : chord.ctrl && !chord.cmd;
-  return mod && !chord.alt && RESERVED_KEYS.has(chord.key);
+  const reserved = desktop ? DESKTOP_RESERVED_KEYS : RESERVED_KEYS;
+  return mod && !chord.alt && reserved.has(chord.key);
 }
 
 function overlaps(a: BindingScope, b: BindingScope): boolean {

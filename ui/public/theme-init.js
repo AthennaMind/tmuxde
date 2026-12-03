@@ -11,4 +11,10 @@
   var root = document.documentElement;
   root.classList.add(theme);
   root.style.colorScheme = theme;
+  // The desktop app without its native title bar. Keep in sync with
+  // src/shared/desktop.ts.
+  var agent = navigator.userAgent;
+  if (agent.indexOf("TmuxDE-Desktop/") !== -1 && agent.indexOf("TitleBar/overlay") !== -1) {
+    root.setAttribute("data-desktop-titlebar", "overlay");
+  }
 })();

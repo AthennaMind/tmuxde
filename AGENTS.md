@@ -8,6 +8,8 @@ Selected machine, session and pane define workspace context: folder, files, repo
 
 `tmuxde` is one Go binary with `serve`, `agent`, `machine` and `version` commands. Server serves UI and manages local tmux by default. Agents connect remote machines with their own tmux, files and Git. `TMUXDE_LOCAL_NODE=false` disables server's local node.
 
+`desktop` is a separate Go module, binary `tmuxde-desktop`. It shows a server's UI in a native webview through Wails v3, macOS first. UI stays on the server. Links, downloads and saves cross a small message bridge that answers only the chosen server's main frame and the bundled start page. See [docs/DESKTOP.md](docs/DESKTOP.md).
+
 Browser login uses `AUTH_TOKEN`. Agents use separate machine credentials. Hosted broker, pairing, accounts, billing and Node relay are gone. Remote machine support is active.
 
 Closing browser or locking UI leaves tmux running. Stopping or recreating dev containers ends their tmux processes. Agent workspaces inside containers are disposable.
@@ -27,6 +29,10 @@ Closing browser or locking UI leaves tmux running. Stopping or recreating dev co
 | `web` | Embeds production UI from `web/dist` |
 | `cmd/tmuxde-stt`, `internal/stt` | Optional speech binary and engine |
 | `cmd/tmuxde-stt/internal/bundle` | Command-owned model embedding and extraction |
+| `desktop` | Desktop app module: Wails window, menu, bridge, updates and start page |
+| `desktop/internal/shell` | Desktop logic without a window: server address, settings, bridge messages, downloads |
+| `desktop/build/darwin` | macOS `Info.plist`, entitlements and public signing certificate |
+| `ui/src/shared/desktop.ts` | UI side of desktop bridge and app detection |
 
 UI layout: `ui/src/main.tsx` bootstraps React. `ui/src` holds `app` (router, routes, layouts and providers), `features` (one flat folder per feature with its components, stores, hooks, helpers and tests), `shared` (cross-cutting helpers), `components/ui` (shadcn primitives) and `protocol`. Features import each other directly and never import `app`. `shared`, `components/ui` and `protocol` never import features or `app`. `protocol` imports only zod. oxlint enforces these layers and kebab-case filenames. Only connection helpers and `ui/src/features/files/file-url.ts` call `fetch`.
 
@@ -38,7 +44,7 @@ Speech uses Parakeet and Silero through sherpa-onnx. Default Go checks use stub 
 
 ## Local development
 
-Follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Host needs Git, Docker Compose, Make and OpenSSL. Run local Go, Node, pnpm, lint, tests and builds inside dev containers. Do not install host development toolchains or host `node_modules`.
+Follow [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Host needs Git, Docker Compose, Make and OpenSSL. Run local Go, Node, pnpm, lint, tests and builds inside dev containers. Do not install host development toolchains or host `node_modules`. One exception: `make desktop-mac` builds the desktop app on a Mac host with Go and Xcode command line tools, because macOS bundles need native tools.
 
 Root `docker-compose.yml` is development only, under project `tmuxde-dev`:
 
@@ -85,15 +91,17 @@ make race
 | `make ui-build` | UI build copied into `web/dist` |
 | `make ui` | UI typecheck and asset build |
 | `make build` | Linux `dist/tmuxde` with embedded UI |
+| `make desktop-check` | Desktop vet, lint and unit tests for macOS without cgo |
+| `make desktop-mac` | Desktop app bundle on a Mac host, ad hoc signed by default |
 
-`make check` does not build UI or run integration tests. Use `GO_TEST_ARGS` or `UI_TEST_ARGS` to select tests:
+`make check` does not build UI, run integration tests or check `desktop`. Use `GO_TEST_ARGS` or `UI_TEST_ARGS` to select tests:
 
 ```sh
 make go-test GO_TEST_ARGS='./internal/stt/...'
 make ui-test UI_TEST_ARGS='src/protocol/fixtures.test.ts'
 ```
 
-Dependency changes run inside containers. Keep pnpm's five-day release delay, disabled install scripts and approved offline rebuilds. Keep Go dependencies vendored and normal builds offline. Rebuild dev images after toolchain changes; renew UI dependency volume after package changes.
+Dependency changes run inside containers. Keep pnpm's five-day release delay, disabled install scripts and approved offline rebuilds. Keep Go dependencies vendored and normal builds offline. `desktop` vendors its own dependencies. Rebuild dev images after toolchain changes; renew UI dependency volume after package changes.
 
 ## Change rules
 
@@ -104,7 +112,7 @@ Dependency changes run inside containers. Keep pnpm's five-day release delay, di
 - Preserve authentication, origin checks, credential redaction and local lock behavior. Browser tokens and agent tokens are separate.
 - Validate Go settings in `internal/config` or `internal/stt/config.go`; use Zod for TypeScript environment settings.
 - Use semantic color classes and existing `@/` imports. UI tooling stays in `ui/package.json`. UI uses oxlint for lint, oxfmt for formatting and knip for unused code. Go formatting uses gofmt.
-- Browser assets stay local. No telemetry, hosted accounts, cloud dictation or automatic public runtime requests.
+- Browser assets stay local. No telemetry, hosted accounts, cloud dictation or automatic public runtime requests. Desktop update checks reach GitHub only on request or after the user turns on automatic checks.
 
 ## Verification
 
@@ -116,13 +124,13 @@ Browser checks target local dev at `http://localhost:24200`, or configured dev H
 
 ## CI and releases
 
-`.github/workflows/checks.yml` runs on PRs against main, main pushes and reusable calls. Path filters select Go lint/unit/integration and UI jobs. UI protocol changes also trigger Go checks; workflow and GoReleaser changes trigger both. UI checks lint, format, knip, typecheck and test without building.
+`.github/workflows/checks.yml` runs on PRs against main, main pushes and reusable calls. Path filters select Go lint/unit/integration, UI and desktop jobs. Desktop jobs vet, lint and test on Ubuntu through the Wails purego backend, then build a universal app on a macOS runner. That job signs it with a throwaway certificate through the release signing steps, checks the update archive against codesign and uploads it as an artifact. UI protocol changes also trigger Go checks; workflow and GoReleaser changes trigger both. UI checks lint, format, knip, typecheck and test without building.
 
 Require `All checks passed` for PR protection. It always runs, accepts skipped jobs and fails on failed or cancelled jobs.
 
 Gitleaks scans checked-out history on every check run with redacted output. Its CLI download is pinned, cached and checksum verified. Integration jobs test latest two stable tmux releases, currently 3.7c and 3.8.
 
-`.github/workflows/release.yml` calls checks with `full-checks: true` and `skip-binary-builds: true` on `v*` tags. Tests and configuration validation still run. Cross-builds stay in PR and main checks; release builds run in the binaries job. GoReleaser then creates a draft release with grouped changelog, archives and a cosign signed `checksums.txt`. Images build after binaries and are signed by digest. A final publish job renders `.github/release-notes.md` with the changelog, image digests and verify commands, then publishes the release. Signing is keyless through GitHub OIDC; no signing secrets exist.
+`.github/workflows/release.yml` calls checks with `full-checks: true` and `skip-binary-builds: true` on `v*` tags. Tests and configuration validation still run. Cross-builds stay in PR and main checks; release builds run in the binaries job. GoReleaser then creates a draft release with grouped changelog, archives and a cosign signed `checksums.txt`. Images build after binaries and are signed by digest. A desktop job on a macOS runner builds a universal app, signs it with the self-signed project certificate, packs a disk image and an update archive, signs `TmuxDE_macos_checksums.txt` with cosign and attaches them to the draft. A final publish job renders `.github/release-notes.md` with the changelog, image digests and verify commands, then publishes the release. Cosign signing is keyless through GitHub OIDC. The only signing secrets are `MACOS_SIGN_P12` and `MACOS_SIGN_PASSWORD`, the desktop code signing certificate. Its public half, `desktop/build/darwin/codesign.crt`, is what installed apps require on updates, so replacing it needs a release that trusts both. Developer ID signing and notarization wait for an Apple Developer account.
 
 CI uses direct native commands and official setup, golangci-lint, GoReleaser and Docker actions. Keep commands visible in YAML; no repository scripts or Make wrappers. Actions read Go version from `go.mod`.
 

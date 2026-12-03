@@ -2,6 +2,7 @@ import { machineId } from "@/features/connection/machine-context";
 import { resolveRelayHttpBase } from "@/features/connection/relay-url";
 
 import { readSelfHostedToken } from "@/features/connection/storage-keys";
+import { downloadInShell, isDesktopShell } from "@/shared/desktop";
 import { FileTicketSchema } from "@/protocol/file-ticket";
 
 /**
@@ -63,6 +64,12 @@ export async function downloadFile(
     progress?: (bytes: number, total: number) => void;
   } = {},
 ): Promise<void> {
+  // The desktop webview has no downloads. The app fetches a ticket URL
+  // itself, so the bearer token never leaves the page.
+  if (isDesktopShell()) {
+    const url = await fetchFileStreamUrl(path, options.machineId, options.signal);
+    if (downloadInShell(url, fileName)) return;
+  }
   const token = getStoredToken();
   // oxlint-disable-next-line no-restricted-globals -- sanctioned file download path, token stays in the header.
   const res = await fetch(getFileUrl(path, true, options.machineId), {

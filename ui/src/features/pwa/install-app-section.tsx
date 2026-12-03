@@ -11,6 +11,8 @@ import {
   type InstallAvailability,
 } from "./install-prompt";
 import { useAlertStore } from "@/shared/alert-store";
+import { isDesktopShell } from "@/shared/desktop";
+import { DesktopAppSection } from "./desktop-app-section";
 import { SettingsRow, SettingsSection } from "@/features/settings/settings-rows";
 
 /**
@@ -84,6 +86,8 @@ function useInstallAvailability(): InstallAvailability | null {
 export function InstallAppSection() {
   const availability = useInstallAvailability();
 
+  // The desktop app is installed already. Its own settings take this place.
+  if (isDesktopShell()) return <DesktopAppSection />;
   if (availability === null || availability === "unavailable") return null;
 
   return (

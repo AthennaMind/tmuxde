@@ -315,6 +315,38 @@
   }
 }
 
+/* The desktop app on macOS without its native title bar. Same layout as the
+   overlay above: tabs share the top row with the window buttons on the left.
+   WebKit has no app-region, so src/shared/desktop.ts starts window drags. */
+:root[data-desktop-titlebar="overlay"] {
+  --desktop-controls-width: 76px;
+  --window-controls-height: 2.75rem;
+}
+
+:root[data-desktop-titlebar="overlay"] body {
+  padding-top: var(--window-controls-height);
+}
+
+:root[data-desktop-titlebar="overlay"] .tmuxde-window-drag-region {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--window-controls-height);
+  z-index: var(--z-titlebar);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-background);
+}
+
+:root[data-desktop-titlebar="overlay"] .tmuxde-main-tabs {
+  position: fixed;
+  top: 0;
+  left: var(--desktop-controls-width);
+  /* Leave 48px of window drag space even when tabs overflow. */
+  width: max(0px, calc(100vw - var(--desktop-controls-width) - 48px));
+  height: var(--window-controls-height);
+  z-index: var(--z-titlebar);
+}
+
 /* ==========================================================================
    Layer 2 — expose tokens as Tailwind utilities
    ========================================================================== */
