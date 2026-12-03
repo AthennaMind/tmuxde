@@ -343,11 +343,13 @@ jobs:
         env:
           # Matches LSMinimumSystemVersion. Without it cgo code targets the
           # runner's macOS and its availability checks pass on older systems.
+          # Wails pins 10.13 in its cgo flags, so -extldflags sets the final
+          # link to 13.0 as well.
           MACOSX_DEPLOYMENT_TARGET: '13.0'
         run: |
           for arch in arm64 amd64; do
             CGO_ENABLED=1 GOARCH="$arch" go build -tags production -trimpath \
-              -ldflags "-s -w -X main.version=0.0.0-${GITHUB_SHA:0:12}" -o "$RUNNER_TEMP/tmuxde-desktop-$arch" .
+              -ldflags "-s -w -X main.version=0.0.0-${GITHUB_SHA:0:12} -extldflags=-mmacosx-version-min=13.0" -o "$RUNNER_TEMP/tmuxde-desktop-$arch" .
           done
           lipo -create -output "$RUNNER_TEMP/tmuxde-desktop" "$RUNNER_TEMP/tmuxde-desktop-arm64" "$RUNNER_TEMP/tmuxde-desktop-amd64"
           lipo -info "$RUNNER_TEMP/tmuxde-desktop"
