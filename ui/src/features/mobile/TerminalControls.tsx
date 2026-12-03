@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject, type ComponentType } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
   ArrowLeft,
   Clipboard,
@@ -11,18 +11,19 @@ import {
   PenLine,
   Search,
   Terminal,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
 import {
+  Button,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   Sheet,
+  Stepper,
   TabList,
   TabPanel,
   Tabs,
   cx,
+  type IconType,
 } from "@/shared/ui/kit";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useSessionStore } from "@/features/session/sessionStore";
@@ -52,13 +53,12 @@ interface TerminalControlsProps {
 }
 
 /** Shape of every tile. Fill, spacing and size come from the tile kind. */
+// Process control tiles hold a label over its key, so they stay two line
+// tiles rather than kit buttons. Same edge, radius and face as a button.
 const tileBase =
-  "flex min-w-0 items-center rounded-xl py-2 font-medium active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
-
-const actionClass = cx(
-  tileBase,
-  "min-h-14 justify-center gap-2 bg-surface-panel px-3 text-sm text-text",
-);
+  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-control border px-1 " +
+  "py-2 font-chrome text-ui-sm font-medium active:bg-surface-hover disabled:opacity-40 " +
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
 
 export function TerminalControls({
   open,
@@ -82,6 +82,7 @@ export function TerminalControls({
   const [photos, setPhotos] = useState(false);
   const nextAction = useRef<(() => void) | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const textSizeId = useId();
   const disabled = !connected || !session;
 
   useEffect(() => {
@@ -159,7 +160,7 @@ export function TerminalControls({
           setTab(value);
           setPhotos(false);
         }}
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col gap-3"
       >
         <TabList
           aria-label="Control groups"
@@ -172,7 +173,7 @@ export function TerminalControls({
         />
         <div
           ref={bodyRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-4 pb-1"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1"
           data-controls-body
         >
           <TabPanel value="keys">
@@ -181,17 +182,16 @@ export function TerminalControls({
           <TabPanel value="actions" className="space-y-4">
             {photos ? (
               <>
-                <button
-                  type="button"
-                  className={cx(
-                    tileBase,
-                    "min-h-11 justify-start gap-2 bg-surface-panel px-3 text-sm text-text",
-                  )}
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  icon={ArrowLeft}
+                  justify="start"
+                  fullWidth
                   onClick={() => setPhotos(false)}
                 >
-                  <ArrowLeft aria-hidden className="size-4" />
                   Back to actions
-                </button>
+                </Button>
                 <RecentPhotoList onReused={() => onOpenChange(false)} />
               </>
             ) : (
@@ -232,7 +232,9 @@ export function TerminalControls({
                   />
                 </div>
                 <section className="space-y-2">
-                  <h3 className="text-xs font-medium text-text-muted">Process controls</h3>
+                  <h3 className="font-chrome text-ui-xs font-medium text-text-muted">
+                    Process controls
+                  </h3>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       ["Interrupt", "Ctrl+C", "\x03"],
@@ -245,10 +247,9 @@ export function TerminalControls({
                         disabled={disabled}
                         className={cx(
                           tileBase,
-                          "min-h-14 flex-col justify-center gap-1 px-1 text-xs",
                           shortcut === "Ctrl+C"
-                            ? "bg-signal-failed-surface text-signal-failed"
-                            : "bg-surface-panel text-text",
+                            ? "border-signal-failed-surface bg-signal-failed-surface text-signal-failed"
+                            : "border-line-strong bg-surface-raised text-text",
                         )}
                         onClick={() => {
                           useTerminalInput.getState().reset();
@@ -256,7 +257,7 @@ export function TerminalControls({
                         }}
                       >
                         <span>{label}</span>
-                        <span className="font-mono text-xs">{shortcut}</span>
+                        <span className="font-mono text-ui-xs">{shortcut}</span>
                       </button>
                     ))}
                   </div>
@@ -291,32 +292,23 @@ export function TerminalControls({
                 onClick={() => handoff(() => openPalette("commands"))}
               />
             </div>
-            <section className="rounded-2xl bg-surface-panel p-3">
-              <div className="mb-2 flex items-center justify-between text-sm">
-                <h3 className="font-medium">Text size</h3>
-                <output className="text-text-muted tabular-nums">{fontSize}px</output>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Action
-                  icon={ZoomOut}
-                  label="Smaller"
-                  disabled={fontSize <= 8}
-                  onClick={() => useTerminalStore.getState().setFontSize(Math.max(8, fontSize - 1))}
-                />
-                <Action
-                  icon={ZoomIn}
-                  label="Larger"
-                  disabled={fontSize >= 24}
-                  onClick={() =>
-                    useTerminalStore.getState().setFontSize(Math.min(24, fontSize + 1))
-                  }
-                />
-              </div>
+            <section className="flex items-center justify-between gap-3 rounded-panel border border-line px-3 py-2">
+              <h3 id={textSizeId} className="font-chrome text-ui-md font-medium">
+                Text size
+              </h3>
+              <Stepper
+                aria-labelledby={textSizeId}
+                value={fontSize}
+                display={`${fontSize}px`}
+                min={8}
+                max={24}
+                noun="text size"
+                onChange={(size) => useTerminalStore.getState().setFontSize(size)}
+              />
             </section>
             <Action
               icon={HelpCircle}
               label="Gestures and shortcuts"
-              className="w-full"
               onClick={() => handoff(onHelp)}
             />
           </TabPanel>
@@ -326,19 +318,29 @@ export function TerminalControls({
   );
 }
 
+/** One action tile: the kit's secondary button at the touch height. */
 function Action({
-  icon: Icon,
+  icon,
   label,
-  className,
-  ...props
+  disabled,
+  onClick,
 }: {
-  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  icon: IconType;
   label: string;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
-    <button type="button" className={cx(actionClass, className)} {...props}>
-      <Icon aria-hidden className="size-4 shrink-0" />
-      <span>{label}</span>
-    </button>
+    <Button
+      variant="secondary"
+      size="lg"
+      icon={icon}
+      justify="start"
+      fullWidth
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {label}
+    </Button>
   );
 }

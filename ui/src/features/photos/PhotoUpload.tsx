@@ -10,8 +10,9 @@ import { canUploadPhotos, insertPhoto, usePhotoUploads } from "./photoInsert";
 
 /** `row` sits in the sidebar Photos panel. `tile` is an action tile in terminal controls. */
 const LOOK = {
-  row: "h-9 w-full justify-start rounded-md border border-line bg-surface-base px-3 text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
-  tile: "min-h-14 w-full justify-center rounded-xl bg-surface-panel px-3 py-2 text-sm active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
+  // The same frame as a secondary kit button, in a row or as an action tile.
+  row: "h-control w-full justify-start rounded-control border border-line-strong bg-surface-raised px-3 font-chrome text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+  tile: "h-touch w-full justify-start gap-2 rounded-control border border-line-strong bg-surface-raised px-4 font-chrome text-ui-lg hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
 } as const;
 
 export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {
@@ -88,7 +89,7 @@ export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {
           value={savedPath}
           readOnly
           className={cx(
-            "min-w-0 rounded border border-line bg-surface-base p-2 text-xs",
+            "min-w-0 rounded-control border border-line bg-surface-sunken p-2 font-chrome text-ui-sm",
             look === "tile" ? "w-full" : "w-48",
           )}
           onFocus={(e) => e.target.select()}

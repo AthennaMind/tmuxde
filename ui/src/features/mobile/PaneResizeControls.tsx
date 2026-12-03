@@ -6,6 +6,7 @@ import {
   DialogRootRaw,
   DialogTitle,
   IconButton,
+  Panel,
 } from "@/shared/ui/kit";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { useUiStore } from "@/features/workspace/uiStore";
@@ -101,7 +102,7 @@ export function PaneResizeControls() {
       }}
     >
       <DialogPopupRaw className="fixed inset-0 z-(--z-transient) flex items-center justify-center pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none">
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-line bg-surface-panel p-4 shadow-float">
+        <Panel className="flex flex-col items-center gap-3 p-4">
           <DialogTitle>Resize Pane</DialogTitle>
           {/* Not decoration: the dialog takes its name from the title and
                 its description from this, and "what does holding one of these
@@ -127,7 +128,7 @@ export function PaneResizeControls() {
             {directionButton("D", ArrowDown)}
             <div />
           </div>
-        </div>
+        </Panel>
       </DialogPopupRaw>
     </DialogRootRaw>
   );

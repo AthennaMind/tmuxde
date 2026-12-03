@@ -172,7 +172,12 @@ export function WindowTabs({ className }: WindowTabsProps) {
     strip.kind === "window" ? "Windows" : strip.kind === "pane" ? "Panes" : "Sessions";
 
   return (
-    <div className={cx("flex min-h-11 shrink-0 items-center gap-1 px-2 border-b", className)}>
+    <div
+      className={cx(
+        "flex min-h-bar shrink-0 items-center gap-1 border-b border-line px-2",
+        className,
+      )}
+    >
       {showStrip ? (
         <div
           ref={listRef}
@@ -200,17 +205,17 @@ export function WindowTabs({ className }: WindowTabsProps) {
                 // 80px. Two sessions called `tmuxde-web-1` and `tmuxde-web-2`
                 // are otherwise the same tab twice.
                 title={entry.label}
-                className="group flex h-11 shrink-0 items-center rounded-md disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+                className="group flex h-touch shrink-0 items-center rounded-control disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
                 disabled={!connected}
                 onClick={() => selectStripEntry(entry.key)}
                 {...(strip.kind === "window" ? longPress(entry.key) : {})}
               >
                 <span
                   className={cx(
-                    "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                    "flex h-row items-center gap-1 rounded-control px-2.5 font-chrome text-ui-sm font-medium transition-colors",
                     isActive
-                      ? "bg-brand text-brand-contrast"
-                      : "bg-surface-panel text-text-strong group-hover:bg-surface-hover",
+                      ? "bg-surface-hover text-text-strong ring-1 ring-brand ring-inset"
+                      : "bg-surface-panel text-text group-hover:bg-surface-hover",
                     // The switch is on the wire but unconfirmed. Dimmed rather
                     // than un-highlighted: the user is told where they are
                     // going and that it has not landed yet.
@@ -236,7 +241,10 @@ export function WindowTabs({ className }: WindowTabsProps) {
           })}
         </div>
       ) : soleWindow ? (
-        <span className="flex-1 truncate text-xs text-text-muted" title={soleWindow.name}>
+        <span
+          className="flex-1 truncate font-chrome text-ui-sm text-text-muted"
+          title={soleWindow.name}
+        >
           {soleWindow.name}
         </span>
       ) : (
@@ -245,7 +253,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
 
       {showStrip && strip.kind === "window" && (
         <button
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+          className="flex size-touch shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-hover transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
           onClick={handleCreateWindow}
           disabled={!connected}
           aria-label="Create window"
@@ -258,7 +266,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
       {/* Pane indicator. Phones open the pane sheet. Desktop has the panes
           in the sidebar session tree. */}
       <button
-        className="flex h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-text-muted hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+        className="flex h-touch shrink-0 items-center gap-1 rounded-control px-2 font-chrome text-ui-sm text-text-muted hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
         onClick={() =>
           isMobileViewport()
             ? setPaneListOpen(true)

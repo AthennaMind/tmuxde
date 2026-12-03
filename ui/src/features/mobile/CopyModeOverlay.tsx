@@ -83,8 +83,8 @@ export function CopyModeOverlay() {
     // they run under the notch and the home indicator.
     <div className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-surface-base pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       {/* Top bar — title + pane switcher */}
-      <div className="flex items-center gap-2 border-b px-3 py-2">
-        <span className="text-sm font-medium">Copy Mode</span>
+      <div className="flex min-h-bar items-center gap-2 border-b border-line px-3">
+        <span className="font-chrome text-ui-md font-semibold text-text-strong">Copy Mode</span>
         <div className="flex-1" />
         <Menu>
           <MenuTrigger
@@ -127,7 +127,7 @@ export function CopyModeOverlay() {
         {capturedContent === null ? (
           <div className="flex h-full items-center justify-center text-text-muted">
             <RefreshCw className="h-5 w-5 animate-spin mr-2" />
-            <span className="text-sm">Capturing pane content...</span>
+            <span className="text-ui-md">Capturing pane content...</span>
           </div>
         ) : (
           <MonacoEditor
@@ -141,7 +141,7 @@ export function CopyModeOverlay() {
       </div>
 
       {/* Bottom action bar — thumb-reachable actions */}
-      <div className="flex items-center gap-2 border-t px-3 py-2">
+      <div className="flex items-center gap-2 border-t border-line px-3 py-2">
         <Button variant="ghost" size="lg" icon={X} onClick={handleClose}>
           Close
         </Button>

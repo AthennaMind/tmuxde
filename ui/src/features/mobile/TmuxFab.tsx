@@ -22,8 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
   Sheet,
+  TabList,
+  TabPanel,
+  Tabs,
   TextInput,
-  cx,
 } from "@/shared/ui/kit";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { usePaneStore } from "@/features/panes/paneStore";
@@ -247,40 +249,27 @@ export function TmuxFab() {
           <DialogTitle>Tmux Actions</DialogTitle>
         </DialogHeader>
 
-        {/* Tab bar */}
-        <div className="flex gap-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              className={cx(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
-                activeTab === tab.id
-                  ? "bg-brand text-brand-contrast"
-                  : "text-text-muted hover:bg-surface-hover",
-              )}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {currentActions.map((item) => (
-            <Button
-              key={item.label}
-              variant={"variant" in item ? "danger" : "secondary"}
-              size="lg"
-              icon={item.icon}
-              justify="start"
-              disabled={!connected}
-              onClick={item.action}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col gap-3">
+          <TabList
+            aria-label="Action groups"
+            items={tabs.map((tab) => ({ value: tab.id, label: tab.label }))}
+          />
+          <TabPanel value={activeTab} className="grid grid-cols-2 gap-2">
+            {currentActions.map((item) => (
+              <Button
+                key={item.label}
+                variant={"variant" in item ? "danger" : "secondary"}
+                size="lg"
+                icon={item.icon}
+                justify="start"
+                disabled={!connected}
+                onClick={item.action}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </TabPanel>
+        </Tabs>
       </Sheet>
 
       {/* Kill pane / kill window sit next to harmless actions, so they confirm

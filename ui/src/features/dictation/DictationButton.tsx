@@ -48,7 +48,7 @@ export function DictationButton({ variant }: { variant: "toolbar" | "rail" }) {
         "flex shrink-0 items-center justify-center transition-colors disabled:opacity-40",
         // The rail takes the global 2px focus outline, like its neighbours.
         variant === "toolbar"
-          ? "h-11 min-w-0 rounded-xl px-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+          ? "h-touch min-w-0 rounded-control border border-line px-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
           : "h-9 w-9 rounded-md",
         recording
           ? "bg-signal-failed text-text-inverse hover:bg-signal-failed/90 active:bg-signal-failed/90"

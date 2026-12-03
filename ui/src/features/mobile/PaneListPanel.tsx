@@ -138,27 +138,27 @@ export function PaneListPanel() {
   return (
     <>
       <Sheet open={paneListOpen} onOpenChange={onOpenChange} side={side}>
-        {/* `pe-12` clears the sheet's own close button in the top corner. */}
-        <div className="flex items-center justify-between gap-2 pe-12">
-          <div className="min-w-0 space-y-0.5">
-            <DialogTitle>Panes</DialogTitle>
-            <DialogDescription>
-              {[
-                win ? `Window ${win.index} ${label}` : undefined,
-                `${panes.length} pane${panes.length === 1 ? "" : "s"}`,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            </DialogDescription>
-          </div>
-          <IconButton
-            size="lg"
-            label={zoomedPaneId ? "Unzoom pane" : "Zoom pane"}
-            title={zoomedPaneId ? "Unzoom" : "Zoom"}
-            icon={zoomedPaneId ? Minimize2 : Maximize2}
-            onClick={() => zoomPane()}
-          />
-        </div>
+        <DialogHeader
+          actions={
+            <IconButton
+              size="sm"
+              label={zoomedPaneId ? "Unzoom pane" : "Zoom pane"}
+              title={zoomedPaneId ? "Unzoom" : "Zoom"}
+              icon={zoomedPaneId ? Minimize2 : Maximize2}
+              onClick={() => zoomPane()}
+            />
+          }
+        >
+          <DialogTitle>Panes</DialogTitle>
+          <DialogDescription>
+            {[
+              win ? `Window ${win.index} ${label}` : undefined,
+              `${panes.length} pane${panes.length === 1 ? "" : "s"}`,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </DialogDescription>
+        </DialogHeader>
 
         {/* Full sheet width. The grid caps itself at 128px for the
               sidebar. A phone window is tall, so the cap is lifted here to

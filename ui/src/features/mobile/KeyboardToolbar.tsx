@@ -25,7 +25,7 @@ interface KeyboardToolbarProps {
 }
 
 const keyClass =
-  "flex h-11 min-w-0 items-center justify-center rounded-xl bg-surface-panel px-1 text-xs font-medium text-text active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
+  "flex h-touch min-w-0 items-center justify-center rounded-control border border-line bg-surface-panel px-1 font-chrome text-ui-sm font-medium text-text active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
 
 export function KeyboardToolbar({
   className,
@@ -125,7 +125,7 @@ export function KeyboardToolbar({
 
   return (
     <div
-      className={cx("tmuxde-keyboard font-sans", className)}
+      className={cx("tmuxde-keyboard font-chrome", className)}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest("button[data-terminal-key]"))
           event.preventDefault();

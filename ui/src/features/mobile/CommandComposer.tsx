@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SendHorizonal, X } from "lucide-react";
 import {
+  Button,
   DialogClose,
   DialogPopupRaw,
   DialogRootRaw,
   DialogTitle,
   IconButton,
+  TabList,
+  TabPanel,
+  Tabs,
   cx,
   useMiniScrollbar,
 } from "@/shared/ui/kit";
@@ -195,7 +199,7 @@ function ComposerBody({
           "max(0px, calc(env(safe-area-inset-bottom) - var(--vv-keyboard-inset, 0px)))",
       }}
     >
-      <div className="flex items-center justify-between border-b px-3 py-2">
+      <div className="flex min-h-bar items-center justify-between border-b border-line ps-3 pe-1.5">
         <DialogTitle>Command</DialogTitle>
         <DialogClose render={<IconButton label="Close the composer" icon={X} size="md" />} />
       </div>
@@ -214,25 +218,17 @@ function ComposerBody({
         aria-label="Command"
       />
 
-      <div className="border-t">
-        <div className="flex items-center gap-1 px-2 pt-2" role="tablist">
-          {(["history", "snippets"] as const).map((name) => (
-            <button
-              key={name}
-              role="tab"
-              aria-selected={tab === name}
-              onClick={() => setTab(name)}
-              className={cx(
-                "rounded-md px-3 py-1.5 text-xs capitalize transition-colors",
-                tab === name ? "bg-surface-panel text-text" : "text-text-muted",
-              )}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+      <Tabs value={tab} onValueChange={setTab} className="border-t border-line">
+        <TabList
+          aria-label="Saved commands"
+          className="mx-2 mt-2"
+          items={[
+            { value: "history", label: "History" },
+            { value: "snippets", label: "Snippets" },
+          ]}
+        />
 
-        <div className="relative">
+        <TabPanel value={tab} className="relative">
           {entriesScrollbar}
           <ul
             ref={entriesRef}
@@ -240,13 +236,13 @@ function ComposerBody({
             aria-label={`${tab} entries`}
           >
             {entries.length === 0 ? (
-              <li className="px-1 py-2 text-xs text-text-muted">{emptyStateFor(tab)}</li>
+              <li className="px-1.5 py-2 text-ui-sm text-text-muted">{emptyStateFor(tab)}</li>
             ) : (
               entries.map((entry, i) => (
                 <li key={`${entry}-${i}`}>
                   <button
                     onClick={() => insertAtCaret(entry)}
-                    className="w-full truncate rounded px-1 py-1.5 text-left font-mono text-xs text-text-muted active:bg-surface-panel"
+                    className="min-h-row w-full truncate rounded-control px-1.5 text-left font-mono text-ui-sm text-text-muted active:bg-surface-hover pointer-coarse:min-h-touch"
                   >
                     {entry}
                   </button>
@@ -254,26 +250,22 @@ function ComposerBody({
               ))
             )}
           </ul>
-        </div>
-      </div>
+        </TabPanel>
+      </Tabs>
 
-      <div className="flex items-center gap-2 border-t px-2 py-2">
-        <button
-          onClick={send}
+      <div className="flex items-center gap-2 border-t border-line px-2 py-2">
+        {/* The label *is* the review affordance: "Send 3 lines" is the last
+            chance to notice that a paste brought more than expected. */}
+        <Button
+          variant="primary"
+          size="lg"
+          icon={SendHorizonal}
+          fullWidth
           disabled={!connected || lines === 0}
-          className={cx(
-            "flex h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors",
-            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
-            connected && lines > 0
-              ? "bg-brand text-brand-contrast active:scale-[0.99]"
-              : "bg-surface-panel text-text-muted",
-          )}
+          onClick={send}
         >
-          <SendHorizonal className="h-4 w-4" />
-          {/* The label *is* the review affordance: "Send 3 lines" is the
-                last chance to notice that a paste brought more than expected. */}
           {lines > 1 ? `Send ${lines} lines` : "Send"}
-        </button>
+        </Button>
       </div>
     </DialogPopupRaw>
   );

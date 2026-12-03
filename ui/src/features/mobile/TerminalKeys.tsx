@@ -37,7 +37,7 @@ export function TerminalKeys() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor="terminal-key-group" className="text-sm font-medium">
+        <label htmlFor="terminal-key-group" className="font-chrome text-ui-md font-medium">
           Key group
         </label>
         <Select
@@ -53,7 +53,7 @@ export function TerminalKeys() {
           ]}
         />
       </div>
-      <p className="text-xs leading-5 text-text-muted">
+      <p className="text-ui-sm leading-5 text-text-muted">
         {group === "core"
           ? "Basic keys always stay beside terminal."
           : "Tap to send. Pin keys for quick access."}
@@ -61,13 +61,16 @@ export function TerminalKeys() {
       {visible.length ? (
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {visible.map((key) => (
-            <li key={key.id} className="flex min-w-0 items-stretch rounded-xl bg-surface-panel">
+            <li
+              key={key.id}
+              className="flex min-w-0 items-stretch rounded-control border border-line bg-surface-raised"
+            >
               <button
                 type="button"
                 disabled={!connected || !session}
                 title={key.hint}
                 aria-label={key.hint ? `${keyLabel(key)}: ${key.hint}` : keyLabel(key)}
-                className="min-h-14 min-w-0 flex-1 rounded-s-xl px-2 py-2 font-mono text-sm font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover"
+                className="min-h-12 min-w-0 flex-1 rounded-s-control px-2 py-2 font-mono text-ui-md font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover"
                 onClick={() => sendKeySequence(key.key)}
               >
                 {keyLabel(key)}
@@ -80,7 +83,7 @@ export function TerminalKeys() {
                   aria-label={`${key.visible ? "Unpin" : "Pin"} ${keyLabel(key)}`}
                   onClick={() => togglePin(key.id)}
                   className={cx(
-                    "flex min-h-11 w-11 shrink-0 items-center justify-center rounded-e-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover",
+                    "flex min-h-touch w-11 shrink-0 items-center justify-center rounded-e-control border-s border-line focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover",
                     key.visible ? "text-brand" : "text-text-muted",
                   )}
                 >
@@ -95,7 +98,7 @@ export function TerminalKeys() {
           ))}
         </ul>
       ) : (
-        <p role="status" className="py-4 text-sm text-text-muted">
+        <p role="status" className="py-4 text-ui-md text-text-muted">
           No pinned keys. Choose another group and pin keys you use often.
         </p>
       )}

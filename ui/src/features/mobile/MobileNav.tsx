@@ -28,9 +28,9 @@ export function MobileNav({ activeTab, onTabChange, className }: MobileNavProps)
   return (
     <nav
       aria-label="Workspace"
-      className={cx("px-3 py-1.5 font-sans landscape:px-2 landscape:py-1", className)}
+      className={cx("px-3 py-1.5 font-chrome landscape:px-2 landscape:py-1", className)}
     >
-      <div className="mx-auto flex max-w-lg items-stretch gap-1 rounded-2xl bg-surface-panel p-1 shadow-ambient ring-1 ring-inset ring-line-subtle">
+      <div className="mx-auto flex max-w-lg items-stretch gap-1 rounded-panel border border-line bg-surface-panel p-1 shadow-ambient">
         {visible.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
@@ -39,7 +39,7 @@ export function MobileNav({ activeTab, onTabChange, className }: MobileNavProps)
               type="button"
               aria-current={active ? "page" : undefined}
               className={cx(
-                "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--radius-2xl)-0.25rem)] px-1 py-1 text-xs leading-4 landscape:min-h-11 landscape:flex-row landscape:gap-2",
+                "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 text-ui-xs landscape:min-h-touch landscape:flex-row landscape:gap-2",
                 "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
                 "motion-safe:transition-[background-color,color] motion-safe:duration-150",
                 active
