@@ -37,6 +37,7 @@ import {
   SettingsSection,
   SwitchRow,
   settingsFocus,
+  settingsHint,
   settingsLabelFocus,
   type RowIds,
 } from "./SettingsRows";
@@ -94,10 +95,10 @@ export function SettingsPanel({
 }) {
   return (
     <div className={cx("@container overflow-y-auto overscroll-contain bg-surface-base", className)}>
-      <div className="mx-auto w-full max-w-2xl space-y-10 px-4 pt-6 pb-16 @lg:px-8 @lg:pt-10">
+      <div className="mx-auto w-full max-w-2xl space-y-8 px-4 pt-6 pb-16 @lg:px-8 @lg:pt-8">
         <header className="space-y-1">
-          <h1 className="text-xl font-semibold text-text text-balance">Settings</h1>
-          <p className="text-ui-md leading-5 text-text-muted text-pretty">
+          <h1 className="text-ui-xl text-balance">Settings</h1>
+          <p className={settingsHint}>
             Settings sync through the server to every browser you sign in from. Terminal font size,
             file and diff text size and GPU rendering stay on this device.
           </p>
@@ -129,13 +130,17 @@ function MicrophoneSection() {
       title="Microphone"
       description="Audio is captured only while dictation is running."
     >
-      <details className="text-sm">
+      <details className="px-4 py-1">
         <summary
-          className={cx("min-h-11 cursor-pointer rounded-md py-3 font-medium", settingsFocus)}
+          className={cx(
+            "flex min-h-bar cursor-pointer items-center rounded-control font-chrome text-ui-md",
+            "font-medium text-text",
+            settingsFocus,
+          )}
         >
           Remember microphone access
         </summary>
-        <div className="space-y-3 pt-2 text-text-muted">
+        <div className="space-y-2 pb-3 text-ui-sm leading-5 text-text-muted">
           <p>
             Browser controls permission for each site and device. To avoid repeated prompts, choose
             Allow for this site.
@@ -232,7 +237,8 @@ function ThemeGrid({
         <label
           key={key}
           className={cx(
-            "group cursor-pointer rounded-lg border bg-surface-raised p-1 transition-colors hover:border-line-strong",
+            "group cursor-pointer rounded-panel border border-line bg-surface-base p-1",
+            "transition-colors hover:border-line-strong",
             "has-[:checked]:border-brand has-[:checked]:ring-1 has-[:checked]:ring-brand",
             settingsLabelFocus,
           )}
@@ -245,10 +251,10 @@ function ThemeGrid({
             onChange={() => onChange(key)}
             className="sr-only"
           />
-          {/* 4px inside a 10px card, so the preview takes 6px. */}
+          {/* 4px inside an 8px card, so the preview takes 4px. */}
           <div
             aria-hidden
-            className="space-y-1.5 rounded-[6px] px-2.5 py-2 font-mono text-xs leading-4"
+            className="space-y-1.5 rounded px-2.5 py-2 font-mono text-ui-sm"
             style={{ backgroundColor: theme.background, color: theme.foreground }}
           >
             <div className="truncate">
@@ -268,7 +274,7 @@ function ThemeGrid({
             </div>
           </div>
           <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 pb-0.5">
-            <span className="text-ui-md leading-5 text-text">{name}</span>
+            <span className="font-chrome text-ui-md text-text">{name}</span>
             <Check
               aria-hidden
               className="h-3.5 w-3.5 shrink-0 text-brand opacity-0 group-has-[:checked]:opacity-100"
@@ -545,7 +551,8 @@ function KeyboardToolbarSection() {
                     title={key.hint}
                     onClick={() => toggleToolbarKey(key.id)}
                     className={cx(
-                      "min-h-9 rounded-md border px-2.5 text-ui-md transition-colors pointer-coarse:min-h-11",
+                      "min-h-control rounded-control border px-2.5 font-chrome text-ui-md",
+                      "transition-colors pointer-coarse:min-h-touch",
                       settingsFocus,
                       // Solid when shown, dashed when hidden. Not color alone.
                       key.visible

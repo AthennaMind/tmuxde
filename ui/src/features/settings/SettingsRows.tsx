@@ -14,6 +14,16 @@ export const settingsFocus =
 export const settingsLabelFocus =
   "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
 
+/** The card that groups the rows of a section, edged like a panel. */
+export const settingsCard =
+  "divide-y divide-line-subtle rounded-panel border border-line bg-surface-raised";
+
+/** Name of one setting, in the chrome face like the sidebar. */
+export const settingsName = "block font-chrome text-ui-md font-medium text-text";
+
+/** Help text under a name or a heading. Sans, since it reads as prose. */
+export const settingsHint = "text-ui-sm leading-5 text-text-muted text-pretty";
+
 export function SettingsSection({
   title,
   description,
@@ -31,23 +41,17 @@ export function SettingsSection({
 }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <section aria-labelledby={headingId} className="space-y-2.5">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-56 space-y-1">
-          <h2 id={headingId} className="text-base font-semibold text-text text-balance">
+          <h2 id={headingId} className="text-ui-lg text-balance">
             {title}
           </h2>
-          {description && (
-            <p className="text-ui-md leading-5 text-text-muted text-pretty">{description}</p>
-          )}
+          {description && <p className={settingsHint}>{description}</p>}
         </div>
         {action}
       </div>
-      {children && (
-        <div className="divide-y divide-line-subtle rounded-lg border bg-surface-raised">
-          {children}
-        </div>
-      )}
+      {children && <div className={settingsCard}>{children}</div>}
     </section>
   );
 }
@@ -90,11 +94,11 @@ export function SettingsRow({
     labelId: `${base}label`,
     hintId: hint ? `${base}hint` : undefined,
   };
-  const name = "block text-sm font-medium leading-5 text-text";
+  const name = settingsName;
   return (
     <div
       className={cx(
-        "flex gap-x-6 gap-y-3 px-4 py-3.5",
+        "flex gap-x-6 gap-y-2.5 px-4 py-3",
         stacked ? "flex-col" : "flex-wrap items-center justify-between",
       )}
     >
@@ -109,7 +113,7 @@ export function SettingsRow({
           </label>
         )}
         {hint && (
-          <p id={ids.hintId} className="text-ui-md leading-5 text-text-muted text-pretty">
+          <p id={ids.hintId} className={settingsHint}>
             {hint}
           </p>
         )}

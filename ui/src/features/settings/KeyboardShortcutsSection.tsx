@@ -320,7 +320,7 @@ export function KeyboardShortcutsList({
             <div key={group.id}>
               <h3
                 id={headingId}
-                className="px-4 pt-3.5 pb-1 text-ui-xs font-semibold uppercase leading-4 tracking-wide text-text-muted"
+                className="px-4 pt-3 pb-1 font-chrome text-ui-xs font-medium text-text-muted"
               >
                 {group.title}
               </h3>
@@ -432,9 +432,9 @@ function ShortcutRow({
   // With more than one chord, Remove names the one it takes off.
   const several = bindings.some((binding) => binding.chordKey !== primary?.chordKey);
   return (
-    <li className="px-4 py-2.5">
+    <li className="px-4 py-2">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <span className="min-w-0 flex-1 basis-48 text-sm leading-5 text-text text-pretty">
+        <span className="min-w-0 flex-1 basis-48 font-chrome text-ui-md text-text text-pretty">
           {title}
         </span>
         <div className="flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
@@ -450,7 +450,7 @@ function ShortcutRow({
                 >
                   <Kbd aria-hidden>{formatChord(binding.chord, platform)}</Kbd>
                   <span className="sr-only">{chordSpeech(binding.chord, platform)},</span>
-                  <span className="text-xs text-text-muted">{SCOPE_LABELS[binding.scope]}</span>
+                  <span className="text-ui-sm text-text-muted">{SCOPE_LABELS[binding.scope]}</span>
                 </li>
               ))}
             </ul>

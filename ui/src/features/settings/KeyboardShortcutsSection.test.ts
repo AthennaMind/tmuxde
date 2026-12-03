@@ -25,7 +25,7 @@ function render(touch: boolean, text = USER_TEXT): string {
 /** Markup of one command's row, found by its title. */
 function row(markup: string, title: string): string {
   const found = markup
-    .split('<li class="px-4 py-2.5">')
+    .split('<li class="px-4 py-2">')
     .find((chunk) => chunk.includes(`>${title}</span>`));
   expect(found, title).toBeDefined();
   return found ?? "";

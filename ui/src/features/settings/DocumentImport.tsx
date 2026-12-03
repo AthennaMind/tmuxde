@@ -14,7 +14,7 @@ const DOCUMENT_TITLES: Record<UserDocumentName, string> = {
 function IssueList({ issues }: { issues: readonly DocumentIssue[] }) {
   if (issues.length === 0) return null;
   return (
-    <ul className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-md border bg-surface-sunken p-3">
+    <ul className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-control border border-line bg-surface-sunken p-2.5">
       {issues.map((issue, index) => (
         <li
           key={`${index}:${issue.path ?? ""}:${issue.message}`}

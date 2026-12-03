@@ -173,7 +173,7 @@ export function UpdatesSection() {
         )}
       </div>
       {state?.snapshot && (
-        <p className="px-4 py-3 text-xs text-text-muted">
+        <p className="px-4 py-3 text-ui-sm text-text-muted">
           Last checked {new Date(state.snapshot.checked).toLocaleString()}.{" "}
           <a
             className="underline underline-offset-4"
@@ -186,11 +186,11 @@ export function UpdatesSection() {
         </p>
       )}
       {error && (
-        <p role="alert" className="px-4 py-3 text-sm text-signal-failed">
+        <p role="alert" className="px-4 py-3 text-ui-md text-signal-failed">
           {error}
         </p>
       )}
-      <div className="divide-y divide-line" aria-live="polite">
+      <div className="divide-y divide-line-subtle" aria-live="polite">
         {state?.components.map((component) => {
           const item = state.job?.items.find((entry) => entry.component.id === component.id);
           return (
@@ -210,20 +210,20 @@ export function UpdatesSection() {
                 }
               />
               <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate text-sm font-medium">{component.name}</p>
-                <p className="text-xs text-text-muted">
+                <p className="truncate font-chrome text-ui-md font-medium">{component.name}</p>
+                <p className="text-ui-sm text-text-muted">
                   {component.version || "Version unknown"}
                   {component.eligible && ` → ${component.available}`}
                   {component.os && ` · ${component.os} ${component.arch}`}
                 </p>
-                <p className="text-xs text-text-muted">
+                <p className="text-ui-sm text-text-muted">
                   {component.reason ||
                     (component.eligible
                       ? `${(component.size / 1048576).toFixed(1)} MB download`
                       : "Check for updates to see available version")}
                 </p>
                 {item && (
-                  <p className="text-xs">
+                  <p className="text-ui-sm">
                     {phaseLabels[item.result.phase]}
                     {item.result.message && `: ${item.result.message}`}
                   </p>

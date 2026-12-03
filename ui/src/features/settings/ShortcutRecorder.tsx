@@ -16,8 +16,8 @@ import {
   takesKeyFromShell,
   type ShortcutChange,
 } from "@/features/keybindings/shortcutEdit";
-import { Button, SegmentedControl, cx } from "@/shared/ui/kit";
-import { settingsFocus } from "./SettingsRows";
+import { Button, SegmentedControl, controlFrame, controlSize, cx } from "@/shared/ui/kit";
+import { settingsFocus, settingsHint, settingsName } from "./SettingsRows";
 
 export interface RecordedShortcut {
   chord: Chord;
@@ -157,7 +157,7 @@ export function ShortcutRecorder({
 
   return (
     <div
-      className="mt-3 space-y-3 rounded-lg border border-line-subtle bg-surface-sunken p-3"
+      className="mt-3 space-y-3 rounded-panel border border-line bg-surface-sunken p-3"
       onKeyDown={(event) => {
         // Escape cancels from the scope picker and the buttons too. The
         // input handles its own and stops it there.
@@ -170,27 +170,26 @@ export function ShortcutRecorder({
       {/* Top aligned, so both labels share a line over controls of different heights. */}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="space-y-1.5">
-          <label htmlFor={inputId} className="block text-ui-md font-medium leading-5 text-text">
+          <label htmlFor={inputId} className={settingsName}>
             New shortcut
           </label>
-          <input
-            ref={inputRef}
-            id={inputId}
-            readOnly
-            value={chord ? formatChord(chord, platform) : ""}
-            placeholder="Press keys"
-            aria-describedby={`${instructionsId} ${statusId}`}
-            onKeyDown={onKeyDown}
-            onFocus={hold}
-            onBlur={release}
-            className={cx(
-              "h-9 w-48 rounded-md border border-line bg-surface-base px-3 font-mono text-sm text-text caret-transparent placeholder:font-sans placeholder:text-text-muted pointer-coarse:h-11",
-              settingsFocus,
-            )}
-          />
+          <div className="w-48">
+            <input
+              ref={inputRef}
+              id={inputId}
+              readOnly
+              value={chord ? formatChord(chord, platform) : ""}
+              placeholder="Press keys"
+              aria-describedby={`${instructionsId} ${statusId}`}
+              onKeyDown={onKeyDown}
+              onFocus={hold}
+              onBlur={release}
+              className={cx(controlFrame, controlSize.md, "caret-transparent", settingsFocus)}
+            />
+          </div>
         </div>
         <div className="space-y-1.5">
-          <span id={scopeIds.labelId} className="block text-ui-md font-medium leading-5 text-text">
+          <span id={scopeIds.labelId} className={settingsName}>
             Works in
           </span>
           <SegmentedControl
@@ -204,7 +203,7 @@ export function ShortcutRecorder({
         </div>
       </div>
 
-      <p id={instructionsId} className="text-ui-md leading-5 text-text-muted text-pretty">
+      <p id={instructionsId} className={settingsHint}>
         Press the keys for {title}, then Enter to save. Escape cancels. Browser keys such as{" "}
         <span className="whitespace-nowrap">{chordLabel("mod+w", platform)}</span> cannot be
         recorded.

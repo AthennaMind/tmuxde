@@ -192,9 +192,9 @@ export function LockSettings() {
                   return (
                     <li
                       key={factor.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-line-subtle bg-surface-sunken ps-3 pe-1 py-1"
+                      className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface-sunken ps-3 pe-1 py-1"
                     >
-                      <span className="min-w-0 truncate text-ui-md text-text">
+                      <span className="min-w-0 truncate font-chrome text-ui-md text-text">
                         {factor.label ?? "Passkey"}
                         <span className="text-text-muted">, added {added}</span>
                       </span>
