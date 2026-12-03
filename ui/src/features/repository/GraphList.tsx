@@ -10,12 +10,12 @@ import { sameRowProps, type GraphRowProps } from "./graphRowProps";
 
 /** Lane colors, by `GraphRow.color`. Six, like `GRAPH_COLORS`. */
 const LANE_COLORS = [
-  "text-chart-1",
-  "text-chart-4",
-  "text-chart-2",
-  "text-chart-3",
-  "text-chart-5",
-  "text-primary",
+  "text-signal-done",
+  "text-signal-agent",
+  "text-signal-stalled",
+  "text-signal-blocked",
+  "text-signal-failed",
+  "text-brand",
 ];
 
 const x = laneX;
@@ -98,11 +98,11 @@ const GraphRowItem = memo(function GraphRowItem({
         onFocus={() => onFocus(commit.hash)}
         onClick={() => onOpen(commit)}
         className={cx(
-          "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-ui-md outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
           // A bar marks the open commit. The fill alone is too faint.
           selected
-            ? "border-primary bg-accent text-accent-foreground"
-            : "border-transparent text-foreground hover:bg-accent/50",
+            ? "border-brand bg-surface-hover text-text-strong"
+            : "border-transparent text-text hover:bg-surface-hover/50",
         )}
       >
         <GraphCell row={row} merge={merge} head={head} />
@@ -113,7 +113,7 @@ const GraphRowItem = memo(function GraphRowItem({
               <RefChip key={`${ref.kind}:${ref.name}`} commitRef={ref} />
             ))}
             {refs.length > shown.length && (
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+              <span className="shrink-0 text-xs tabular-nums text-text-muted">
                 +{refs.length - shown.length}
               </span>
             )}
@@ -122,20 +122,17 @@ const GraphRowItem = memo(function GraphRowItem({
         <span className="min-w-0 flex-1 truncate" title={commit.subject}>
           {commit.subject || short}
         </span>
-        <span
-          className="w-32 shrink-0 truncate text-xs text-muted-foreground"
-          title={commit.author}
-        >
+        <span className="w-32 shrink-0 truncate text-xs text-text-muted" title={commit.author}>
           {commit.author}
         </span>
         <time
           dateTime={commit.date}
           title={formatCommitDate(commit.date)}
-          className="w-14 shrink-0 text-end text-xs tabular-nums text-muted-foreground"
+          className="w-14 shrink-0 text-end text-xs tabular-nums text-text-muted"
         >
           {commitAge(commit.date)}
         </time>
-        <span className="w-14 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+        <span className="w-14 shrink-0 font-mono text-xs tabular-nums text-text-muted">
           {short}
         </span>
       </button>
@@ -216,7 +213,7 @@ export function GraphCell({ row, merge, head }: { row: GraphRow; merge: boolean;
               r={2.5}
               stroke="currentColor"
               strokeWidth={1.5}
-              className="fill-background"
+              className="fill-surface-base"
             />
           ) : head ? (
             <>
@@ -226,7 +223,7 @@ export function GraphCell({ row, merge, head }: { row: GraphRow; merge: boolean;
                 r={5.5}
                 stroke="currentColor"
                 strokeWidth={2}
-                className="fill-background"
+                className="fill-surface-base"
               />
               <circle cx={node} cy={MID} r={2.5} fill="currentColor" />
             </>
@@ -237,7 +234,7 @@ export function GraphCell({ row, merge, head }: { row: GraphRow; merge: boolean;
               r={4}
               stroke="currentColor"
               strokeWidth={2}
-              className="fill-background"
+              className="fill-surface-base"
             />
           ) : (
             <circle cx={node} cy={MID} r={4} fill="currentColor" />
@@ -245,10 +242,7 @@ export function GraphCell({ row, merge, head }: { row: GraphRow; merge: boolean;
         </g>
       </svg>
       {hidden > 0 && (
-        <span
-          className="ps-1 text-xs tabular-nums text-muted-foreground"
-          title={`${hidden} more lanes`}
-        >
+        <span className="ps-1 text-xs tabular-nums text-text-muted" title={`${hidden} more lanes`}>
           +{hidden}
         </span>
       )}

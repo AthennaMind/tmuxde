@@ -192,7 +192,7 @@ export function GridBorders({
             aria-keyshortcuts={`${back} ${forward} Shift+${back} Shift+${forward} Escape`}
             className={cx(
               "group/border absolute z-20 flex touch-none select-none items-center justify-center rounded-[2px]",
-              "focus-visible:outline-2 focus-visible:outline-ring",
+              "focus-visible:outline-2 focus-visible:outline-brand",
               vertical ? "cursor-col-resize" : "cursor-row-resize",
               hidden && "pointer-events-none invisible",
             )}
@@ -279,7 +279,7 @@ export function GridBorders({
             <span
               aria-hidden
               className={cx(
-                "pointer-events-none rounded-full bg-primary forced-colors:bg-[Highlight]",
+                "pointer-events-none rounded-full bg-brand forced-colors:bg-[Highlight]",
                 vertical ? "h-full w-0.5" : "h-0.5 w-full",
                 moving
                   ? "opacity-100"

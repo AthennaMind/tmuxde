@@ -114,20 +114,18 @@ export function RecentPhotoList({
   return (
     <div className={cx("space-y-3", className)}>
       {!filesAvailable() && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-text-muted">
           Connect directly to this machine to preview or reuse photos.
         </p>
       )}
-      {inCopyMode && (
-        <p className="text-sm text-muted-foreground">Leave copy mode to reuse a photo.</p>
-      )}
+      {inCopyMode && <p className="text-sm text-text-muted">Leave copy mode to reuse a photo.</p>}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-signal-failed">
           {error}
         </p>
       )}
       {paths.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-text-muted">
           No photos yet. Upload or paste one and it shows up here.
         </p>
       ) : (
@@ -135,15 +133,15 @@ export function RecentPhotoList({
           {paths.map((path) => (
             <li
               key={`${scope}:${path}`}
-              className="flex items-center gap-3 rounded-md border border-border p-2"
+              className="flex items-center gap-3 rounded-md border border-line p-2"
             >
               <PhotoThumbnail path={path} className="h-14 w-14" />
-              <span className="min-w-0 flex-1 break-all text-xs text-muted-foreground">{path}</span>
+              <span className="min-w-0 flex-1 break-all text-xs text-text-muted">{path}</span>
               <button
                 type="button"
                 disabled={!canReuse || !!pending || !filesAvailable()}
                 aria-label={`Reuse photo ${path.split("/").pop()}`}
-                className="min-h-9 shrink-0 rounded-md border border-border px-3 text-sm font-medium hover:bg-accent disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:min-h-11"
+                className="min-h-9 shrink-0 rounded-md border border-line px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand pointer-coarse:min-h-11"
                 onClick={() => void reuse(path)}
               >
                 {pending === path ? "Checking…" : "Reuse"}

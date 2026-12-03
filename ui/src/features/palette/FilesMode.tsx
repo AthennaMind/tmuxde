@@ -136,7 +136,7 @@ function FilesModeContent({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{path.slice(slash + 1)}</span>
                     {slash >= 0 && (
-                      <span className="block truncate font-chrome text-xs text-muted-foreground">
+                      <span className="block truncate font-chrome text-xs text-text-muted">
                         {path.slice(0, slash)}
                       </span>
                     )}

@@ -40,11 +40,11 @@ export function MobileNav({ activeTab, onTabChange, className }: MobileNavProps)
               aria-current={active ? "page" : undefined}
               className={cx(
                 "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--radius-2xl)-0.25rem)] px-1 py-1 text-xs leading-4 landscape:min-h-11 landscape:flex-row landscape:gap-2",
-                "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
                 "motion-safe:transition-[background-color,color] motion-safe:duration-150",
                 active
-                  ? "bg-brand-subtle font-semibold text-primary"
-                  : "font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground active:bg-surface-hover",
+                  ? "bg-brand-subtle font-semibold text-brand"
+                  : "font-medium text-text-muted hover:bg-surface-hover hover:text-text active:bg-surface-hover",
               )}
               onClick={() => onTabChange(id)}
             >

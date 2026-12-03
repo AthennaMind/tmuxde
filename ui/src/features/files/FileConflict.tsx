@@ -44,7 +44,7 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex justify-between border-b px-3 py-2 text-xs text-muted-foreground">
+      <div className="flex justify-between border-b px-3 py-2 text-xs text-text-muted">
         <span>Current disk version</span>
         <span>Your edits</span>
       </div>

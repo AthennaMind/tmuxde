@@ -194,9 +194,9 @@ export function LockSettings() {
                       key={factor.id}
                       className="flex items-center justify-between gap-3 rounded-md border border-line-subtle bg-surface-sunken ps-3 pe-1 py-1"
                     >
-                      <span className="min-w-0 truncate text-[13px] text-foreground">
+                      <span className="min-w-0 truncate text-ui-md text-text">
                         {factor.label ?? "Passkey"}
-                        <span className="text-muted-foreground">, added {added}</span>
+                        <span className="text-text-muted">, added {added}</span>
                       </span>
                       <Button
                         variant="danger"
@@ -216,7 +216,7 @@ export function LockSettings() {
                 Add a passkey
               </Button>
             ) : (
-              <p className="text-[13px] leading-5 text-muted-foreground">
+              <p className="text-ui-md leading-5 text-text-muted">
                 {support === "insecure-context"
                   ? "Passkeys need HTTPS. Open tmuxde at its https:// address to add one."
                   : "This browser does not support passkeys."}

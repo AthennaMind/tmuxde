@@ -117,12 +117,12 @@ export function UploadControl({
           {files.map((file, index) => (
             <li key={index} className="flex gap-2 py-1">
               <span className="min-w-0 flex-1 truncate">{file.name}</span>
-              <span className="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
+              <span className="shrink-0 text-text-muted">{formatFileSize(file.size)}</span>
             </li>
           ))}
         </ul>
         {oversized && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-signal-failed">
             Choose files no larger than {limitLabel}.
           </p>
         )}
@@ -142,7 +142,7 @@ export function TransferPanel() {
   return (
     <section
       aria-label="File transfers"
-      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3 z-[var(--z-panel)] w-[min(24rem,calc(100vw-1.5rem))] rounded-lg border bg-popover text-popover-foreground shadow-lg md:bottom-3"
+      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3 z-[var(--z-panel)] w-[min(24rem,calc(100vw-1.5rem))] rounded-lg border bg-surface-panel text-text shadow-lg md:bottom-3"
     >
       <div className="flex items-center gap-2 px-3 py-1">
         <button
@@ -186,7 +186,7 @@ export function TransferPanel() {
                   )}
                 </div>
                 <p
-                  className="truncate text-xs text-muted-foreground"
+                  className="truncate text-xs text-text-muted"
                   title={`${item.machineName}: ${item.path}`}
                 >
                   {item.machineName} · <span role="status">{status}</span>
@@ -194,24 +194,24 @@ export function TransferPanel() {
                 {busy && (
                   <>
                     <progress
-                      className="mt-2 h-1.5 w-full accent-primary"
+                      className="mt-2 h-1.5 w-full accent-brand"
                       aria-label={`Progress for ${name}`}
                       max={item.total || undefined}
                       value={item.total ? item.bytes : undefined}
                     />
-                    <p className="text-xs tabular-nums text-muted-foreground">
+                    <p className="text-xs tabular-nums text-text-muted">
                       {formatFileSize(item.bytes)}
                       {item.total ? ` / ${formatFileSize(item.total)}` : ""}
                     </p>
                   </>
                 )}
                 {item.state === "failed" && (
-                  <p role="alert" className="mt-1 text-xs text-destructive">
+                  <p role="alert" className="mt-1 text-xs text-signal-failed">
                     {item.error}
                   </p>
                 )}
                 {item.state === "cancelled" && item.direction === "upload" && (
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-xs text-text-muted">
                     Stopped. Check destination if upload was finishing.
                   </p>
                 )}

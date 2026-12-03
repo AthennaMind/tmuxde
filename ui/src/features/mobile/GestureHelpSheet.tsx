@@ -32,7 +32,7 @@ export function GestureHelpSheet({
         <div className="space-y-5 pb-6">
           {sections.map((section) => (
             <section key={section.title}>
-              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{section.title}</h3>
+              <h3 className="mb-2 text-xs font-semibold text-text-muted">{section.title}</h3>
               <ul className="space-y-2">
                 {section.entries.map((entry) => (
                   <li key={entry.gesture} className="flex items-baseline gap-3">
@@ -43,17 +43,17 @@ export function GestureHelpSheet({
                         ellipsis would make the one entry most people came here
                         for the one they cannot read.
                       */}
-                    <span className="w-28 shrink-0 text-xs font-medium text-foreground">
+                    <span className="w-28 shrink-0 text-xs font-medium text-text">
                       {entry.gesture}
                     </span>
-                    <span className="text-xs text-muted-foreground">{entry.effect}</span>
+                    <span className="text-xs text-text-muted">{entry.effect}</span>
                   </li>
                 ))}
               </ul>
             </section>
           ))}
 
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-text-muted">
             Every gesture here can be switched off in Settings › Gestures.
           </p>
         </div>

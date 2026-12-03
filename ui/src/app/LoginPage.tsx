@@ -105,7 +105,7 @@ export function LoginPage() {
     <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-10">
       <div className="space-y-1 text-center">
         <h1 className="text-xl font-semibold tracking-tight">Connect with a token</h1>
-        <p className="text-sm text-muted-foreground">Use AUTH_TOKEN configured on your server.</p>
+        <p className="text-sm text-text-muted">Use AUTH_TOKEN configured on your server.</p>
       </div>
 
       <form onSubmit={onSubmit} className="space-y-4">

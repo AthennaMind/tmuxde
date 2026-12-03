@@ -101,14 +101,12 @@ export class TerminalErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="flex h-full flex-col items-center justify-center gap-4 p-4 text-center">
-          <AlertTriangle className="h-10 w-10 text-destructive" />
+          <AlertTriangle className="h-10 w-10 text-signal-failed" />
           <div>
             <p className="text-sm font-medium">
               {this.props.fallbackMessage ?? "Something went wrong"}
             </p>
-            <p className="text-xs text-muted-foreground max-w-sm mt-1">
-              {this.state.error?.message}
-            </p>
+            <p className="text-xs text-text-muted max-w-sm mt-1">{this.state.error?.message}</p>
           </div>
           <div className="flex gap-2">
             <Button size="sm" icon={Copy} onClick={this.handleCopyError}>
@@ -122,7 +120,7 @@ export class TerminalErrorBoundary extends React.Component<
             </Button>
           </div>
           {this.state.copyResult && (
-            <p className="max-w-sm text-xs text-muted-foreground" role="status" aria-live="polite">
+            <p className="max-w-sm text-xs text-text-muted" role="status" aria-live="polite">
               {this.state.copyResult}
             </p>
           )}

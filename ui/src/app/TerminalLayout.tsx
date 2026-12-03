@@ -164,11 +164,11 @@ function TerminalLayoutInner() {
     // tell "leaving" apart from "crashed".
     return (
       <div
-        className="flex min-h-[var(--app-height)] items-center justify-center bg-background"
+        className="flex min-h-[var(--app-height)] items-center justify-center bg-surface-base"
         role="status"
         aria-live="polite"
       >
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-text-muted" aria-hidden />
         <span className="sr-only">Taking you to the connect page</span>
       </div>
     );
@@ -219,7 +219,7 @@ function TerminalLayoutInner() {
       {isMobile && (
         <div
           aria-hidden="true"
-          className="tmuxde-status-bar pointer-events-none fixed inset-x-0 top-0 z-[var(--z-banner)] h-[max(11px,env(safe-area-inset-top))] bg-background bg-clip-text"
+          className="tmuxde-status-bar pointer-events-none fixed inset-x-0 top-0 z-[var(--z-banner)] h-[max(11px,env(safe-area-inset-top))] bg-surface-base bg-clip-text"
         />
       )}
       <VisualViewportSync />

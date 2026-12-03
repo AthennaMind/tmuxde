@@ -206,7 +206,7 @@ function ComposerBody({
         onChange={(e) => setDraft(e.target.value)}
         // No Enter-to-send. See the note at the top of the file.
         placeholder="Write a command. Enter adds a line."
-        className="min-h-0 flex-1 resize-none bg-transparent px-3 py-3 font-mono text-[16px] leading-6 outline-none"
+        className="min-h-0 flex-1 resize-none bg-transparent px-3 py-3 font-mono text-base leading-6 outline-none"
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
@@ -224,7 +224,7 @@ function ComposerBody({
               onClick={() => setTab(name)}
               className={cx(
                 "rounded-md px-3 py-1.5 text-xs capitalize transition-colors",
-                tab === name ? "bg-muted text-foreground" : "text-muted-foreground",
+                tab === name ? "bg-surface-panel text-text" : "text-text-muted",
               )}
             >
               {name}
@@ -240,13 +240,13 @@ function ComposerBody({
             aria-label={`${tab} entries`}
           >
             {entries.length === 0 ? (
-              <li className="px-1 py-2 text-xs text-muted-foreground">{emptyStateFor(tab)}</li>
+              <li className="px-1 py-2 text-xs text-text-muted">{emptyStateFor(tab)}</li>
             ) : (
               entries.map((entry, i) => (
                 <li key={`${entry}-${i}`}>
                   <button
                     onClick={() => insertAtCaret(entry)}
-                    className="w-full truncate rounded px-1 py-1.5 text-left font-mono text-xs text-muted-foreground active:bg-muted"
+                    className="w-full truncate rounded px-1 py-1.5 text-left font-mono text-xs text-text-muted active:bg-surface-panel"
                   >
                     {entry}
                   </button>
@@ -263,10 +263,10 @@ function ComposerBody({
           disabled={!connected || lines === 0}
           className={cx(
             "flex h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors",
-            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
             connected && lines > 0
-              ? "bg-primary text-primary-foreground active:scale-[0.99]"
-              : "bg-muted text-muted-foreground",
+              ? "bg-brand text-brand-contrast active:scale-[0.99]"
+              : "bg-surface-panel text-text-muted",
           )}
         >
           <SendHorizonal className="h-4 w-4" />

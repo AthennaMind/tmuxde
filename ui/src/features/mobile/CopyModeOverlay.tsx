@@ -81,7 +81,7 @@ export function CopyModeOverlay() {
   return (
     // `fixed` escapes AppShell's frame, so the bars carry their own insets or
     // they run under the notch and the home indicator.
-    <div className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-background pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+    <div className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-surface-base pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       {/* Top bar — title + pane switcher */}
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <span className="text-sm font-medium">Copy Mode</span>
@@ -125,7 +125,7 @@ export function CopyModeOverlay() {
       {/* Content */}
       <div className="flex-1 overflow-hidden">
         {capturedContent === null ? (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
+          <div className="flex h-full items-center justify-center text-text-muted">
             <RefreshCw className="h-5 w-5 animate-spin mr-2" />
             <span className="text-sm">Capturing pane content...</span>
           </div>

@@ -765,7 +765,7 @@ export function SessionTree({
             {w.activity && !windowActive && (
               <span
                 role="img"
-                className="h-1.5 w-1.5 rounded-full bg-primary"
+                className="h-1.5 w-1.5 rounded-full bg-brand"
                 aria-label="New output"
               />
             )}
@@ -1054,10 +1054,10 @@ export function SessionTree({
     <section
       ref={sectionRef}
       aria-label={machine.name}
-      className="flex shrink-0 flex-col border-t border-border/60 first:border-t-0"
+      className="flex shrink-0 flex-col border-t border-line/60 first:border-t-0"
     >
       <div className="flex min-h-11 items-center gap-2 ps-1.5 pe-3 pt-1">
-        <h3 className="flex min-w-0 flex-1 text-xs font-medium text-muted-foreground">
+        <h3 className="flex min-w-0 flex-1 text-xs font-medium text-text-muted">
           <button
             type="button"
             aria-expanded={!collapsed}
@@ -1072,7 +1072,7 @@ export function SessionTree({
               .filter(Boolean)
               .join(", ")}
             onClick={() => setCollapsed((value) => !value)}
-            className="flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md ps-1 pe-1.5 text-start transition-colors hover:bg-accent/50 hover:text-foreground"
+            className="flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-md ps-1 pe-1.5 text-start transition-colors hover:bg-surface-hover/50 hover:text-text"
           >
             <span className="flex w-4 shrink-0 justify-center">
               <ChevronRight
@@ -1092,7 +1092,7 @@ export function SessionTree({
             <span className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden leading-4">
               <span className="min-w-0 max-w-full truncate">{machine.name}</span>
               {machine.id === "local" && (
-                <span className="rounded bg-muted px-1 text-[11px] font-normal leading-4">
+                <span className="rounded bg-surface-panel px-1 text-ui-xs font-normal leading-4">
                   Local
                 </span>
               )}
@@ -1111,11 +1111,11 @@ export function SessionTree({
           </button>
         </h3>
         <span
-          className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
+          className="flex items-center gap-1.5 text-ui-xs text-text-muted"
           title={machineStatus}
         >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${machineStatus === "Online" ? "bg-primary" : "bg-muted-foreground/50"}`}
+            className={`h-1.5 w-1.5 rounded-full ${machineStatus === "Online" ? "bg-brand" : "bg-text-muted/50"}`}
             aria-hidden
           />
           {machineStatus === "Online" ? <span className="sr-only">Online</span> : machineStatus}
@@ -1133,10 +1133,10 @@ export function SessionTree({
       <div id={bodyId} hidden={collapsed} className="px-1.5 pb-3">
         {unreachable ? (
           <div className="flex flex-col items-start gap-3 px-2 py-6">
-            <PlugZap className="h-5 w-5 text-muted-foreground" aria-hidden />
+            <PlugZap className="h-5 w-5 text-text-muted" aria-hidden />
             <div>
               <p className="text-sm font-medium">Can&apos;t reach this machine</p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-text-muted">
                 Sessions keep running in tmux while the connection is down.
               </p>
             </div>
@@ -1145,19 +1145,16 @@ export function SessionTree({
             </Button>
           </div>
         ) : !sessionsLoaded ? (
-          <div
-            className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"
-            role="status"
-          >
+          <div className="flex items-center gap-2 px-2 py-3 text-sm text-text-muted" role="status">
             <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
             Loading sessions
           </div>
         ) : sessions.length === 0 ? (
           <div className="flex flex-col items-start gap-3 px-2 py-6">
-            <SquareTerminal className="h-5 w-5 text-muted-foreground" aria-hidden />
+            <SquareTerminal className="h-5 w-5 text-text-muted" aria-hidden />
             <div>
               <p className="text-sm font-medium">No sessions yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-text-muted">
                 Create one to start a shell on this machine.
               </p>
             </div>
@@ -1214,7 +1211,7 @@ export function SessionTree({
               return row.key.startsWith("status:") ? (
                 <div
                   key={row.key}
-                  className="flex h-7 items-center text-xs text-muted-foreground"
+                  className="flex h-7 items-center text-xs text-text-muted"
                   style={{ paddingInlineStart: 4 + row.depth * 14 + 22 }}
                 >
                   {row.label}
@@ -1273,7 +1270,7 @@ export function SessionTree({
           <div
             ref={chipRef}
             aria-hidden
-            className="pointer-events-none fixed left-0 top-0 z-[var(--z-modal)] flex max-w-72 items-center gap-1.5 rounded-md border bg-popover px-2 py-1 font-chrome text-xs leading-4 text-popover-foreground shadow-[var(--shadow-float)]"
+            className="pointer-events-none fixed left-0 top-0 z-[var(--z-modal)] flex max-w-72 items-center gap-1.5 rounded-md border bg-surface-panel px-2 py-1 font-chrome text-xs leading-4 text-text shadow-[var(--shadow-float)]"
             style={{ transform: chipAt(paneDrag.x, paneDrag.y) }}
           >
             <DropChip drag={paneDrag} />
@@ -1294,7 +1291,7 @@ function DropChip({ drag }: { drag: PaneDrag }) {
   const target = drag.target;
   if (!target) {
     return (
-      <span className="min-w-0 truncate text-muted-foreground">
+      <span className="min-w-0 truncate text-text-muted">
         Drop on a pane, a window or the session
       </span>
     );

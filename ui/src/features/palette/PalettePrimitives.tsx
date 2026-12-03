@@ -4,7 +4,7 @@ import { CommandItem, EmptyState, Kbd, cx } from "@/shared/ui/kit";
 import { splitHighlight, type Range } from "./paletteMatch";
 
 export const CONTROL_CLASS =
-  "transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  "transition-[background-color,color,scale] duration-150 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
 
 export interface PaletteItem {
   id: string;
@@ -52,8 +52,8 @@ export function PaletteRow({
         className={cx(
           "flex size-[18px] shrink-0 items-center justify-center [&_svg]:size-[18px]",
           item.destructive
-            ? "text-destructive"
-            : "text-muted-foreground group-data-selected:text-accent-foreground",
+            ? "text-signal-failed"
+            : "text-text-muted group-data-selected:text-text-strong",
         )}
       >
         {item.icon}
@@ -63,14 +63,12 @@ export function PaletteRow({
           <Highlight text={item.label} ranges={ranges} />
         </span>
         {item.detail && (
-          <span className="block truncate font-chrome text-xs text-muted-foreground">
-            {item.detail}
-          </span>
+          <span className="block truncate font-chrome text-xs text-text-muted">{item.detail}</span>
         )}
       </span>
       {item.current && (
         <>
-          <Check className="size-4 shrink-0 text-primary" aria-hidden />
+          <Check className="size-4 shrink-0 text-brand" aria-hidden />
           <span className="sr-only">Current</span>
         </>
       )}
@@ -104,7 +102,7 @@ export function PaletteFooter({
   right?: [string, string][];
 }) {
   return (
-    <div className="flex h-10 shrink-0 items-center gap-4 border-t border-foreground/10 px-4 text-[11px] leading-4 text-muted-foreground">
+    <div className="flex h-10 shrink-0 items-center gap-4 border-t border-text/10 px-4 text-ui-xs leading-4 text-text-muted">
       <div className="flex min-w-0 flex-1 items-center gap-2">{left}</div>
       {right.length > 0 && (
         <div className="hidden shrink-0 items-center gap-3 sm:flex" aria-hidden>

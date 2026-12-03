@@ -173,7 +173,7 @@ export function UpdatesSection() {
         )}
       </div>
       {state?.snapshot && (
-        <p className="px-4 py-3 text-xs text-muted-foreground">
+        <p className="px-4 py-3 text-xs text-text-muted">
           Last checked {new Date(state.snapshot.checked).toLocaleString()}.{" "}
           <a
             className="underline underline-offset-4"
@@ -186,11 +186,11 @@ export function UpdatesSection() {
         </p>
       )}
       {error && (
-        <p role="alert" className="px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="px-4 py-3 text-sm text-signal-failed">
           {error}
         </p>
       )}
-      <div className="divide-y divide-border" aria-live="polite">
+      <div className="divide-y divide-line" aria-live="polite">
         {state?.components.map((component) => {
           const item = state.job?.items.find((entry) => entry.component.id === component.id);
           return (
@@ -198,7 +198,7 @@ export function UpdatesSection() {
               <input
                 type="checkbox"
                 aria-label={`Select ${component.name}`}
-                className="size-4 accent-primary"
+                className="size-4 accent-brand"
                 checked={selected.includes(component.id)}
                 disabled={!component.eligible || active || busy}
                 onChange={(event) =>
@@ -211,12 +211,12 @@ export function UpdatesSection() {
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="truncate text-sm font-medium">{component.name}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-text-muted">
                   {component.version || "Version unknown"}
                   {component.eligible && ` → ${component.available}`}
                   {component.os && ` · ${component.os} ${component.arch}`}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-text-muted">
                   {component.reason ||
                     (component.eligible
                       ? `${(component.size / 1048576).toFixed(1)} MB download`

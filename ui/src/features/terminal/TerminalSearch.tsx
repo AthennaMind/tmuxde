@@ -45,11 +45,11 @@ export function TerminalSearch({
   return (
     <div
       className={cx(
-        "flex items-center gap-1 rounded-md border bg-background px-2 py-1 shadow-sm",
+        "flex items-center gap-1 rounded-md border bg-surface-base px-2 py-1 shadow-sm",
         className,
       )}
     >
-      <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      <Search className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
       {/* The kit input keeps 16px text on a phone. Below 16px iOS zooms the
           whole page on focus, and the zoom would land on the output you were
           trying to search. A pointer device gets the compact size. */}

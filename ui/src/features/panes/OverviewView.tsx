@@ -118,7 +118,7 @@ export function OverviewView({ className }: { className?: string }) {
     <div
       style={{ "--preview-size": previewSize } as React.CSSProperties}
       className={cx(
-        "@container overflow-y-auto overscroll-contain bg-background font-chrome",
+        "@container overflow-y-auto overscroll-contain bg-surface-base font-chrome",
         className,
       )}
     >
@@ -179,7 +179,7 @@ export function OverviewView({ className }: { className?: string }) {
             }
           />
         )}
-        <div className="mt-6 space-y-2 text-xs text-muted-foreground">
+        <div className="mt-6 space-y-2 text-xs text-text-muted">
           {all
             .filter((view) => !view.connected || view.sessions.some((session) => session.loading))
             .map((view) => (
@@ -216,7 +216,7 @@ function PaneCard({
       title={name}
       onClick={onOpen}
       disabled={!machine.connected}
-      className="group block w-full min-w-0 rounded-xl text-start disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+      className="group block w-full min-w-0 rounded-xl text-start disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
     >
       <div className="rounded-xl">
         <LivePreview
@@ -228,14 +228,12 @@ function PaneCard({
           connected={machine.connected}
         />
       </div>
-      <span className="mt-3 flex min-w-0 items-center gap-2 text-sm leading-5 text-foreground">
+      <span className="mt-3 flex min-w-0 items-center gap-2 text-sm leading-5 text-text">
         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-        {locked && <Lock aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
-        {selected && <span className="shrink-0 text-xs text-muted-foreground">Selected</span>}
+        {locked && <Lock aria-hidden className="size-3.5 shrink-0 text-text-muted" />}
+        {selected && <span className="shrink-0 text-xs text-text-muted">Selected</span>}
       </span>
-      <span className="mt-0.5 block truncate text-xs leading-5 text-muted-foreground">
-        {location}
-      </span>
+      <span className="mt-0.5 block truncate text-xs leading-5 text-text-muted">{location}</span>
     </button>
   );
 }
@@ -253,10 +251,10 @@ function EmptyState({
 }) {
   return (
     <div className="flex max-w-lg flex-col items-start gap-3 rounded-[10px] border border-dashed px-4 py-5">
-      <Icon aria-hidden className="h-5 w-5 text-muted-foreground" />
+      <Icon aria-hidden className="h-5 w-5 text-text-muted" />
       <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">{title}</p>
-        <p className="text-[13px] leading-5 text-muted-foreground text-pretty">{body}</p>
+        <p className="text-sm font-medium text-text">{title}</p>
+        <p className="text-ui-md leading-5 text-text-muted text-pretty">{body}</p>
       </div>
       {action}
     </div>
@@ -267,10 +265,7 @@ function Loading({ label, compact = false }: { label: string; compact?: boolean 
   return (
     <p
       role="status"
-      className={cx(
-        "flex items-center gap-2 text-muted-foreground",
-        compact ? "text-xs" : "text-sm",
-      )}
+      className={cx("flex items-center gap-2 text-text-muted", compact ? "text-xs" : "text-sm")}
     >
       <Loader2 aria-hidden className="h-4 w-4 animate-spin motion-reduce:animate-none" />
       {label}

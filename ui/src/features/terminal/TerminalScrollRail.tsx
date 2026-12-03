@@ -293,16 +293,16 @@ export function TerminalScrollRail({ sessionName, className }: TerminalScrollRai
       >
         <div
           ref={measureTrack}
-          className="relative w-1.5 rounded-full bg-border/40 transition-colors group-hover:bg-border/70"
+          className="relative w-1.5 rounded-full bg-line/40 transition-colors group-hover:bg-line/70"
         >
           <div
             className={cx(
               "absolute inset-x-0 rounded-full transition-colors",
               dragPosition !== null
-                ? "bg-primary"
+                ? "bg-brand"
                 : shown > 0
-                  ? "bg-primary/70"
-                  : "bg-border group-hover:bg-muted-foreground/60",
+                  ? "bg-brand/70"
+                  : "bg-line group-hover:bg-text-muted/60",
             )}
             style={{ top: thumbTopPx, height: thumbPx }}
           />
@@ -345,7 +345,7 @@ export function TerminalScrollRail({ sessionName, className }: TerminalScrollRai
            * one target to the FAB's left, on its baseline, clear of the split
            * menu that opens above it.
            */
-          className="absolute bottom-3 right-20 z-[var(--z-banner)] flex h-11 w-11 items-center justify-center rounded-full border border-border bg-background/90 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:text-foreground"
+          className="absolute bottom-3 right-20 z-[var(--z-banner)] flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface-base/90 text-text-muted shadow-sm backdrop-blur transition-colors hover:text-text"
         >
           <ChevronDown className="h-4 w-4" />
         </button>

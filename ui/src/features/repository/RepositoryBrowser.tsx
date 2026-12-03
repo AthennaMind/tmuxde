@@ -92,7 +92,7 @@ export function RepositoryBrowser({
       // Ctrl with -, = and 0 size the code here. See fontZoom.ts.
       data-zoom-surface="code"
       className={cx(
-        "flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background",
+        "flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface-base",
         className,
       )}
     >
@@ -331,13 +331,13 @@ function BrowserContents({
       className={cx(
         "flex min-h-12 items-center gap-2 border-b-2 px-4 text-sm font-medium",
         tab === value
-          ? "border-primary text-foreground"
-          : "border-transparent text-muted-foreground hover:text-foreground",
+          ? "border-brand text-text"
+          : "border-transparent text-text-muted hover:text-text",
       )}
     >
       {TAB_LABELS[value]}
       {value === "changes" && workspace.count ? (
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums">
+        <span className="rounded bg-surface-panel px-1.5 py-0.5 text-ui-xs tabular-nums">
           {workspace.count}
           {workspace.truncated || workspace.partial ? "+" : ""}
         </span>
@@ -448,8 +448,8 @@ function BrowserContents({
                     />
                   )}
                 </div>
-                <div className="shrink-0 border-b bg-muted/30 px-3 py-2">
-                  <p className="break-all font-mono text-code-meta leading-relaxed text-muted-foreground">
+                <div className="shrink-0 border-b bg-surface-panel/30 px-3 py-2">
+                  <p className="break-all font-mono text-code-meta leading-relaxed text-text-muted">
                     {previewPath}
                   </p>
                   {preview.scope && (
@@ -497,10 +497,7 @@ function BrowserContents({
                   >
                     Back
                   </Button>
-                  <GitCommitHorizontal
-                    className="h-4 w-4 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
+                  <GitCommitHorizontal className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
                   <span
                     className="min-w-0 flex-1 truncate text-sm font-medium"
                     title={commit.subject || commitResult?.commit.subject}
@@ -601,7 +598,7 @@ function BrowserContents({
                     <Notice>Folder listing shortened. Some entries are not shown.</Notice>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-[11px] text-muted-foreground">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-ui-xs text-text-muted">
                   <span>
                     {entries.length} {entries.length === 1 ? "entry" : "entries"}
                   </span>
@@ -673,7 +670,7 @@ function Breadcrumbs({
         type="button"
         {...moves.dropProps("/")}
         onClick={() => go("/")}
-        className="min-h-11 shrink-0 px-2 font-mono hover:text-primary"
+        className="min-h-11 shrink-0 px-2 font-mono hover:text-brand"
         aria-label="Filesystem root"
       >
         /
@@ -682,7 +679,7 @@ function Breadcrumbs({
         const target = `/${parts.slice(0, index + 1).join("/")}`;
         return (
           <span key={target} className="flex shrink-0 items-center">
-            <ChevronRight aria-hidden className="h-3 w-3 text-muted-foreground" />
+            <ChevronRight aria-hidden className="h-3 w-3 text-text-muted" />
             <button
               type="button"
               aria-current={index === parts.length - 1 ? "location" : undefined}
@@ -690,9 +687,9 @@ function Breadcrumbs({
               {...moves.dropProps(target)}
               onClick={() => go(target)}
               className={cx(
-                "min-h-11 max-w-48 truncate px-2 font-mono hover:text-primary",
+                "min-h-11 max-w-48 truncate px-2 font-mono hover:text-brand",
                 moves.over === target &&
-                  "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary",
+                  "bg-brand/15 outline outline-1 -outline-offset-1 outline-brand",
               )}
             >
               {part}
@@ -723,7 +720,7 @@ function FileRow({
       className={cx(
         "flex items-center",
         moves.over === entry.path &&
-          "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary",
+          "bg-brand/15 outline outline-1 -outline-offset-1 outline-brand",
       )}
     >
       <button
@@ -731,14 +728,14 @@ function FileRow({
         ref={buttonRef}
         onClick={onOpen}
         title={entry.path}
-        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left hover:bg-muted/60 focus-visible:bg-muted"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left hover:bg-surface-panel/60 focus-visible:bg-surface-panel"
       >
         <RepositoryFileIcon path={entry.path} type={entry.type} repository={entry.repository} />
         <span className="min-w-0 flex-1 truncate text-sm">{entry.name}</span>
         {isDirectory ? (
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
         ) : (
-          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+          <span className="shrink-0 text-ui-xs tabular-nums text-text-muted">
             {entry.type === "symlink" ? "Link" : formatFileSize(entry.size)}
           </span>
         )}

@@ -5,10 +5,10 @@ import { useAlertStore } from "./alertStore";
 // A `/15` wash is nearly the page background, so the text has to be the *solid*
 // status color — its `-foreground` is the pairing for a solid fill, not a wash.
 const typeStyles: Record<string, string> = {
-  info: "bg-info/15 text-info",
-  success: "bg-success/15 text-success",
-  warning: "bg-warning/15 text-warning",
-  error: "bg-destructive/15 text-destructive",
+  info: "bg-signal-stalled/15 text-signal-stalled",
+  success: "bg-signal-done/15 text-signal-done",
+  warning: "bg-signal-blocked/15 text-signal-blocked",
+  error: "bg-signal-failed/15 text-signal-failed",
 };
 
 export function AlertBanner() {
@@ -39,14 +39,14 @@ export function AlertBanner() {
       </span>
       {extraCount > 0 && (
         <span
-          className="shrink-0 rounded-full bg-foreground/10 px-1.5 text-[11px]"
+          className="shrink-0 rounded-full bg-text/10 px-1.5 text-ui-xs"
           title={`${extraCount} more alert${extraCount === 1 ? "" : "s"}`}
         >
           +{extraCount}
         </span>
       )}
       <button
-        className="flex shrink-0 items-center justify-center rounded-sm p-0.5 transition-colors hover:bg-foreground/10 pointer-coarse:h-11 pointer-coarse:w-11"
+        className="flex shrink-0 items-center justify-center rounded-sm p-0.5 transition-colors hover:bg-text/10 pointer-coarse:h-11 pointer-coarse:w-11"
         onClick={() => dismiss(latest.id)}
         aria-label="Dismiss alert"
         title="Dismiss alert"
@@ -70,7 +70,7 @@ export function FloatingAlerts() {
   if (!visible) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-2 z-[var(--z-banner)] flex justify-center px-4">
-      <div className="pointer-events-auto rounded-md bg-background shadow-md">
+      <div className="pointer-events-auto rounded-md bg-surface-base shadow-md">
         <AlertBanner />
       </div>
     </div>

@@ -84,7 +84,7 @@ export function GroupedChanges({ workspace, ...props }: Props) {
             type="button"
             aria-expanded={showClean}
             onClick={() => setShowClean(!showClean)}
-            className={`flex w-full items-center gap-1.5 border-b bg-surface-sunken px-2 text-start text-sm text-muted-foreground hover:bg-accent ${props.dense ? "min-h-8" : "min-h-11"}`}
+            className={`flex w-full items-center gap-1.5 border-b bg-surface-sunken px-2 text-start text-sm text-text-muted hover:bg-surface-hover ${props.dense ? "min-h-8" : "min-h-11"}`}
           >
             <Chevron className="size-3.5 shrink-0" aria-hidden />
             <span className="truncate">
@@ -136,16 +136,16 @@ function ChangeGroup({
           aria-expanded={open}
           title={root}
           onClick={() => onToggle(!open)}
-          className={`flex min-w-0 flex-1 items-center gap-1.5 px-1 text-start text-sm hover:bg-accent ${dense ? "min-h-8" : "min-h-11"}`}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 px-1 text-start text-sm hover:bg-surface-hover ${dense ? "min-h-8" : "min-h-11"}`}
         >
           <Chevron className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate font-medium">{label}</span>
           {error && !open ? (
-            <span className="ms-auto shrink-0 text-xs text-destructive">Unavailable</span>
+            <span className="ms-auto shrink-0 text-xs text-signal-failed">Unavailable</span>
           ) : (
             count !== undefined && (
               <>
-                <span className="ms-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <span className="ms-auto flex min-w-0 items-center gap-1 text-xs text-text-muted">
                   <GitBranch className="size-3 shrink-0" aria-hidden />
                   <span className="truncate">{branch ?? "Detached HEAD"}</span>
                 </span>
@@ -179,7 +179,7 @@ function ChangeGroup({
             onOpen={(path, scope) => onOpen(root, path, scope)}
           />
         ) : (
-          <p className="px-3 py-2 text-sm text-muted-foreground">Working tree is clean</p>
+          <p className="px-3 py-2 text-sm text-text-muted">Working tree is clean</p>
         ))}
     </section>
   );

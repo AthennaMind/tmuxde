@@ -276,15 +276,15 @@ function Tab({
     <div
       data-view-id={id}
       className={cx(
-        "group relative -mb-px flex h-9 max-w-64 shrink-0 items-center rounded-t-md border border-b-0 text-[13px]",
+        "group relative -mb-px flex h-9 max-w-64 shrink-0 items-center rounded-t-md border border-b-0 text-ui-md",
         dragging && "opacity-40",
         dropSide === "before" &&
-          "before:absolute before:inset-y-0 before:-left-px before:w-0.5 before:bg-primary",
+          "before:absolute before:inset-y-0 before:-left-px before:w-0.5 before:bg-brand",
         dropSide === "after" &&
-          "after:absolute after:inset-y-0 after:-right-px after:w-0.5 after:bg-primary",
+          "after:absolute after:inset-y-0 after:-right-px after:w-0.5 after:bg-brand",
         active
-          ? "border-border bg-background text-foreground"
-          : "border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+          ? "border-line bg-surface-base text-text"
+          : "border-transparent text-text-muted hover:bg-surface-hover/50 hover:text-text",
       )}
       onAuxClick={(event) => {
         // Middle click closes, like a browser tab.
@@ -304,14 +304,14 @@ function Tab({
         title={title ?? label}
         onClick={onSelect}
         className={cx(
-          "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand",
           onClose ? "ps-3 pe-1" : "px-3",
         )}
       >
         {icon}
         <span className="truncate">{label}</span>
         {detail && (
-          <span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">{detail}</span>
+          <span className="max-w-28 shrink-0 truncate text-xs text-text-muted">{detail}</span>
         )}
       </button>
       {onClose && (
@@ -321,7 +321,7 @@ function Tab({
           title="Close"
           onClick={onClose}
           className={cx(
-            "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
             !active && "opacity-0 group-hover:opacity-100",
           )}
         >

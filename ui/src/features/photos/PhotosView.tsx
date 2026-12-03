@@ -10,7 +10,7 @@ export function PhotosView() {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <div className="mb-3 flex flex-col gap-2 px-1">
           <PhotoUpload look="row" />
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-text-muted">
             Paste a screenshot into the terminal, or upload one here. Reuse inserts a saved path
             without pressing Enter.
           </p>

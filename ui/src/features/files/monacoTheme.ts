@@ -19,13 +19,13 @@ export function applyMonacoTheme(): string {
       .map((channel) => channel.toString(16).padStart(2, "0"))
       .join("")}`;
   };
-  const background = color("--background");
-  const foreground = color("--foreground");
-  const muted = color("--muted-foreground");
-  const border = color("--border");
-  const accent = color("--accent");
-  const brand = color("--primary");
-  const panel = color("--popover");
+  const background = color("--surface-base");
+  const foreground = color("--text");
+  const muted = color("--text-muted");
+  const border = color("--line");
+  const accent = color("--surface-hover");
+  const brand = color("--brand");
+  const panel = color("--surface-panel");
 
   monaco.editor.defineTheme(THEME, {
     base: document.documentElement.classList.contains("dark") ? "vs-dark" : "vs",

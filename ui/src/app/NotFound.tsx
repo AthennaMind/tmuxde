@@ -10,14 +10,12 @@ import { Button } from "@/shared/ui/kit";
  */
 export function NotFound() {
   return (
-    <div className="flex min-h-[var(--app-height)] flex-col items-center justify-center bg-background px-4 py-16 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-        <Compass className="h-6 w-6 text-muted-foreground" aria-hidden />
+    <div className="flex min-h-[var(--app-height)] flex-col items-center justify-center bg-surface-base px-4 py-16 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-panel">
+        <Compass className="h-6 w-6 text-text-muted" aria-hidden />
       </div>
-      <h1 className="mt-4 text-xl font-semibold tracking-tight text-foreground">
-        There is no page here
-      </h1>
-      <p className="mt-2 max-w-md text-sm text-muted-foreground">
+      <h1 className="mt-4 text-xl font-semibold tracking-tight text-text">There is no page here</h1>
+      <p className="mt-2 max-w-md text-sm text-text-muted">
         The link may be old, or the address may have a typo in it.
       </p>
       <Button to="/login" variant="primary" size="lg" className="mt-6">

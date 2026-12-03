@@ -279,22 +279,22 @@ function RailButton({
       className={cx(
         "relative flex h-9 w-9 items-center justify-center rounded-md transition-colors",
         active
-          ? "bg-accent text-foreground"
-          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+          ? "bg-surface-hover text-text"
+          : "text-text-muted hover:bg-surface-hover/60 hover:text-text",
       )}
     >
       {/* Marks the open view at the rail's leading edge. */}
       {active && (
         <span
           aria-hidden
-          className="absolute -start-1.5 top-2 bottom-2 w-0.5 rounded-full bg-primary"
+          className="absolute -start-1.5 top-2 bottom-2 w-0.5 rounded-full bg-brand"
         />
       )}
       <Icon className="h-[18px] w-[18px]" />
       {!!badge && (
         <span
           aria-hidden
-          className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium tabular-nums text-primary-foreground"
+          className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-ui-xs font-medium tabular-nums text-brand-contrast"
         >
           {badge > 99 ? "99+" : badge}
         </span>
@@ -304,11 +304,11 @@ function RailButton({
 }
 
 const DOT: Record<ConnectionState, { color: string; label: string }> = {
-  connected: { color: "bg-success", label: "Connected" },
-  connecting: { color: "bg-warning", label: "Connecting" },
-  authenticating: { color: "bg-warning", label: "Connecting" },
-  reconnecting: { color: "bg-warning", label: "Reconnecting" },
-  disconnected: { color: "bg-destructive", label: "Disconnected" },
+  connected: { color: "bg-signal-done", label: "Connected" },
+  connecting: { color: "bg-signal-blocked", label: "Connecting" },
+  authenticating: { color: "bg-signal-blocked", label: "Connecting" },
+  reconnecting: { color: "bg-signal-blocked", label: "Reconnecting" },
+  disconnected: { color: "bg-signal-failed", label: "Disconnected" },
 };
 
 /** Connection dot. Latency in the tooltip. Click reconnects when down. */
@@ -336,7 +336,7 @@ function RailConnection() {
         client.disconnect();
         client.connect();
       }}
-      className="flex h-9 w-9 items-center justify-center rounded-md enabled:hover:bg-accent/60"
+      className="flex h-9 w-9 items-center justify-center rounded-md enabled:hover:bg-surface-hover/60"
     >
       <span
         aria-hidden
@@ -421,7 +421,7 @@ function ResizeHandle() {
     >
       <span
         aria-hidden
-        className="w-px bg-transparent transition-colors group-hover:bg-ring/60 group-focus-visible:bg-ring"
+        className="w-px bg-transparent transition-colors group-hover:bg-brand/60 group-focus-visible:bg-brand"
       />
     </div>
   );

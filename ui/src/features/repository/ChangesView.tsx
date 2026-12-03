@@ -21,7 +21,7 @@ export function ChangesView({
           <span className="flex items-center gap-2">
             Changes{" "}
             {workspace.count > 0 && (
-              <span className="rounded bg-muted px-1.5 text-xs font-normal tabular-nums">
+              <span className="rounded bg-surface-panel px-1.5 text-xs font-normal tabular-nums">
                 {workspace.count}
                 {workspace.truncated || workspace.partial ? "+" : ""}
               </span>

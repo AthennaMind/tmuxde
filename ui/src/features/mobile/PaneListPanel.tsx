@@ -187,9 +187,9 @@ export function PaneListPanel() {
               Kept for the keyboard. Touch kills from the cell menu. */}
         <div className="flex min-h-11 items-center gap-2 font-chrome">
           <ProcessIcon command={target.command} active />
-          <p className="min-w-0 flex-1 truncate text-[13px] leading-5">
-            <span className="font-medium text-foreground">Pane {target.index}</span>{" "}
-            <span className="text-muted-foreground">
+          <p className="min-w-0 flex-1 truncate text-ui-md leading-5">
+            <span className="font-medium text-text">Pane {target.index}</span>{" "}
+            <span className="text-text-muted">
               {[targetText.label, targetText.folder].filter(Boolean).join(" · ")}
             </span>
           </p>

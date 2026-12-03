@@ -94,7 +94,7 @@ export function InstallAppSection() {
     <SettingsSection title="Install">
       {availability === "installed" && (
         <SettingsRow label="Installed" hint="TmuxDE is running as an installed app." textLabel>
-          {() => <Check className="h-4 w-4 text-primary" aria-hidden />}
+          {() => <Check className="h-4 w-4 text-brand" aria-hidden />}
         </SettingsRow>
       )}
 
@@ -129,9 +129,9 @@ export function InstallAppSection() {
           hint={
             <>
               Tap <Share className="inline h-3.5 w-3.5 align-[-2px]" aria-hidden />{" "}
-              <strong className="font-medium text-foreground">Share</strong>, then{" "}
-              <strong className="font-medium text-foreground">Add to Home Screen</strong>. You get a
-              full height terminal with no browser chrome.
+              <strong className="font-medium text-text">Share</strong>, then{" "}
+              <strong className="font-medium text-text">Add to Home Screen</strong>. You get a full
+              height terminal with no browser chrome.
             </>
           }
         />

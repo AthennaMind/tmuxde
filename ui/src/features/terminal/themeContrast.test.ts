@@ -28,21 +28,19 @@ import {
  * to define `--brand` twice. This test is what stops someone "simplifying"
  * that back to one value.
  *
- * ## Why "every pair" is now true
+ * ## Why the pairs are written out
  *
- * It was not. The scheme reader took `:root` and `.dark` and stopped there,
- * which skipped the shadcn alias block entirely — and that block is what most
- * feature code is still written against. It held exactly one
- * literal colour, `--destructive-foreground`, and that colour was 2.72:1 on
- * `--destructive` in dark mode for as long as it existed. A test whose
- * docstring promises coverage it does not have is worse than no test, because
- * the promise is what stops anyone looking. The aliases are resolved one level
- * below and asserted per scheme.
+ * The app once also had a shadcn alias layer (`--background`, `--primary`,
+ * `--accent`, `--destructive` and their `-foreground` partners) that pointed
+ * at these tokens. One literal in it, the destructive text colour, sat at
+ * 2.72:1 in dark mode for as long as the reader skipped that block. The layer
+ * is gone. Feature code reads the semantic tokens, and every fill that takes
+ * text of its own is listed by name in `FILLED` below.
  *
  * ## What is known-failing and not asserted
  *
- * - `--border` / `--input` (`--line`) on the surfaces: 1.41:1 light, 1.31:1
- *   dark, against the 3:1 floor WCAG 1.4.11 sets for a control boundary.
+ * - `--line` on the surfaces: 1.41:1 light, 1.31:1 dark, against the 3:1
+ *   floor WCAG 1.4.11 sets for a control boundary.
  *   Fixing it needs a distinct token for control borders rather than a darker
  *   `--line` for every divider in the app — a design decision, not a bug fix.
  * - The named xterm palettes in `terminalThemes.ts`. They are reproductions
@@ -71,10 +69,8 @@ function block(selector: string): string {
 /**
  * Read one scheme's raw token values.
  *
- * Only the literal `oklch(...)` declarations. Aliases live in their own block
- * and are handled by `aliases()` below, which is a deliberate split: the raw
- * tokens flip per scheme, the aliases do not, and conflating the two is how
- * the alias block went unread for as long as it did.
+ * Only the literal `oklch(...)` declarations. A token defined as `var(...)`,
+ * such as `--term-prompt`, is checked through the token it points at.
  */
 function scheme(selector: string): Record<string, Oklch> {
   const out: Record<string, Oklch> = {};
@@ -86,22 +82,22 @@ function scheme(selector: string): Record<string, Oklch> {
 }
 
 /**
- * The shadcn alias block: `--x` -> the token it points at.
- *
- * One level of indirection, resolved by hand rather than by reimplementing the
- * cascade — which is all the block uses, and a nested alias is caught below
- * rather than silently followed. A literal `oklch()` here is a token that has
- * opted out of flipping with the scheme; that is legal but almost always a
- * mistake, so it is reported by name.
+ * Layer 2, the `@theme inline` block: utility name -> the token it reads.
+ * Every utility colour has to land on a token both schemes declare.
  */
-function aliases(): { refs: Record<string, string>; literals: string[] } {
-  const source = block(":root,\n.dark {");
+function utilityRefs(): Record<string, string> {
   const refs: Record<string, string> = {};
-  for (const m of source.matchAll(/(--[\w-]+):\s*var\(\s*(--[\w-]+)\s*\)/g)) {
+  for (const m of block("@theme inline {").matchAll(
+    /(--color-[\w-]+):\s*var\(\s*(--[\w-]+)\s*\)/g,
+  )) {
     refs[m[1]!] = m[2]!;
   }
-  const literals = [...source.matchAll(/(--[\w-]+):\s*oklch\(/g)].map((m) => m[1]!);
-  return { refs, literals };
+  return refs;
+}
+
+/** Names of every custom property one scheme block declares, literal or not. */
+function declared(selector: string): Set<string> {
+  return new Set([...block(selector).matchAll(/(--[\w-]+):/g)].map((m) => m[1]!));
 }
 
 /** oklch → linear sRGB. The standard matrix; no gamma, luminance wants linear. */
@@ -166,6 +162,29 @@ const FOREGROUNDS: [string, number][] = [
   ["--signal-agent", AA_NORMAL],
 ];
 
+/**
+ * Fills that carry text of their own: the text token, then the fill. The
+ * brand button, the inverse surface, the failed fill and the solid signal
+ * dots and chips that take near black text.
+ */
+const FILLED: [string, string][] = [
+  ["--brand-contrast", "--brand"],
+  ["--text-inverse", "--surface-inverse"],
+  ["--text-strong", "--surface-hover"],
+  ["--text-inverse", "--signal-failed"],
+  ["--surface-base", "--signal-done"],
+  ["--surface-base", "--signal-blocked"],
+  ["--surface-base", "--signal-stalled"],
+];
+
+const SIGNALS = [
+  "--signal-done",
+  "--signal-blocked",
+  "--signal-stalled",
+  "--signal-failed",
+  "--signal-agent",
+] as const;
+
 describe.each([
   ["light", ":root {"],
   ["dark", ".dark {"],
@@ -196,55 +215,39 @@ describe.each([
   });
 
   it("puts readable text on every filled brand and signal surface", () => {
-    const pairs: [string, string][] = [
-      ["--brand-contrast", "--brand"],
-      ["--text-inverse", "--surface-inverse"],
-    ];
-    for (const [fg, bg] of pairs) {
+    for (const [fg, bg] of FILLED) {
       const ratio = contrast(tokens[fg]!, tokens[bg]!);
       expect(ratio, `${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_NORMAL);
     }
   });
 
-  /**
-   * Each `--x-foreground` on its `--x`, derived from the block itself rather
-   * than from a hand-kept list — so a shadcn token added tomorrow is covered
-   * without anyone remembering to add it here. `--foreground` pairs with
-   * `--background`, which is the one name that does not follow the pattern.
-   */
-  it.each(
-    Object.keys(aliases().refs)
-      .filter((token) => token.endsWith("-foreground"))
-      .map((fg): [string, string] => [
-        fg,
-        fg === "--foreground" ? "--background" : fg.slice(0, -"-foreground".length),
-      ]),
-  )("puts readable text on %s / %s", (fg, bg) => {
-    const { refs } = aliases();
-    const resolve = (alias: string) => {
-      const target = refs[alias];
-      expect(target, `${alias} is not a var() alias`).toBeDefined();
-      const colour = tokens[target!];
-      expect(colour, `${alias} -> ${target} is not a literal in the ${name} scheme`).toBeDefined();
-      return colour!;
-    };
-    const ratio = contrast(resolve(fg), resolve(bg));
-    expect(
-      ratio,
-      `${fg} on ${bg} is ${ratio.toFixed(2)}:1 in the ${name} scheme`,
-    ).toBeGreaterThanOrEqual(AA_NORMAL);
+  it("puts readable signal text on its own tinted surface", () => {
+    // Banners, badges and the kit's danger button draw a signal colour on
+    // its `-surface` tint.
+    for (const signal of SIGNALS) {
+      const ratio = contrast(tokens[signal]!, tokens[`${signal}-surface`]!);
+      expect(
+        ratio,
+        `${signal} on ${signal}-surface is ${ratio.toFixed(2)}:1`,
+      ).toBeGreaterThanOrEqual(AA_NORMAL);
+    }
   });
 
   it("shows the hover and focus fill on every surface, menus included", () => {
-    // `--accent` once pointed at `--surface-panel`, the value `--popover`
-    // has too. Keyboard focus in every menu measured 1.00:1 and vanished.
-    const { refs } = aliases();
-    const fill = tokens[refs["--accent"]!]!;
-    const menu = contrast(fill, tokens[refs["--popover"]!]!);
-    expect(menu, `--accent on --popover is ${menu.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.2);
+    // The hover fill once matched the menu panel itself. Keyboard focus in
+    // every menu measured 1.00:1 and vanished.
+    const fill = tokens["--surface-hover"]!;
+    const menu = contrast(fill, tokens["--surface-panel"]!);
+    expect(
+      menu,
+      `--surface-hover on --surface-panel is ${menu.toFixed(2)}:1`,
+    ).toBeGreaterThanOrEqual(1.2);
     for (const surface of SURFACES) {
       const ratio = contrast(fill, tokens[surface]!);
-      expect(ratio, `--accent on ${surface} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.1);
+      expect(
+        ratio,
+        `--surface-hover on ${surface} is ${ratio.toFixed(2)}:1`,
+      ).toBeGreaterThanOrEqual(1.1);
     }
   });
 
@@ -258,28 +261,22 @@ describe.each([
   });
 });
 
-describe("the shadcn alias block", () => {
-  it("pins no colour of its own", () => {
-    // The block is scheme-independent by design: it maps shadcn's names onto
-    // tokens that already flip. A literal here is a colour that does not flip,
-    // which is exactly how --destructive-foreground stayed near-white on a
-    // mid-red in dark mode at 2.72:1. It is also invisible to `scheme()`, so
-    // the block that most needs checking would be the block nothing checks.
-    expect(aliases().literals).toEqual([]);
+describe("the utility layer", () => {
+  it("maps every colour utility onto a token both schemes declare", () => {
+    // A utility that reads a token only one scheme declares inherits the
+    // other scheme's value, or nothing at all.
+    const light = declared(":root {");
+    const dark = declared(".dark {");
+    for (const [utility, token] of Object.entries(utilityRefs())) {
+      expect(light.has(token) && dark.has(token), `${utility} -> ${token}`).toBe(true);
+    }
   });
 
-  it("aliases nothing that is itself an alias", () => {
-    // `resolve()` above follows exactly one hop. A two-hop alias would resolve
-    // to undefined and fail with a confusing message, so it fails here with a
-    // clear one instead.
-    const { refs } = aliases();
-    const light = scheme(":root {");
-    const dark = scheme(".dark {");
-    for (const [alias, target] of Object.entries(refs)) {
-      expect(
-        light[target] !== undefined && dark[target] !== undefined,
-        `${alias} -> ${target}, which is not a literal in both schemes`,
-      ).toBe(true);
+  it("brings back no shadcn alias", () => {
+    // The alias layer pointed old names at these tokens, and one literal in
+    // it went unchecked. Features read the semantic names instead.
+    for (const name of ["--background", "--foreground", "--primary", "--accent", "--destructive"]) {
+      expect(CSS, `${name} is declared again`).not.toMatch(new RegExp(`${name}:`));
     }
   });
 });

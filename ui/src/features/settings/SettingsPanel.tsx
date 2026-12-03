@@ -93,11 +93,11 @@ export function SettingsPanel({
   className?: string;
 }) {
   return (
-    <div className={cx("@container overflow-y-auto overscroll-contain bg-background", className)}>
+    <div className={cx("@container overflow-y-auto overscroll-contain bg-surface-base", className)}>
       <div className="mx-auto w-full max-w-2xl space-y-10 px-4 pt-6 pb-16 @lg:px-8 @lg:pt-10">
         <header className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground text-balance">Settings</h1>
-          <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+          <h1 className="text-xl font-semibold text-text text-balance">Settings</h1>
+          <p className="text-ui-md leading-5 text-text-muted text-pretty">
             Settings sync through the server to every browser you sign in from. Terminal font size,
             file and diff text size and GPU rendering stay on this device.
           </p>
@@ -135,7 +135,7 @@ function MicrophoneSection() {
         >
           Remember microphone access
         </summary>
-        <div className="space-y-3 pt-2 text-muted-foreground">
+        <div className="space-y-3 pt-2 text-text-muted">
           <p>
             Browser controls permission for each site and device. To avoid repeated prompts, choose
             Allow for this site.
@@ -232,8 +232,8 @@ function ThemeGrid({
         <label
           key={key}
           className={cx(
-            "group cursor-pointer rounded-lg border bg-card p-1 transition-colors hover:border-line-strong",
-            "has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary",
+            "group cursor-pointer rounded-lg border bg-surface-raised p-1 transition-colors hover:border-line-strong",
+            "has-[:checked]:border-brand has-[:checked]:ring-1 has-[:checked]:ring-brand",
             settingsLabelFocus,
           )}
         >
@@ -268,10 +268,10 @@ function ThemeGrid({
             </div>
           </div>
           <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 pb-0.5">
-            <span className="text-[13px] leading-5 text-foreground">{name}</span>
+            <span className="text-ui-md leading-5 text-text">{name}</span>
             <Check
               aria-hidden
-              className="h-3.5 w-3.5 shrink-0 text-primary opacity-0 group-has-[:checked]:opacity-100"
+              className="h-3.5 w-3.5 shrink-0 text-brand opacity-0 group-has-[:checked]:opacity-100"
             />
           </div>
         </label>
@@ -284,7 +284,7 @@ function ThemeGrid({
 function DeviceHint({ children }: { children?: React.ReactNode }) {
   return (
     <>
-      <span className="font-medium text-foreground">This device.</span>
+      <span className="font-medium text-text">This device.</span>
       {children ? <> {children}</> : null}
     </>
   );
@@ -545,12 +545,12 @@ function KeyboardToolbarSection() {
                     title={key.hint}
                     onClick={() => toggleToolbarKey(key.id)}
                     className={cx(
-                      "min-h-9 rounded-md border px-2.5 text-[13px] transition-colors pointer-coarse:min-h-11",
+                      "min-h-9 rounded-md border px-2.5 text-ui-md transition-colors pointer-coarse:min-h-11",
                       settingsFocus,
                       // Solid when shown, dashed when hidden. Not color alone.
                       key.visible
-                        ? "border-primary bg-primary/10 text-foreground"
-                        : "border-dashed border-line-strong text-muted-foreground hover:text-foreground",
+                        ? "border-brand bg-brand/10 text-text"
+                        : "border-dashed border-line-strong text-text-muted hover:text-text",
                     )}
                   >
                     {key.label}

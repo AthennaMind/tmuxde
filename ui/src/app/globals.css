@@ -39,8 +39,8 @@
     inset: 0 0 auto;
     height: var(--window-controls-height);
     z-index: var(--z-titlebar);
-    border-bottom: 1px solid var(--color-border);
-    background: var(--color-background);
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-surface-base);
     -webkit-app-region: drag;
     app-region: drag;
   }
@@ -82,8 +82,8 @@
   inset: 0 0 auto;
   height: var(--window-controls-height);
   z-index: var(--z-titlebar);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-background);
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-base);
 }
 
 :root[data-desktop-titlebar="overlay"] .tmuxde-main-tabs {
@@ -109,7 +109,7 @@
   *,
   ::before,
   ::after {
-    border-color: var(--color-border);
+    border-color: var(--color-line);
   }
 
   html {
@@ -145,13 +145,15 @@
     text-rendering: optimizeLegibility;
   }
 
+  /* Headings take the chrome face, like the sidebar and the tab strip. */
   h1,
   h2,
   h3,
   h4 {
-    font-family: var(--font-display);
-    font-weight: 500;
-    letter-spacing: -0.045em;
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+    font-weight: 600;
+    letter-spacing: 0;
     color: var(--color-text-strong);
     text-wrap: balance;
   }
@@ -222,46 +224,10 @@
    Utilities
    ========================================================================== */
 
-@utility container-content {
-  margin-inline: auto;
-  width: 100%;
-  max-width: var(--container-content);
-  padding-inline: var(--spacing-gutter);
-}
-
-@utility container-prose {
-  margin-inline: auto;
-  width: 100%;
-  max-width: var(--container-prose);
-  padding-inline: var(--spacing-gutter);
-}
-
-/* The "// section" eyebrow used throughout the site. */
-@utility eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-/* Radial brand wash behind hero and CTA sections. */
-@utility glow-brand {
-  background-image: radial-gradient(ellipse at center, var(--brand-glow), transparent 70%);
-}
-
-/* Faint grid used as a backdrop. */
-@utility bg-grid {
-  background-image:
-    linear-gradient(to right, var(--color-line-subtle) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--color-line-subtle) 1px, transparent 1px);
-  background-size: 56px 56px;
-}
-
 /* Checkerboard behind image previews, so transparency shows. */
 @utility bg-checkerboard {
   background-color: var(--color-surface-sunken);
-  background-image: repeating-conic-gradient(var(--color-muted) 0% 25%, transparent 0% 50%);
+  background-image: repeating-conic-gradient(var(--color-surface-panel) 0% 25%, transparent 0% 50%);
   background-size: 20px 20px;
 }
 
@@ -312,30 +278,6 @@
 }
 
 /* Local font assets keep terminal and UI font names stable. */
-@font-face {
-  font-family: "Martian Mono";
-  src: url("/fonts/martian-mono-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Martian Mono";
-  src: url("/fonts/martian-mono-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Martian Mono";
-  src: url("/fonts/martian-mono-600.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
 @font-face {
   font-family: "IBM Plex Sans";
   src: url("/fonts/ibm-plex-sans-400.woff2") format("woff2");
@@ -485,18 +427,18 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
  * viewer. Code inside keeps `text-code`. Colors are semantic tokens only. In
  * the components layer so utilities on the same elements still win.
  *
- * The column is narrower than `container-prose`: 40rem lands near 75
- * characters a line at this size. Code and tables scroll inside their own box.
+ * The column is 40rem, near 75 characters a line at this size. Code and
+ * tables scroll inside their own box.
  */
 @layer components {
   .markdown-body {
     margin-inline: auto;
     width: 100%;
     max-width: 40rem;
-    padding-inline: var(--spacing-gutter);
+    padding-inline: clamp(1.25rem, 5vw, 2.5rem);
     font-size: calc(0.9375rem * var(--code-zoom, 1));
     line-height: 1.65;
-    color: var(--color-foreground);
+    color: var(--color-text);
     overflow-wrap: anywhere;
   }
   .markdown-body > :first-child {
@@ -545,21 +487,22 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   /* The base layer styles h1 to h4 this way. Keep h5 and h6 in the family. */
   .markdown-body h5,
   .markdown-body h6 {
-    font-family: var(--font-display);
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
     font-size: 1em;
-    font-weight: 500;
-    letter-spacing: -0.045em;
+    font-weight: 600;
+    letter-spacing: 0;
     color: var(--color-text-strong);
   }
   .markdown-body h6 {
-    color: var(--color-muted-foreground);
+    color: var(--color-text-muted);
   }
   .markdown-body a,
   .markdown-body .markdown-file-link {
-    color: var(--color-primary);
+    color: var(--color-brand);
     text-decoration: underline;
     text-underline-offset: 0.15em;
-    text-decoration-color: color-mix(in oklab, var(--color-primary) 40%, transparent);
+    text-decoration-color: color-mix(in oklab, var(--color-brand) 40%, transparent);
   }
   .markdown-body a:hover,
   .markdown-body .markdown-file-link:hover {
@@ -601,12 +544,12 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     margin: 0;
     margin-inline-end: 0.5em;
     vertical-align: -0.1em;
-    accent-color: var(--color-primary);
+    accent-color: var(--color-brand);
   }
   .markdown-body blockquote {
     border-inline-start: 3px solid var(--color-line-strong);
     padding-inline-start: 1em;
-    color: var(--color-muted-foreground);
+    color: var(--color-text-muted);
   }
   .markdown-body hr {
     border: 0;
@@ -618,7 +561,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     font-size: 0.9em;
   }
   .markdown-body .markdown-inline-code {
-    background: var(--color-muted);
+    background: var(--color-surface-panel);
     border-radius: 0.3em;
     padding: 0.1em 0.35em;
   }
@@ -645,7 +588,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     color: var(--color-text-strong);
   }
   .markdown-body tbody tr:nth-child(even) {
-    background: color-mix(in oklab, var(--color-muted) 40%, transparent);
+    background: color-mix(in oklab, var(--color-surface-panel) 40%, transparent);
   }
   .markdown-body img {
     max-width: 100%;
@@ -657,7 +600,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     border: 1px dashed var(--color-line);
     border-radius: 0.375rem;
     padding: 0.25em 0.6em;
-    color: var(--color-muted-foreground);
+    color: var(--color-text-muted);
     font-size: 0.875em;
   }
   .markdown-body kbd {
@@ -669,11 +612,11 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     background: var(--color-surface-raised);
   }
   .markdown-body del {
-    color: var(--color-muted-foreground);
+    color: var(--color-text-muted);
   }
   .markdown-body .markdown-front-matter > summary {
     cursor: pointer;
-    color: var(--color-muted-foreground);
+    color: var(--color-text-muted);
     font-size: 0.875em;
     margin-bottom: 0.5em;
   }
@@ -682,7 +625,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     padding-top: 1em;
     border-top: 1px solid var(--color-line);
     font-size: 0.875em;
-    color: var(--color-muted-foreground);
+    color: var(--color-text-muted);
   }
   .markdown-body sup a {
     text-decoration: none;
@@ -690,12 +633,12 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
 }
 
 .monaco-editor .agent-comment-range {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-  border-bottom: 1px dotted var(--primary);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  border-bottom: 1px dotted var(--brand);
 }
 
 .monaco-editor .agent-comment-gutter {
-  border-left: 3px solid var(--primary);
+  border-left: 3px solid var(--brand);
 }
 
 .file-diff-dot {
@@ -721,7 +664,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
 .file-diff-preview {
   overflow: auto;
   overscroll-behavior: contain;
-  border-block: 1px solid var(--border);
+  border-block: 1px solid var(--line);
   background: var(--surface-sunken);
   padding-block: 0.25em;
 }

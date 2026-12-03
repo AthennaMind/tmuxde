@@ -53,11 +53,11 @@ interface TerminalControlsProps {
 
 /** Shape of every tile. Fill, spacing and size come from the tile kind. */
 const tileBase =
-  "flex min-w-0 items-center rounded-xl py-2 font-medium active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  "flex min-w-0 items-center rounded-xl py-2 font-medium active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
 
 const actionClass = cx(
   tileBase,
-  "min-h-14 justify-center gap-2 bg-surface-panel px-3 text-sm text-foreground",
+  "min-h-14 justify-center gap-2 bg-surface-panel px-3 text-sm text-text",
 );
 
 export function TerminalControls({
@@ -185,7 +185,7 @@ export function TerminalControls({
                   type="button"
                   className={cx(
                     tileBase,
-                    "min-h-11 justify-start gap-2 bg-surface-panel px-3 text-sm text-foreground",
+                    "min-h-11 justify-start gap-2 bg-surface-panel px-3 text-sm text-text",
                   )}
                   onClick={() => setPhotos(false)}
                 >
@@ -232,7 +232,7 @@ export function TerminalControls({
                   />
                 </div>
                 <section className="space-y-2">
-                  <h3 className="text-xs font-medium text-muted-foreground">Process controls</h3>
+                  <h3 className="text-xs font-medium text-text-muted">Process controls</h3>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       ["Interrupt", "Ctrl+C", "\x03"],
@@ -247,8 +247,8 @@ export function TerminalControls({
                           tileBase,
                           "min-h-14 flex-col justify-center gap-1 px-1 text-xs",
                           shortcut === "Ctrl+C"
-                            ? "bg-signal-failed-surface text-destructive"
-                            : "bg-surface-panel text-foreground",
+                            ? "bg-signal-failed-surface text-signal-failed"
+                            : "bg-surface-panel text-text",
                         )}
                         onClick={() => {
                           useTerminalInput.getState().reset();
@@ -294,7 +294,7 @@ export function TerminalControls({
             <section className="rounded-2xl bg-surface-panel p-3">
               <div className="mb-2 flex items-center justify-between text-sm">
                 <h3 className="font-medium">Text size</h3>
-                <output className="text-muted-foreground tabular-nums">{fontSize}px</output>
+                <output className="text-text-muted tabular-nums">{fontSize}px</output>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Action

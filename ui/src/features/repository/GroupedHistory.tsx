@@ -90,12 +90,12 @@ function HistoryGroup({
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           title={root}
-          className={`flex min-w-0 flex-1 items-center gap-1.5 px-1 text-start text-sm hover:bg-accent ${dense ? "min-h-8" : "min-h-11"}`}
+          className={`flex min-w-0 flex-1 items-center gap-1.5 px-1 text-start text-sm hover:bg-surface-hover ${dense ? "min-h-8" : "min-h-11"}`}
         >
           <Chevron className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate font-medium">{label}</span>
           {branch && (
-            <span className="ms-auto flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <span className="ms-auto flex min-w-0 items-center gap-1 text-xs text-text-muted">
               <GitBranch className="size-3 shrink-0" aria-hidden />
               <span className="truncate">{branch}</span>
             </span>
@@ -127,7 +127,7 @@ function HistoryGroup({
               {log.more && (
                 <button
                   type="button"
-                  className="mx-2 my-1 min-h-9 rounded border px-2 text-sm hover:bg-accent"
+                  className="mx-2 my-1 min-h-9 rounded border px-2 text-sm hover:bg-surface-hover"
                   disabled={log.loadingMore}
                   onClick={log.loadMore}
                 >

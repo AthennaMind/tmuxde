@@ -89,7 +89,7 @@ export function EditableFileTab({
     <section
       aria-label={tab.path.split("/").pop()}
       data-zoom-surface="code"
-      className={cx("flex min-h-0 min-w-0 flex-col bg-background", className)}
+      className={cx("flex min-h-0 min-w-0 flex-col bg-surface-base", className)}
     >
       <span role="status" className="sr-only">
         {status}
@@ -97,7 +97,7 @@ export function EditableFileTab({
       {draft?.error && (
         <div
           role="alert"
-          className="flex items-center gap-2 border-b px-3 py-2 text-sm text-destructive"
+          className="flex items-center gap-2 border-b px-3 py-2 text-sm text-signal-failed"
         >
           <div className="min-w-0 flex-1">
             <p>{draft.error}</p>
@@ -115,7 +115,7 @@ export function EditableFileTab({
         </div>
       )}
       {draft?.conflict ? (
-        <div className="flex flex-wrap items-center gap-2 border-b bg-warning/10 px-3 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 border-b bg-signal-blocked/10 px-3 py-2 text-sm">
           <span className="flex-1">File changed on disk. Your edits are kept.</span>
           <Button size="sm" onClick={() => setCompare(!compare)}>
             {compare ? "Back to editor" : "Compare"}
@@ -139,7 +139,7 @@ export function EditableFileTab({
           </Button>
         </div>
       ) : draft?.paused && modified && autoSave ? (
-        <p className="border-b px-3 py-2 text-xs text-muted-foreground">
+        <p className="border-b px-3 py-2 text-xs text-text-muted">
           Autosave paused. Review your edits and save to resume.
         </p>
       ) : null}

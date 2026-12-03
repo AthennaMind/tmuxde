@@ -32,8 +32,8 @@ export function ConnectionBanner() {
       className={cx(
         "flex w-full flex-wrap items-center justify-center gap-2 px-3 py-1 text-xs font-medium",
         reconnecting
-          ? "bg-warning/95 text-warning-foreground"
-          : "bg-destructive/95 text-destructive-foreground",
+          ? "bg-signal-blocked/95 text-surface-base"
+          : "bg-signal-failed/95 text-text-inverse",
       )}
     >
       {reconnecting ? (
@@ -67,7 +67,7 @@ function BannerButton({ onClick, children }: { onClick: () => void; children: Re
       onClick={onClick}
       className="group flex min-h-11 shrink-0 items-center rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-current"
     >
-      <span className="rounded bg-foreground/10 px-2 py-1 text-[11px] transition-colors group-hover:bg-foreground/20">
+      <span className="rounded bg-text/10 px-2 py-1 text-ui-xs transition-colors group-hover:bg-text/20">
         {children}
       </span>
     </button>

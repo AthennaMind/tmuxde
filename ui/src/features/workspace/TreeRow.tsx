@@ -171,15 +171,15 @@ export function TreeRow({
   return (
     <div
       className={cx(
-        "group/row relative flex items-center gap-0.5 rounded-md pe-0.5 text-[13px]",
+        "group/row relative flex items-center gap-0.5 rounded-md pe-0.5 text-ui-md",
         row.description ? "min-h-11 py-1" : "h-7",
-        "has-[[data-tree-row]:focus-visible]:ring-2 has-[[data-tree-row]:focus-visible]:ring-ring",
-        row.selected || row.selection ? "bg-accent" : "hover:bg-accent/50",
+        "has-[[data-tree-row]:focus-visible]:ring-2 has-[[data-tree-row]:focus-visible]:ring-brand",
+        row.selected || row.selection ? "bg-surface-hover" : "hover:bg-surface-hover/50",
         row.muted && !row.selected
-          ? "text-muted-foreground"
+          ? "text-text-muted"
           : row.selected || row.selection
-            ? "text-accent-foreground"
-            : "text-foreground",
+            ? "text-text-strong"
+            : "text-text",
         row.pending && "opacity-70",
       )}
       style={{ paddingInlineStart: indent }}
@@ -210,7 +210,7 @@ export function TreeRow({
             tabIndex={-1}
             aria-hidden
             onClick={row.toggle}
-            className="flex h-5 w-4 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+            className="flex h-5 w-4 items-center justify-center rounded text-text-muted hover:text-text"
           >
             <ChevronRight
               className={cx(
@@ -257,7 +257,7 @@ export function TreeRow({
           className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-0.5 text-start outline-none"
         >
           {row.prefix !== undefined && (
-            <span className="min-w-3 shrink-0 text-end text-xs tabular-nums text-muted-foreground">
+            <span className="min-w-3 shrink-0 text-end text-xs tabular-nums text-text-muted">
               {row.prefix}
             </span>
           )}
@@ -267,20 +267,18 @@ export function TreeRow({
           >
             <span className={cx("block truncate", row.current && "font-medium")}>{row.label}</span>
             {row.description && (
-              <span className="truncate text-[11px] leading-4 text-muted-foreground">
+              <span className="truncate text-ui-xs leading-4 text-text-muted">
                 {row.description}
               </span>
             )}
           </span>
           {row.secondary && (
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-              {row.secondary}
-            </span>
+            <span className="min-w-0 flex-1 truncate text-xs text-text-muted">{row.secondary}</span>
           )}
           {row.meta && (
             <span
               className={cx(
-                "ms-auto shrink-0 items-center gap-1.5 ps-1 text-xs tabular-nums text-muted-foreground",
+                "ms-auto shrink-0 items-center gap-1.5 ps-1 text-xs tabular-nums text-text-muted",
                 menuOpen ? "hidden" : "flex",
                 (inline.length > 0 || menu.length > 0) &&
                   "group-hover/row:hidden group-has-[:focus-visible]/row:hidden",
@@ -310,7 +308,7 @@ export function TreeRow({
                 title={action.label}
                 onClick={action.onSelect}
                 className={cx(
-                  "flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background/70 hover:text-foreground",
+                  "flex h-6 w-6 items-center justify-center rounded text-text-muted hover:bg-surface-base/70 hover:text-text",
                   action.wide && "@max-[15.5rem]/tree:hidden",
                 )}
               >
@@ -331,7 +329,7 @@ export function TreeRow({
                 aria-label={`Actions for ${row.label}`}
                 title="More actions"
                 className={cx(
-                  "flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/70 hover:text-foreground",
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-base/70 hover:text-text",
                   menuOpen
                     ? "opacity-100"
                     : "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100",
@@ -379,7 +377,7 @@ export function TreeRow({
  */
 function DropFeedback({ drop }: { drop: RowDrop }) {
   const lit =
-    "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary forced-colors:outline-[Highlight]";
+    "bg-brand/15 outline outline-1 -outline-offset-1 outline-brand forced-colors:outline-[Highlight]";
   if (drop.kind === "break") {
     return (
       <span aria-hidden className={cx("pointer-events-none absolute inset-0 rounded-md", lit)} />
@@ -469,7 +467,7 @@ function RenameInput({
         }
       }}
       onBlur={() => finish(value)}
-      className="h-6 min-w-0 flex-1 rounded border border-input bg-background px-1.5 text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 text-ui-md outline-none focus-visible:ring-1 focus-visible:ring-brand"
     />
   );
 }

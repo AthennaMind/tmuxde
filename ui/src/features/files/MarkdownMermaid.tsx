@@ -34,7 +34,7 @@ export function MarkdownMermaid({ source }: { source: string }) {
           <img src={current.url} alt="Mermaid diagram" className="w-full" />
         </div>
       ) : (
-        <p role="status" className="px-3 pt-3 text-sm text-muted-foreground">
+        <p role="status" className="px-3 pt-3 text-sm text-text-muted">
           {current?.failed
             ? "Could not render Mermaid diagram. Check source below."
             : "Rendering diagram…"}
@@ -42,7 +42,7 @@ export function MarkdownMermaid({ source }: { source: string }) {
       )}
       {current?.url ? (
         <details className="px-3 pb-3">
-          <summary className="cursor-pointer text-sm text-muted-foreground">Diagram source</summary>
+          <summary className="cursor-pointer text-sm text-text-muted">Diagram source</summary>
           <MarkdownCodeBlock language="mermaid" source={source} />
         </details>
       ) : (

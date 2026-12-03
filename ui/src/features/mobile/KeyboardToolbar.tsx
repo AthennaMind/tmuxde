@@ -25,7 +25,7 @@ interface KeyboardToolbarProps {
 }
 
 const keyClass =
-  "flex h-11 min-w-0 items-center justify-center rounded-xl bg-surface-panel px-1 text-xs font-medium text-foreground active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  "flex h-11 min-w-0 items-center justify-center rounded-xl bg-surface-panel px-1 text-xs font-medium text-text active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
 
 export function KeyboardToolbar({
   className,
@@ -108,7 +108,7 @@ export function KeyboardToolbar({
         aria-pressed={pressed}
         className={cx(
           keyClass,
-          pressed && "bg-brand-subtle text-primary ring-1 ring-inset ring-primary",
+          pressed && "bg-brand-subtle text-brand ring-1 ring-inset ring-brand",
         )}
         onClick={() => {
           if (id === "ctrl" || id === "alt") {
@@ -150,7 +150,7 @@ export function KeyboardToolbar({
           <button
             type="button"
             data-terminal-key
-            className={cx(keyClass, typing && "bg-brand-subtle text-primary")}
+            className={cx(keyClass, typing && "bg-brand-subtle text-brand")}
             aria-label={typing ? "Hide keyboard" : "Show keyboard"}
             aria-pressed={typing}
             disabled={disabled}
@@ -169,7 +169,7 @@ export function KeyboardToolbar({
           <button
             type="button"
             data-terminal-key
-            className={cx(keyClass, "bg-brand-subtle text-primary")}
+            className={cx(keyClass, "bg-brand-subtle text-brand")}
             disabled={disabled}
             onClick={() => sendKey("\r")}
           >
@@ -210,7 +210,7 @@ export function KeyboardToolbar({
       {inCopyMode && (
         <button
           type="button"
-          className={cx(keyClass, "mx-2 mb-1 w-[calc(100%-1rem)] bg-brand-subtle text-primary")}
+          className={cx(keyClass, "mx-2 mb-1 w-[calc(100%-1rem)] bg-brand-subtle text-brand")}
           onClick={() => {
             useTerminalInput.getState().reset();
             leaveCopyMode();

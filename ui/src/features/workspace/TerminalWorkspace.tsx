@@ -39,7 +39,7 @@ import { getTerminalHandle } from "@/features/terminal/terminalHandle";
 
 const FileEditor = lazyComponent(
   () => import("@/features/files/FileEditor").then((m) => m.FileEditor),
-  <div className="fixed inset-0 z-[var(--z-panel)] bg-background pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+  <div className="fixed inset-0 z-[var(--z-panel)] bg-surface-base pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
     <FileLoading />
   </div>,
 );
@@ -207,7 +207,7 @@ export function TerminalWorkspace() {
       {selectedTab && !activeTab && (
         <div
           role="status"
-          className="absolute inset-0 grid place-items-center bg-background text-sm text-muted-foreground"
+          className="absolute inset-0 grid place-items-center bg-surface-base text-sm text-text-muted"
         >
           Waiting for session on this machine
         </div>

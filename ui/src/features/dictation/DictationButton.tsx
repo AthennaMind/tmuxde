@@ -48,13 +48,13 @@ export function DictationButton({ variant }: { variant: "toolbar" | "rail" }) {
         "flex shrink-0 items-center justify-center transition-colors disabled:opacity-40",
         // The rail takes the global 2px focus outline, like its neighbours.
         variant === "toolbar"
-          ? "h-11 min-w-0 rounded-xl px-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          ? "h-11 min-w-0 rounded-xl px-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
           : "h-9 w-9 rounded-md",
         recording
-          ? "bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/90"
+          ? "bg-signal-failed text-text-inverse hover:bg-signal-failed/90 active:bg-signal-failed/90"
           : variant === "toolbar"
-            ? "bg-surface-panel text-foreground active:bg-accent"
-            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+            ? "bg-surface-panel text-text active:bg-surface-hover"
+            : "text-text-muted hover:bg-surface-hover/60 hover:text-text",
       )}
     >
       <Icon

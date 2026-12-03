@@ -64,7 +64,7 @@ function PreviewFileTab({ tab, className }: { tab: FileTab; className?: string }
       data-zoom-surface="code"
       // Desk distance code sizes for `text-code`. See globals.css.
       className={cx(
-        "flex min-h-0 min-w-0 flex-col bg-background [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
+        "flex min-h-0 min-w-0 flex-col bg-surface-base [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
         className,
       )}
     >

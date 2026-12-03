@@ -98,7 +98,7 @@ function LoadGate({
   const noun = KIND_NOUNS[mode];
   return (
     <div className="flex flex-col items-start gap-3 px-4 py-6">
-      <p role="status" className="text-sm leading-relaxed text-muted-foreground">
+      <p role="status" className="text-sm leading-relaxed text-text-muted">
         {`This ${noun} is ${formatFileSize(size)}. The preview downloads the whole file first.`}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -139,7 +139,7 @@ function PreviewFailure({
 }) {
   return (
     <div className="flex flex-col items-start gap-3 px-4 py-6">
-      <p role="alert" className="text-sm leading-relaxed text-destructive">
+      <p role="alert" className="text-sm leading-relaxed text-signal-failed">
         {children}
       </p>
       <DownloadAction path={path} target={target} />
@@ -269,9 +269,9 @@ function AudioPreview({ path, target }: { path: string; target?: string }) {
     );
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
-      <Music aria-hidden className="h-12 w-12 text-muted-foreground opacity-40" strokeWidth={1.5} />
+      <Music aria-hidden className="h-12 w-12 text-text-muted opacity-40" strokeWidth={1.5} />
       <p className="max-w-full break-all text-center text-sm font-medium">{baseName(path)}</p>
-      {duration && <p className="text-xs tabular-nums text-muted-foreground">{duration}</p>}
+      {duration && <p className="text-xs tabular-nums text-text-muted">{duration}</p>}
       <audio
         src={media.url ?? undefined}
         controls
@@ -384,13 +384,13 @@ export function BinaryPreview({
   const Icon = CATEGORY_ICONS[category] ?? FileQuestion;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <Icon aria-hidden className="h-12 w-12 text-muted-foreground opacity-40" strokeWidth={1.5} />
+      <Icon aria-hidden className="h-12 w-12 text-text-muted opacity-40" strokeWidth={1.5} />
       <p className="max-w-full break-all text-sm font-medium">{baseName(path)}</p>
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 text-xs text-text-muted">
         <Badge>{category.charAt(0).toUpperCase() + category.slice(1)}</Badge>
         {size !== undefined && <span>{formatFileSize(size)}</span>}
       </div>
-      <p className="text-sm text-muted-foreground">{note}</p>
+      <p className="text-sm text-text-muted">{note}</p>
       <Button variant="primary" icon={Download} onClick={() => startDownload(path, target)}>
         Download
       </Button>

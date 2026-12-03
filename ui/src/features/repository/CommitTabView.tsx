@@ -27,21 +27,19 @@ export function CommitTabView({ tab, className }: { tab: CommitTab; className?: 
       data-zoom-surface="code"
       // Desk distance code sizes for `text-code`. See globals.css.
       className={cx(
-        "flex min-h-0 min-w-0 flex-col bg-background [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
+        "flex min-h-0 min-w-0 flex-col bg-surface-base [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
         className,
       )}
     >
       <div className="flex min-h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1 font-chrome">
-        <GitCommitHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 truncate text-[13px] font-medium" title={tab.subject}>
+        <GitCommitHorizontal className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
+        <span className="min-w-0 truncate text-ui-md font-medium" title={tab.subject}>
           {tab.subject || short}
         </span>
-        {tab.subject && (
-          <span className="shrink-0 font-mono text-xs text-muted-foreground">{short}</span>
-        )}
+        {tab.subject && <span className="shrink-0 font-mono text-xs text-text-muted">{short}</span>}
         <span className="flex-1" />
         <HeaderButton label="Wrap lines" pressed={wrap} onClick={() => setWrap(!wrap)}>
-          <WrapText className={cx("h-4 w-4", wrap && "text-primary")} />
+          <WrapText className={cx("h-4 w-4", wrap && "text-brand")} />
         </HeaderButton>
         <HeaderButton label="Close" onClick={() => closeTab(tab.id)}>
           <X className="h-4 w-4" />
@@ -87,13 +85,13 @@ function CommitTabBody({
   if (query.error)
     return (
       <div className="px-4 py-6">
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-signal-failed">
           {query.error}
         </p>
         <button
           type="button"
           onClick={() => setRetry((n) => n + 1)}
-          className="mt-3 min-h-8 rounded-md border px-3 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="mt-3 min-h-8 rounded-md border px-3 text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
         >
           Try again
         </button>

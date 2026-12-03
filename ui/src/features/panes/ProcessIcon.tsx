@@ -31,7 +31,7 @@ export function ProcessIcon({
       className={cx(
         "shrink-0",
         size === "sm" ? "size-3.5" : "size-4",
-        kind === "agent" ? "text-primary" : active ? "text-foreground" : "text-muted-foreground",
+        kind === "agent" ? "text-brand" : active ? "text-text" : "text-text-muted",
       )}
     />
   );

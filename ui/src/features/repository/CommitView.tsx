@@ -178,21 +178,19 @@ export function FileChangesDetail({
     <div className={cx("min-h-0 flex-1 overflow-auto", !touch && "font-chrome")}>
       {header}
       {result.truncated && (
-        <p role="status" className="border-b bg-warning/10 px-4 py-2 text-xs text-foreground">
+        <p role="status" className="border-b bg-signal-blocked/10 px-4 py-2 text-xs text-text">
           Changes are too large to show in full. Later files are cut short or missing.
         </p>
       )}
       {result.hidden > 0 && (
-        <p role="status" className="border-b px-4 py-2 text-xs text-muted-foreground">
+        <p role="status" className="border-b px-4 py-2 text-xs text-text-muted">
           {result.hidden === 1
             ? "1 file is hidden by file access policy."
             : `${result.hidden} files are hidden by file access policy.`}
         </p>
       )}
       {files.length === 0 ? (
-        result.hidden === 0 && (
-          <p className="px-4 py-6 text-sm text-muted-foreground">{emptyMessage}</p>
-        )
+        result.hidden === 0 && <p className="px-4 py-6 text-sm text-text-muted">{emptyMessage}</p>
       ) : (
         <>
           <FileList
@@ -250,25 +248,25 @@ function CommitMeta({
           {commit.body}
         </p>
       )}
-      <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-[13px]">
-        <dt className="text-muted-foreground">Author</dt>
+      <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-ui-md">
+        <dt className="text-text-muted">Author</dt>
         <dd className="min-w-0 [overflow-wrap:anywhere]">
-          {commit.author} <span className="text-muted-foreground">{commit.email}</span>
+          {commit.author} <span className="text-text-muted">{commit.email}</span>
         </dd>
-        <dt className="text-muted-foreground">Date</dt>
+        <dt className="text-text-muted">Date</dt>
         <dd>
           <time dateTime={commit.date}>{formatCommitDate(commit.date)}</time>
         </dd>
         {committedApart && (
           <>
-            <dt className="text-muted-foreground">Committed</dt>
+            <dt className="text-text-muted">Committed</dt>
             <dd className="min-w-0 [overflow-wrap:anywhere]">
               {commit.committer},{" "}
               <time dateTime={commit.committerDate}>{formatCommitDate(commit.committerDate)}</time>
             </dd>
           </>
         )}
-        <dt className="text-muted-foreground">Commit</dt>
+        <dt className="text-text-muted">Commit</dt>
         <dd className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 break-all font-mono text-xs">{commit.hash}</span>
           <button
@@ -277,19 +275,17 @@ function CommitMeta({
             title="Copy commit hash"
             onClick={copyHash}
             className={cx(
-              "flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+              "flex shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
               touch ? "h-11 w-11" : "h-7 w-7",
             )}
           >
             <Copy className="h-3.5 w-3.5" />
           </button>
         </dd>
-        <dt className="text-muted-foreground">
-          {commit.parents.length === 1 ? "Parent" : "Parents"}
-        </dt>
+        <dt className="text-text-muted">{commit.parents.length === 1 ? "Parent" : "Parents"}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
           {commit.parents.length === 0 && (
-            <span className="text-muted-foreground">None. This is the first commit.</span>
+            <span className="text-text-muted">None. This is the first commit.</span>
           )}
           {commit.parents.map((parent) => (
             <button
@@ -299,7 +295,7 @@ function CommitMeta({
               title={`Open parent ${parent}`}
               onClick={() => onOpenCommit(parent)}
               className={cx(
-                "rounded-md border font-mono text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                "rounded-md border font-mono text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
                 touch ? "min-h-11 px-3" : "min-h-6 px-1.5",
               )}
             >
@@ -307,12 +303,12 @@ function CommitMeta({
             </button>
           ))}
           {commit.parents.length > 1 && (
-            <span className="text-muted-foreground">Changes compare with the first parent.</span>
+            <span className="text-text-muted">Changes compare with the first parent.</span>
           )}
         </dd>
         {refs.length > 0 && (
           <>
-            <dt className="text-muted-foreground">Refs</dt>
+            <dt className="text-text-muted">Refs</dt>
             <dd className="flex min-w-0 flex-wrap gap-1">
               {refs.map((ref) => (
                 <RefChip key={`${ref.kind}:${ref.name}`} commitRef={ref} />
@@ -327,12 +323,12 @@ function CommitMeta({
 
 function FileScope({ file }: { file: DiffFile }) {
   return file.scope ? (
-    <span className="shrink-0 text-xs capitalize text-muted-foreground">{file.scope}</span>
+    <span className="shrink-0 text-xs capitalize text-text-muted">{file.scope}</span>
   ) : null;
 }
 
 function Counts({ file }: { file: Pick<RepoCommitFile, "additions" | "deletions" | "binary"> }) {
-  if (file.binary) return <span className="shrink-0 text-xs text-muted-foreground">Binary</span>;
+  if (file.binary) return <span className="shrink-0 text-xs text-text-muted">Binary</span>;
   // Output stopped before this file's counts.
   if (file.additions === null || file.deletions === null) return null;
   return <LineCounts additions={file.additions} deletions={file.deletions} />;
@@ -391,7 +387,7 @@ const FileList = memo(function FileList({
       {/* Height of the toggle row, so the row keeps its size without it. */}
       <div
         className={cx(
-          "flex items-center gap-3 px-4 py-2 text-[13px]",
+          "flex items-center gap-3 px-4 py-2 text-ui-md",
           touch ? "min-h-15" : "min-h-11",
         )}
       >
@@ -402,7 +398,7 @@ const FileList = memo(function FileList({
             type="button"
             onClick={onToggleAll}
             className={cx(
-              "ms-auto rounded-md px-2 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+              "ms-auto rounded-md px-2 text-ui-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
               touch ? "min-h-11" : "min-h-7",
             )}
           >
@@ -419,7 +415,7 @@ const FileList = memo(function FileList({
         >
           <summary
             className={cx(
-              "flex cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden",
+              "flex cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand [&::-webkit-details-marker]:hidden",
               touch ? "min-h-11" : "min-h-7",
             )}
           >
@@ -466,14 +462,14 @@ const FileListRow = memo(function FileListRow({
         onClick={() => onJump(index)}
         title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}
         className={cx(
-          "flex w-full items-center gap-2 px-4 text-start text-[13px] hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex w-full items-center gap-2 px-4 text-start text-ui-md hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
           touch ? "min-h-11" : "min-h-7",
         )}
       >
         <ChangeCode code={file.status} />
         <RepositoryFileIcon path={file.path} size="sm" />
         <span className="flex min-w-0 flex-1">
-          <span className="min-w-0 truncate text-muted-foreground">{folder}</span>
+          <span className="min-w-0 truncate text-text-muted">{folder}</span>
           <span className="shrink-0">{name}</span>
         </span>
         <FileScope file={file} />
@@ -526,12 +522,12 @@ function FileFilter({
               aria-pressed={mode === value}
               onClick={() => setMode(value)}
               className={cx(
-                "rounded-md border px-2.5 text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                "rounded-md border px-2.5 text-ui-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
                 control,
                 // Same pressed look as the chips. A fill alone is too faint.
                 mode === value
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+                  ? "border-brand bg-brand/10 text-text"
+                  : "border-transparent text-text-muted hover:bg-surface-panel hover:text-text",
               )}
             >
               {MODE_LABELS[value]}
@@ -540,11 +536,11 @@ function FileFilter({
         </div>
         <label
           className={cx(
-            "flex min-w-40 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2 focus-within:ring-1 focus-within:ring-ring",
+            "flex min-w-40 flex-1 items-center gap-2 rounded-md border border-line bg-surface-base px-2 focus-within:ring-1 focus-within:ring-brand",
             control,
           )}
         >
-          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <Search className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden />
           <input
             type="text"
             aria-label="File patterns"
@@ -561,7 +557,7 @@ function FileFilter({
               }
             }}
             className={cx(
-              "min-w-0 flex-1 bg-transparent font-mono outline-none placeholder:text-muted-foreground",
+              "min-w-0 flex-1 bg-transparent font-mono outline-none placeholder:text-text-muted",
               // 16px on the phone, so iOS does not zoom into the field.
               touch ? "py-2 text-base" : "text-xs",
             )}
@@ -580,16 +576,16 @@ function FileFilter({
                 aria-label={`.${ext}, ${count} ${count === 1 ? "file" : "files"}`}
                 onClick={() => setText(toggleExtensionPattern(text, ext))}
                 className={cx(
-                  "flex items-center gap-1.5 rounded-md border px-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                  "flex items-center gap-1.5 rounded-md border px-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
                   control,
                   // Border and fill, so pressed is not told by color alone.
                   pressed
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-input text-muted-foreground hover:bg-muted hover:text-foreground",
+                    ? "border-brand bg-brand/10 text-text"
+                    : "border-line text-text-muted hover:bg-surface-panel hover:text-text",
                 )}
               >
                 .{ext}
-                <span className="tabular-nums text-muted-foreground">{count}</span>
+                <span className="tabular-nums text-text-muted">{count}</span>
               </button>
             );
           })}
@@ -597,7 +593,7 @@ function FileFilter({
       )}
       {/* Status stays mounted so screen readers hear each change. */}
       <div className={cx("flex flex-wrap items-center gap-x-3 text-xs", filtering && "mt-2")}>
-        <p role="status" className="text-muted-foreground">
+        <p role="status" className="text-text-muted">
           {status}
         </p>
         {filtering && (
@@ -605,7 +601,7 @@ function FileFilter({
             type="button"
             onClick={() => setText("")}
             className={cx(
-              "rounded-md px-2 text-[13px] text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+              "rounded-md px-2 text-ui-md text-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
               control,
             )}
           >
@@ -706,13 +702,13 @@ const FileSection = memo(function FileSection({
           onClick={() => onToggle(index)}
           title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}
           className={cx(
-            "flex w-full items-center gap-2 border-b bg-background px-3 text-start text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+            "flex w-full items-center gap-2 border-b bg-surface-base px-3 text-start text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
             touch ? "min-h-11" : "min-h-9",
           )}
         >
           <ChevronRight
             className={cx(
-              "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-[rotate] duration-150",
+              "h-3.5 w-3.5 shrink-0 text-text-muted transition-[rotate] duration-150",
               open && "rotate-90",
             )}
             aria-hidden
@@ -720,10 +716,10 @@ const FileSection = memo(function FileSection({
           <ChangeCode code={file.status} />
           <RepositoryFileIcon path={file.path} size="sm" />
           <span className="flex min-w-0 flex-1 items-baseline">
-            <span className="min-w-0 truncate text-muted-foreground">{folder}</span>
+            <span className="min-w-0 truncate text-text-muted">{folder}</span>
             <span className="shrink-0 font-medium">{name}</span>
             {file.originalPath && (
-              <span className="ms-2 min-w-0 truncate text-xs text-muted-foreground">
+              <span className="ms-2 min-w-0 truncate text-xs text-text-muted">
                 from {file.originalPath}
               </span>
             )}
@@ -746,13 +742,13 @@ const FileSection = memo(function FileSection({
             <FileDiff file={file} truncated={truncated} wrap={wrap} />
           </div>
         ) : large ? (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm text-text-muted">
             Large diff hidden.
             <button
               type="button"
               onClick={() => onToggle(index)}
               className={cx(
-                "rounded-md border px-2 text-[13px] text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                "rounded-md border px-2 text-ui-md text-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
                 touch ? "min-h-11" : "min-h-7",
               )}
             >
@@ -802,7 +798,7 @@ const FileDiff = memo(function FileDiff({
     <>
       {file.truncated && <Note>Preview shortened. Only part of this file is shown.</Note>}
       {meta.length > 0 && (
-        <div className="px-4 py-2 font-mono text-xs text-muted-foreground">
+        <div className="px-4 py-2 font-mono text-xs text-text-muted">
           {meta.map((line, index) => (
             <div key={index}>{line}</div>
           ))}
@@ -818,7 +814,7 @@ const FileDiff = memo(function FileDiff({
           role={wrap ? undefined : "region"}
           aria-label={wrap ? undefined : `Diff of ${file.path}`}
           className={cx(
-            "bg-surface-sunken focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+            "bg-surface-sunken focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
             !wrap && "overflow-x-auto",
           )}
         >
@@ -856,5 +852,5 @@ const FileDiff = memo(function FileDiff({
 });
 
 function Note({ children }: { children: React.ReactNode }) {
-  return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>;
+  return <p className="px-4 py-3 text-sm text-text-muted">{children}</p>;
 }

@@ -18,17 +18,17 @@ function IssueList({ issues }: { issues: readonly DocumentIssue[] }) {
       {issues.map((issue, index) => (
         <li
           key={`${index}:${issue.path ?? ""}:${issue.message}`}
-          className="flex items-start gap-2 text-[13px] leading-5"
+          className="flex items-start gap-2 text-ui-md leading-5"
         >
           {issue.severity === "error" ? (
-            <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden />
+            <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-signal-failed" aria-hidden />
           ) : (
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-signal-blocked" aria-hidden />
           )}
           <span className="sr-only">{issue.severity === "error" ? "Error" : "Warning"}:</span>
           <span className="min-w-0 break-words">
-            {issue.path && <code className="me-1.5 font-mono text-foreground">{issue.path}</code>}
-            <span className="text-muted-foreground">{issue.message}</span>
+            {issue.path && <code className="me-1.5 font-mono text-text">{issue.path}</code>}
+            <span className="text-text-muted">{issue.message}</span>
           </span>
         </li>
       ))}
@@ -142,7 +142,7 @@ export function DocumentImport({
       >
         {candidate && <IssueList issues={candidate.check.issues} />}
         {importError && (
-          <p role="alert" className="text-[13px] leading-5 text-destructive text-pretty">
+          <p role="alert" className="text-ui-md leading-5 text-signal-failed text-pretty">
             {importError}
           </p>
         )}

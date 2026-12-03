@@ -258,14 +258,14 @@ function OpenFileEditor({ path }: { path: string }) {
       <div
         // Ctrl with -, = and 0 size the code here. See fontZoom.ts.
         data-zoom-surface="code"
-        className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-background pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]"
+        className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-surface-base pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]"
       >
         {/* Toolbar */}
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <span className="flex-1 truncate text-sm font-medium">
             {fileName}
             {isModified && (
-              <span className="ml-1 text-warning" title="Unsaved changes">
+              <span className="ml-1 text-signal-blocked" title="Unsaved changes">
                 ●
               </span>
             )}
@@ -313,8 +313,8 @@ function OpenFileEditor({ path }: { path: string }) {
 
         {/* External change banner */}
         {externalChange && (
-          <div className="flex items-center gap-2 border-b bg-warning/10 px-3 py-1.5 text-xs">
-            <AlertTriangle className="h-3.5 w-3.5 text-warning" />
+          <div className="flex items-center gap-2 border-b bg-signal-blocked/10 px-3 py-1.5 text-xs">
+            <AlertTriangle className="h-3.5 w-3.5 text-signal-blocked" />
             <span>File changed on disk.</span>
             <Button size="xs" onClick={handleReload}>
               Reload
@@ -337,7 +337,7 @@ function OpenFileEditor({ path }: { path: string }) {
             />
           ) : loadError ? (
             <div className="flex h-full flex-col items-center justify-center gap-2">
-              <span className="text-sm text-destructive">{loadError}</span>
+              <span className="text-sm text-signal-failed">{loadError}</span>
               <Button
                 size="sm"
                 onClick={() => {
@@ -361,7 +361,7 @@ function OpenFileEditor({ path }: { path: string }) {
 
         {/* Status bar */}
         {fileStat && (
-          <div className="flex items-center gap-3 border-t px-3 py-1 text-[10px] text-muted-foreground">
+          <div className="flex items-center gap-3 border-t px-3 py-1 text-ui-2xs text-text-muted">
             <span>{fileStat.size} bytes</span>
             <span>{fileStat.permissions}</span>
             <span>{new Date(fileStat.modified).toLocaleString()}</span>

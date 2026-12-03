@@ -73,7 +73,7 @@ export function TerminalsMode({ caseSensitive }: { caseSensitive: boolean }) {
     <>
       <CommandList aria-busy={busy} aria-label="Terminal matches">
         {navigationMessage && (
-          <p role="alert" className="px-3 pt-3 text-sm text-destructive">
+          <p role="alert" className="px-3 pt-3 text-sm text-signal-failed">
             {navigationMessage}
           </p>
         )}
@@ -171,10 +171,10 @@ function MachineResults({
         return (
           <div key={paneId} role="presentation">
             <div className="flex min-w-0 items-baseline gap-2 px-3 pb-1 pt-2 text-xs">
-              <span className="shrink-0 font-chrome font-medium text-foreground">
+              <span className="shrink-0 font-chrome font-medium text-text">
                 {source.sessionName}
               </span>
-              <span className="truncate font-chrome text-muted-foreground">
+              <span className="truncate font-chrome text-text-muted">
                 {source.windowId} · {source.command || "shell"}
                 {source.path ? ` · ${source.path}` : ""}
               </span>
@@ -188,11 +188,11 @@ function MachineResults({
                 aria-label={`${source.sessionName}, pane ${paneId}: ${match.text}`}
               >
                 <div className="whitespace-pre-wrap break-all font-mono text-xs leading-5">
-                  {match.before && <div className="text-muted-foreground">{match.before}</div>}
-                  <div className="text-foreground">
+                  {match.before && <div className="text-text-muted">{match.before}</div>}
+                  <div className="text-text">
                     <Highlight text={match.text} query={query} caseSensitive={caseSensitive} />
                   </div>
-                  {match.after && <div className="text-muted-foreground">{match.after}</div>}
+                  {match.after && <div className="text-text-muted">{match.after}</div>}
                 </div>
               </CommandItem>
             ))}
@@ -217,7 +217,7 @@ function Highlight({
   const parts = text.split(new RegExp(`(${escaped})`, caseSensitive ? "gu" : "giu"));
   return parts.map((part, index) =>
     index % 2 ? (
-      <mark key={index} className="rounded-sm bg-primary/20 text-foreground">
+      <mark key={index} className="rounded-sm bg-brand/20 text-text">
         {part}
       </mark>
     ) : (

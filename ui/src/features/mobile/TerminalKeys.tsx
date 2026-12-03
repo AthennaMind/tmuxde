@@ -53,7 +53,7 @@ export function TerminalKeys() {
           ]}
         />
       </div>
-      <p className="text-xs leading-5 text-muted-foreground">
+      <p className="text-xs leading-5 text-text-muted">
         {group === "core"
           ? "Basic keys always stay beside terminal."
           : "Tap to send. Pin keys for quick access."}
@@ -67,7 +67,7 @@ export function TerminalKeys() {
                 disabled={!connected || !session}
                 title={key.hint}
                 aria-label={key.hint ? `${keyLabel(key)}: ${key.hint}` : keyLabel(key)}
-                className="min-h-14 min-w-0 flex-1 rounded-s-xl px-2 py-2 font-mono text-sm font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-surface-hover"
+                className="min-h-14 min-w-0 flex-1 rounded-s-xl px-2 py-2 font-mono text-sm font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover"
                 onClick={() => sendKeySequence(key.key)}
               >
                 {keyLabel(key)}
@@ -80,8 +80,8 @@ export function TerminalKeys() {
                   aria-label={`${key.visible ? "Unpin" : "Pin"} ${keyLabel(key)}`}
                   onClick={() => togglePin(key.id)}
                   className={cx(
-                    "flex min-h-11 w-11 shrink-0 items-center justify-center rounded-e-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-surface-hover",
-                    key.visible ? "text-primary" : "text-muted-foreground",
+                    "flex min-h-11 w-11 shrink-0 items-center justify-center rounded-e-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover",
+                    key.visible ? "text-brand" : "text-text-muted",
                   )}
                 >
                   <Pin
@@ -95,7 +95,7 @@ export function TerminalKeys() {
           ))}
         </ul>
       ) : (
-        <p role="status" className="py-4 text-sm text-muted-foreground">
+        <p role="status" className="py-4 text-sm text-text-muted">
           No pinned keys. Choose another group and pin keys you use often.
         </p>
       )}

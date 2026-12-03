@@ -280,10 +280,7 @@ function ScopedComposer({
             </DialogHeader>
             {draft ? (
               <>
-                <div
-                  className="truncate font-mono text-xs text-muted-foreground"
-                  title={draft.path}
-                >
+                <div className="truncate font-mono text-xs text-text-muted" title={draft.path}>
                   {draft.path.split("/").pop()}
                   {draft.diff && ` · ${draft.diff.scope} · ${draft.diff.location}`}
                   {draft.range && `:${draft.range.startLineNumber}-${draft.range.endLineNumber}`}
@@ -297,7 +294,7 @@ function ScopedComposer({
                   aria-label="Comment"
                   placeholder="Describe a change or paste an image"
                   rows={2}
-                  className="w-full resize-y rounded-xl border bg-background px-3 py-2 text-sm"
+                  className="w-full resize-y rounded-xl border bg-surface-base px-3 py-2 text-sm"
                   value={draft.note}
                   onChange={(e) => {
                     setDraft({ ...draft, note: e.target.value });
@@ -312,7 +309,7 @@ function ScopedComposer({
                         <button
                           type="button"
                           aria-label={`Remove image ${i + 1}`}
-                          className="absolute right-0 top-0 rounded-full border bg-background p-1"
+                          className="absolute right-0 top-0 rounded-full border bg-surface-base p-1"
                           onClick={() => {
                             setDraft({
                               ...draft,
@@ -330,12 +327,12 @@ function ScopedComposer({
                   </div>
                 )}
                 {uploading && (
-                  <p role="status" className="text-xs text-muted-foreground">
+                  <p role="status" className="text-xs text-text-muted">
                     Preparing image…
                   </p>
                 )}
                 {uploadError && (
-                  <p role="alert" className="text-xs text-destructive">
+                  <p role="alert" className="text-xs text-signal-failed">
                     {uploadError}
                   </p>
                 )}
@@ -359,7 +356,7 @@ function ScopedComposer({
                   </Button>
                   {editing && (
                     <button
-                      className="text-xs text-destructive underline"
+                      className="text-xs text-signal-failed underline"
                       onClick={() => {
                         if (comments.length === 1) setBatchOpen(false);
                         store(comments.filter((c) => c.id !== draft.id));
@@ -410,7 +407,7 @@ function ScopedComposer({
                     )}
                     <textarea
                       aria-label="Prompt"
-                      className="max-h-48 rounded-lg border bg-muted p-2 text-xs"
+                      className="max-h-48 rounded-lg border bg-surface-panel p-2 text-xs"
                       rows={5}
                       value={prompt}
                       onChange={(e) => setPreview(e.target.value)}
@@ -449,7 +446,7 @@ function ScopedComposer({
                             : ""}
                       </button>
                       {(c.diff?.text || c.snippet) && (
-                        <details className="text-xs text-muted-foreground">
+                        <details className="text-xs text-text-muted">
                           <summary className="cursor-pointer">Original selection</summary>
                           <pre className="max-h-24 overflow-auto whitespace-pre-wrap">
                             {c.diff?.text ?? c.snippet}
@@ -473,7 +470,7 @@ function ScopedComposer({
                       <div className="flex gap-3 text-xs">
                         <button onClick={() => openComment(c)}>Edit</button>
                         <button
-                          className="text-destructive"
+                          className="text-signal-failed"
                           onClick={() => {
                             store(comments.filter((n) => n.id !== c.id));
                             setPreview(null);
@@ -491,7 +488,7 @@ function ScopedComposer({
                   <textarea
                     aria-label="Batch prompt"
                     rows={5}
-                    className="mt-1 w-full rounded-lg border bg-background p-2 text-sm"
+                    className="mt-1 w-full rounded-lg border bg-surface-base p-2 text-sm"
                     value={prompt}
                     onChange={(e) => setPreview(e.target.value)}
                   />
@@ -500,7 +497,7 @@ function ScopedComposer({
             )}
             <select
               aria-label="Destination pane"
-              className="w-full truncate rounded-lg border bg-background px-2 py-1.5 text-sm"
+              className="w-full truncate rounded-lg border bg-surface-base px-2 py-1.5 text-sm"
               value={pane ? targetKey(pane) : ""}
               onChange={(e) => setTarget(e.target.value)}
             >
@@ -514,7 +511,7 @@ function ScopedComposer({
               ))}
             </select>
             {deliveryError && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-signal-failed">
                 {deliveryError}
               </p>
             )}

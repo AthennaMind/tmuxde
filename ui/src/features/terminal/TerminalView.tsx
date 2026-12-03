@@ -1006,7 +1006,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       {/* Attaching — pointer-events-none so keyboard/touch input still lands
             on the terminal underneath the moment output starts flowing. */}
       {attaching && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/80 text-muted-foreground">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-base/80 text-text-muted">
           <Loader2 className="h-6 w-6 animate-spin" />
           <p className="text-sm">
             Attaching to <span className="font-mono">{sessionName}</span>…
@@ -1016,10 +1016,10 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
 
       {/* No session overlay */}
       {!sessionName && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-muted-foreground bg-background">
-          <Terminal className="h-16 w-16 text-muted-foreground/20" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-text-muted bg-surface-base">
+          <Terminal className="h-16 w-16 text-text-muted/20" />
           <div className="text-center">
-            <p className="text-base font-semibold text-foreground">No session selected</p>
+            <p className="text-base font-semibold text-text">No session selected</p>
             <p className="text-sm mt-1">Create or select a session to get started</p>
           </div>
           {onCreateSession && (

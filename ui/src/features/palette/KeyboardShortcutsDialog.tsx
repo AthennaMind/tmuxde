@@ -46,7 +46,7 @@ const fixedKeys = [
 ];
 
 const HEADING_CLASS =
-  "pt-3 pb-1 text-[11px] font-semibold uppercase leading-4 tracking-wide text-muted-foreground";
+  "pt-3 pb-1 text-ui-xs font-semibold uppercase leading-4 tracking-wide text-text-muted";
 
 interface ShortcutKey {
   label: string;
@@ -67,7 +67,7 @@ function ShortcutRow({
 }) {
   return (
     <li className="flex items-center justify-between gap-4 py-1">
-      <span className="min-w-0 text-sm leading-5 text-muted-foreground text-pretty">
+      <span className="min-w-0 text-sm leading-5 text-text-muted text-pretty">
         {description}
         {note && <span className="text-xs"> · {note}</span>}
       </span>
@@ -76,7 +76,7 @@ function ShortcutRow({
           <span key={index} className="flex items-center gap-1">
             <Kbd aria-hidden>{key.label}</Kbd>
             <span className="sr-only">{key.speech}</span>
-            {key.note && <span className="text-xs text-muted-foreground">{key.note}</span>}
+            {key.note && <span className="text-xs text-text-muted">{key.note}</span>}
           </span>
         ))}
       </span>

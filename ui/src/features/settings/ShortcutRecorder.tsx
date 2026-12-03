@@ -170,10 +170,7 @@ export function ShortcutRecorder({
       {/* Top aligned, so both labels share a line over controls of different heights. */}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="space-y-1.5">
-          <label
-            htmlFor={inputId}
-            className="block text-[13px] font-medium leading-5 text-foreground"
-          >
+          <label htmlFor={inputId} className="block text-ui-md font-medium leading-5 text-text">
             New shortcut
           </label>
           <input
@@ -187,16 +184,13 @@ export function ShortcutRecorder({
             onFocus={hold}
             onBlur={release}
             className={cx(
-              "h-9 w-48 rounded-md border border-input bg-background px-3 font-mono text-sm text-foreground caret-transparent placeholder:font-sans placeholder:text-muted-foreground pointer-coarse:h-11",
+              "h-9 w-48 rounded-md border border-line bg-surface-base px-3 font-mono text-sm text-text caret-transparent placeholder:font-sans placeholder:text-text-muted pointer-coarse:h-11",
               settingsFocus,
             )}
           />
         </div>
         <div className="space-y-1.5">
-          <span
-            id={scopeIds.labelId}
-            className="block text-[13px] font-medium leading-5 text-foreground"
-          >
+          <span id={scopeIds.labelId} className="block text-ui-md font-medium leading-5 text-text">
             Works in
           </span>
           <SegmentedControl
@@ -210,7 +204,7 @@ export function ShortcutRecorder({
         </div>
       </div>
 
-      <p id={instructionsId} className="text-[13px] leading-5 text-muted-foreground text-pretty">
+      <p id={instructionsId} className="text-ui-md leading-5 text-text-muted text-pretty">
         Press the keys for {title}, then Enter to save. Escape cancels. Browser keys such as{" "}
         <span className="whitespace-nowrap">{chordLabel("mod+w", platform)}</span> cannot be
         recorded.
@@ -218,14 +212,11 @@ export function ShortcutRecorder({
 
       <div id={statusId} role="status" className="space-y-1.5">
         {chord && <span className="sr-only">Recorded {chordSpeech(chord, platform)}.</span>}
-        {prompt && <p className="text-[13px] leading-5 text-foreground">Press a shortcut first.</p>}
+        {prompt && <p className="text-ui-md leading-5 text-text">Press a shortcut first.</p>}
         {messages.map((message) => (
-          <p
-            key={message.text}
-            className="flex items-start gap-2 text-[13px] leading-5 text-foreground"
-          >
+          <p key={message.text} className="flex items-start gap-2 text-ui-md leading-5 text-text">
             {message.tone === "warning" ? (
-              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-signal-blocked" aria-hidden />
             ) : null}
             <span className="text-pretty">{message.text}</span>
           </p>
@@ -233,7 +224,7 @@ export function ShortcutRecorder({
       </div>
 
       {error && (
-        <p role="alert" className="flex items-start gap-2 text-[13px] leading-5 text-destructive">
+        <p role="alert" className="flex items-start gap-2 text-ui-md leading-5 text-signal-failed">
           <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="text-pretty">{error.text}</span>
         </p>

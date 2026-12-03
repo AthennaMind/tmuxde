@@ -13,8 +13,8 @@ export function RefChip({ commitRef }: { commitRef: CommitRef }) {
     <span
       title={label}
       className={cx(
-        "inline-flex min-w-0 max-w-40 shrink items-center gap-1 rounded-sm bg-muted px-1 text-[11px] leading-4 whitespace-nowrap",
-        commitRef.kind === "head" ? "font-medium text-foreground" : "text-muted-foreground",
+        "inline-flex min-w-0 max-w-40 shrink items-center gap-1 rounded-sm bg-surface-panel px-1 text-ui-xs leading-4 whitespace-nowrap",
+        commitRef.kind === "head" ? "font-medium text-text" : "text-text-muted",
       )}
     >
       {commitRef.kind === "tag" && <Tag className="h-3 w-3 shrink-0" aria-hidden />}
@@ -111,28 +111,25 @@ const CommitRow = memo(function CommitRow({
       onFocus={() => onFocus(commit.hash)}
       onClick={() => onOpen(commit)}
       className={cx(
-        "flex w-full flex-col gap-0.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        "flex w-full flex-col gap-0.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-brand",
         dense
           ? "rounded-md px-2 py-1.5"
           : "min-h-14 justify-center px-4 py-2 focus-visible:ring-inset",
-        selected ? "bg-accent text-accent-foreground" : "text-foreground hover:bg-accent/50",
+        selected ? "bg-surface-hover text-text-strong" : "text-text hover:bg-surface-hover/50",
       )}
     >
       <span
-        className={cx(
-          "flex w-full min-w-0 items-center gap-1.5",
-          dense ? "text-[13px]" : "text-sm",
-        )}
+        className={cx("flex w-full min-w-0 items-center gap-1.5", dense ? "text-ui-md" : "text-sm")}
       >
         {merge && (
           <>
-            <GitMerge className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <GitMerge className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden />
             <span className="sr-only">Merge commit: </span>
           </>
         )}
         <span className="min-w-0 truncate">{commit.subject || short}</span>
       </span>
-      <span className="flex w-full min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="flex w-full min-w-0 items-center gap-1.5 text-xs text-text-muted">
         {shown.map((ref) => (
           <RefChip key={`${ref.kind}:${ref.name}`} commitRef={ref} />
         ))}

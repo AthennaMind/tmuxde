@@ -10,8 +10,8 @@ import { canUploadPhotos, insertPhoto, usePhotoUploads } from "./photoInsert";
 
 /** `row` sits in the sidebar Photos panel. `tile` is an action tile in terminal controls. */
 const LOOK = {
-  row: "h-9 w-full justify-start rounded-md border border-border bg-background px-3 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-  tile: "min-h-14 w-full justify-center rounded-xl bg-surface-panel px-3 py-2 text-sm active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+  row: "h-9 w-full justify-start rounded-md border border-line bg-surface-base px-3 text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+  tile: "min-h-14 w-full justify-center rounded-xl bg-surface-panel px-3 py-2 text-sm active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
 } as const;
 
 export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {
@@ -70,7 +70,7 @@ export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {
         disabled={uploading || status !== "connected" || !session || inCopyMode}
         title={inCopyMode ? "Leave copy mode to upload a photo" : "Upload photo"}
         className={cx(
-          "flex min-w-0 shrink-0 items-center gap-1.5 font-medium text-foreground disabled:opacity-40",
+          "flex min-w-0 shrink-0 items-center gap-1.5 font-medium text-text disabled:opacity-40",
           LOOK[look],
         )}
         onClick={() => input.current?.click()}
@@ -88,7 +88,7 @@ export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {
           value={savedPath}
           readOnly
           className={cx(
-            "min-w-0 rounded border border-border bg-background p-2 text-xs",
+            "min-w-0 rounded border border-line bg-surface-base p-2 text-xs",
             look === "tile" ? "w-full" : "w-48",
           )}
           onFocus={(e) => e.target.select()}

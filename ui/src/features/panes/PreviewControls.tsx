@@ -21,7 +21,7 @@ export function PreviewControls({
     return () => configurePreviews({ open: false, hidden: document.hidden });
   }, []);
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="flex items-center gap-2 text-xs text-text-muted">
       <label htmlFor={sizeId}>Preview size</label>
       <Select
         id={sizeId}

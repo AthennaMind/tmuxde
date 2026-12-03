@@ -44,13 +44,13 @@ export function AppShell({ header, toolbar, children, className }: AppShellProps
       {header && (
         // `empty:hidden`: banners render nothing when healthy, and an empty
         // header would still draw its border.
-        <header className="shrink-0 border-b bg-background/95 empty:hidden backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <header className="shrink-0 border-b bg-surface-base/95 empty:hidden backdrop-blur supports-[backdrop-filter]:bg-surface-base/60">
           {header}
         </header>
       )}
       <main className="relative min-h-0 flex-1 overflow-hidden">{children}</main>
       {toolbar && (
-        <footer className="shrink-0 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <footer className="shrink-0 border-t bg-surface-base/95 backdrop-blur supports-[backdrop-filter]:bg-surface-base/60">
           {toolbar}
         </footer>
       )}

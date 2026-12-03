@@ -161,7 +161,7 @@ function CodeResults({
             placeholder: "vendor/**, *.test.*",
           },
         ].map((filter) => (
-          <label key={filter.label} className="min-w-0 text-xs text-muted-foreground">
+          <label key={filter.label} className="min-w-0 text-xs text-text-muted">
             {filter.label}
             <input
               value={filter.value}
@@ -174,11 +174,11 @@ function CodeResults({
               maxLength={512}
               autoComplete="off"
               spellCheck={false}
-              className="mt-1 min-h-11 w-full rounded-md border bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              className="mt-1 min-h-11 w-full rounded-md border bg-surface-base px-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-brand"
             />
           </label>
         ))}
-        <p className="col-span-2 text-xs text-muted-foreground">
+        <p className="col-span-2 text-xs text-text-muted">
           Comma-separated patterns. * matches names. ** includes folders. Untracked files follow Git
           ignore rules.
         </p>
@@ -192,7 +192,7 @@ function CodeResults({
               onSelect={() => open(match)}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs text-muted-foreground" title={match.path}>
+                <span className="block truncate text-xs text-text-muted" title={match.path}>
                   {match.path}:{match.line}
                 </span>
                 <span className="block truncate whitespace-pre font-mono text-sm">
@@ -211,7 +211,7 @@ function CodeResults({
           </PaletteEmpty>
         )}
         {result?.truncated && !!result.matches.length && (
-          <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          <p role="status" className="px-3 py-2 text-xs text-text-muted">
             Partial results. Scan limits or skipped files left content unsearched. Narrow file
             filters.
           </p>

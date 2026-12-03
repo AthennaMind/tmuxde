@@ -27,7 +27,7 @@ export function ChangesTabView({ tab, className }: { tab: ChangesTab; className?
         ? "Update tmuxde on this machine to view changes."
         : null;
   return unavailable || !client ? (
-    <div className={cx("bg-background", className)}>
+    <div className={cx("bg-surface-base", className)}>
       <Notice>{unavailable}</Notice>
     </div>
   ) : (
@@ -158,7 +158,7 @@ export function CurrentChangesView({
     debounceMs: 1_000,
   });
   const button = cx(
-    "flex shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+    "flex shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
     touch ? "h-11 w-11" : "h-8 w-8",
   );
   return (
@@ -166,7 +166,7 @@ export function CurrentChangesView({
       aria-label="Current changes"
       data-zoom-surface="code"
       className={cx(
-        "flex min-h-0 min-w-0 flex-1 flex-col bg-background [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
+        "flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base [--code-leading:1.6] [--code-meta-size:0.75rem] [--code-size:0.8125rem]",
         className,
       )}
     >
@@ -181,8 +181,8 @@ export function CurrentChangesView({
             <ArrowLeft className="h-4 w-4" />
           </button>
         )}
-        <GitCompareArrows className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">Current changes</span>
+        <GitCompareArrows className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-ui-md font-medium">Current changes</span>
         <button
           type="button"
           aria-label="Refresh changes"
@@ -202,7 +202,7 @@ export function CurrentChangesView({
           onClick={() => setWrap(!wrap)}
           className={button}
         >
-          <WrapText className={cx("h-4 w-4", wrap && "text-primary")} />
+          <WrapText className={cx("h-4 w-4", wrap && "text-brand")} />
         </button>
         {onClose && (
           <button
@@ -229,10 +229,8 @@ export function CurrentChangesView({
           header={
             <header className="border-b px-4 py-4">
               <h2 className="text-base font-semibold">Uncommitted changes</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Staged, unstaged and untracked files.
-              </p>
-              <p className="mt-3 break-all text-xs text-muted-foreground">{result.root}</p>
+              <p className="mt-1 text-sm text-text-muted">Staged, unstaged and untracked files.</p>
+              <p className="mt-3 break-all text-xs text-text-muted">{result.root}</p>
               {result.branch && <p className="mt-1 text-sm">{result.branch}</p>}
             </header>
           }

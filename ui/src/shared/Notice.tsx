@@ -13,7 +13,7 @@ export function Notice({
       role={error ? "alert" : "status"}
       className={cx(
         "px-4 py-6 text-sm leading-relaxed",
-        error ? "text-destructive" : "text-muted-foreground",
+        error ? "text-signal-failed" : "text-text-muted",
       )}
     >
       {children}

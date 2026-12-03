@@ -139,8 +139,8 @@ function PatchRows({ path, oldPath, scope, root, jump, rows, tokens, digits }: C
         aria-label={label}
         title={label}
         className={cx(
-          "flex w-6 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:opacity-100",
-          existing ? "text-primary" : "text-muted-foreground opacity-50 group-hover:opacity-100",
+          "flex w-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover focus-visible:opacity-100",
+          existing ? "text-brand" : "text-text-muted opacity-50 group-hover:opacity-100",
         )}
         onClick={() => (existing ? open(existing) : openRange(row.index, row.index, row.text))}
       >
@@ -174,9 +174,9 @@ function describeLines(side: string, lines: number[]) {
 const ROW_COLORS: Record<DiffRow["kind"], string> = {
   add: "bg-signal-done-surface text-term-added",
   del: "bg-signal-failed-surface text-term-removed",
-  hunk: "bg-muted text-term-path",
-  note: "text-muted-foreground",
-  context: "text-foreground",
+  hunk: "bg-surface-panel text-term-path",
+  note: "text-text-muted",
+  context: "text-text",
 };
 
 /** The rows of one diff. Memoized and free of `wrap`, see `FileDiff`. */
@@ -198,7 +198,7 @@ export const DiffRows = memo(function DiffRows({
       <span
         aria-hidden
         // In `ch`, so the gutter grows with the code zoom.
-        className="sticky start-0 flex shrink-0 select-none border-e bg-surface-sunken tabular-nums text-muted-foreground"
+        className="sticky start-0 flex shrink-0 select-none border-e bg-surface-sunken tabular-nums text-text-muted"
       >
         <span className="pe-2 text-end" style={gutter}>
           {"old" in row ? row.old : ""}

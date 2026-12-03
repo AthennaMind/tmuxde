@@ -51,7 +51,7 @@ export function FileViewer() {
 
   return (
     // `fixed` escapes AppShell's frame, so this panel carries its own insets.
-    <div className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-background pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
+    <div className="fixed inset-0 z-[var(--z-panel)] flex flex-col bg-surface-base pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{fileName}</span>
@@ -82,7 +82,7 @@ export function FileViewer() {
 
       {/* Status bar */}
       {fileStat && (
-        <div className="flex items-center gap-3 border-t px-3 py-1 text-[10px] text-muted-foreground">
+        <div className="flex items-center gap-3 border-t px-3 py-1 text-ui-2xs text-text-muted">
           <span>{formatFileSize(fileStat.size)}</span>
           <span>{fileStat.permissions}</span>
           <span>{new Date(fileStat.modified).toLocaleString()}</span>

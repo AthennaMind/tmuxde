@@ -81,7 +81,7 @@ export function SettingsFilesList({ text }: { text: string }) {
               <button
                 type="button"
                 className={cx(
-                  "rounded-sm font-medium text-foreground underline underline-offset-2 hover:text-primary",
+                  "rounded-sm font-medium text-text underline underline-offset-2 hover:text-brand",
                   settingsFocus,
                 )}
                 onClick={() => revealSettingsSection(KEYBOARD_SHORTCUTS_SECTION)}

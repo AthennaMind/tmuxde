@@ -68,7 +68,7 @@ export function FileNameInput({
 
   return (
     <div
-      className="py-px pe-1 text-[13px]"
+      className="py-px pe-1 text-ui-md"
       style={{ paddingInlineStart: 24 + depth * 14 }}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -101,8 +101,8 @@ export function FileNameInput({
             setError(null);
           }}
           className={cx(
-            "h-6 min-w-0 flex-1 rounded-sm border bg-background px-1 text-foreground outline-none",
-            error ? "border-destructive" : "border-ring",
+            "h-6 min-w-0 flex-1 rounded-sm border bg-surface-base px-1 text-text outline-none",
+            error ? "border-signal-failed" : "border-brand",
           )}
         />
         {pending && <LoaderCircle aria-label="Saving name" className="h-3.5 w-3.5 animate-spin" />}
@@ -111,7 +111,7 @@ export function FileNameInput({
         Enter to confirm. Escape to cancel.
       </span>
       {error && (
-        <p id={`${id}-error`} role="alert" className="ps-5 text-xs text-destructive break-words">
+        <p id={`${id}-error`} role="alert" className="ps-5 text-xs text-signal-failed break-words">
           {error}
         </p>
       )}

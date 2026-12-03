@@ -51,11 +51,11 @@ export function LivePreview({
   return (
     <div
       ref={root}
-      className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-background group-hover:border-muted-foreground group-focus-visible:border-ring"
+      className="relative aspect-video w-full overflow-hidden rounded-xl border border-line bg-surface-base group-hover:border-text-muted group-focus-visible:border-brand"
     >
       {!message && frame && visible && <TerminalScreen frame={frame} readable />}
       {message && (
-        <span className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs leading-5 text-muted-foreground">
+        <span className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs leading-5 text-text-muted">
           {message}
         </span>
       )}

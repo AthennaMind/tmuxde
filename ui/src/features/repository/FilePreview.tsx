@@ -106,7 +106,7 @@ export function FilePreview({
       {(result.truncated || (!markdown && lines.length > visible.length)) && (
         <p
           role="status"
-          className="shrink-0 border-b bg-warning/10 px-3 py-2 text-xs text-foreground"
+          className="shrink-0 border-b bg-signal-blocked/10 px-3 py-2 text-xs text-text"
         >
           Preview shortened. Only part of this file is shown.
         </p>
@@ -124,7 +124,7 @@ export function FilePreview({
             {patch && result.kind === "diff" ? (
               <>
                 {visible.slice(0, patch.rows[0]?.index ?? visible.length).map((line, index) => (
-                  <div key={index} className="px-3 text-muted-foreground">
+                  <div key={index} className="px-3 text-text-muted">
                     {line}
                   </div>
                 ))}
@@ -207,8 +207,8 @@ function FileSourceRows({
     const marks = markers.get(line);
     return (
       <Fragment key={line}>
-        <div className="flex text-foreground">
-          <span className="sticky left-0 mr-3 flex w-[calc(5ch+1.5rem)] shrink-0 select-none items-center justify-end border-r bg-surface-sunken pr-2 tabular-nums text-muted-foreground">
+        <div className="flex text-text">
+          <span className="sticky left-0 mr-3 flex w-[calc(5ch+1.5rem)] shrink-0 select-none items-center justify-end border-r bg-surface-sunken pr-2 tabular-nums text-text-muted">
             {marks?.map((hunk) => (
               <button
                 key={String(hunk.beforeFirst)}

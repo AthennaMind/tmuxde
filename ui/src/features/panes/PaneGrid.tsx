@@ -541,14 +541,14 @@ export function PaneGrid({
               // 1.29:1. A drop target replaces the whole look, since classes
               // do not merge.
               dropTargetId === pane.id
-                ? "bg-primary/20 text-foreground outline-2 -outline-offset-1 outline-solid outline-primary forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                ? "bg-brand/20 text-text outline-2 -outline-offset-1 outline-solid outline-brand forced-colors:outline-2 forced-colors:outline-[Highlight]"
                 : focused
                   ? active
-                    ? "bg-primary/15 text-foreground outline outline-1 -outline-offset-1 outline-primary hover:bg-primary/20 forced-colors:outline-2 forced-colors:outline-[Highlight]"
-                    : "bg-foreground/10 text-foreground outline outline-1 -outline-offset-1 outline-muted-foreground/80 hover:bg-foreground/15 forced-colors:outline-2"
+                    ? "bg-brand/15 text-text outline outline-1 -outline-offset-1 outline-brand hover:bg-brand/20 forced-colors:outline-2 forced-colors:outline-[Highlight]"
+                    : "bg-text/10 text-text outline outline-1 -outline-offset-1 outline-text-muted/80 hover:bg-text/15 forced-colors:outline-2"
                   : hidden
-                    ? "text-muted-foreground outline outline-1 -outline-offset-1 outline-dashed outline-muted-foreground/80 hover:bg-foreground/5 hover:text-foreground forced-colors:outline-1"
-                    : "bg-foreground/10 text-muted-foreground hover:bg-foreground/15 hover:text-foreground forced-colors:outline-1",
+                    ? "text-text-muted outline outline-1 -outline-offset-1 outline-dashed outline-text-muted/80 hover:bg-text/5 hover:text-text forced-colors:outline-1"
+                    : "bg-text/10 text-text-muted hover:bg-text/15 hover:text-text forced-colors:outline-1",
               dragging === pane.id ? "opacity-50" : pendingId === pane.id && "opacity-70",
             )}
             style={{
@@ -622,7 +622,7 @@ export function PaneGrid({
               onKeyDown={(event) => onKeyDown(event, pane)}
               className={cx(
                 "absolute inset-0 flex min-w-0 touch-manipulation overflow-hidden rounded-[4px] text-start [-webkit-touch-callout:none]",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 tier === "icon" ? "items-center justify-center" : "items-start",
                 dragging === pane.id && "cursor-grabbing",
               )}
@@ -657,7 +657,7 @@ export function PaneGrid({
                 )}
                 style={{ left: spot.x, top: spot.y }}
               >
-                <span className="flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-background text-foreground transition-colors duration-150 group-hover/handle:border-primary group-hover/handle:bg-primary group-hover/handle:text-primary-foreground motion-reduce:transition-none">
+                <span className="flex h-4 w-4 items-center justify-center rounded-full border border-line-strong bg-surface-base text-text transition-colors duration-150 group-hover/handle:border-brand group-hover/handle:bg-brand group-hover/handle:text-brand-contrast motion-reduce:transition-none">
                   <Plus className="h-3 w-3" aria-hidden />
                 </span>
               </button>
@@ -668,7 +668,7 @@ export function PaneGrid({
                 key={`preview-${spot.direction}`}
                 aria-hidden
                 className={cx(
-                  "pointer-events-none absolute hidden border-dashed border-primary bg-primary/10",
+                  "pointer-events-none absolute hidden border-dashed border-brand bg-brand/10",
                   spot.direction === "h"
                     ? "inset-y-0 right-0 w-1/2 rounded-r-[4px] border-l peer-hover/h:block"
                     : "inset-x-0 bottom-0 h-1/2 rounded-b-[4px] border-t peer-hover/v:block",
@@ -691,7 +691,7 @@ export function PaneGrid({
                       aria-label={`Actions for pane ${pane.index}`}
                       title="More actions"
                       className={cx(
-                        "absolute end-1 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-[3px] bg-background text-muted-foreground hover:text-foreground",
+                        "absolute end-1 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-[3px] bg-surface-base text-text-muted hover:text-text",
                         trigger && menuOpen && !menuAt ? "opacity-100" : "opacity-0",
                         trigger && !dragging
                           ? "group-hover/cell:opacity-100 group-has-[:focus-visible]/cell:opacity-100 [@media(hover:none),(pointer:coarse)]:opacity-100"
@@ -839,17 +839,14 @@ function CellContent({
       >
         {line}
         {text.folder && (
-          <PathText
-            path={text.folder}
-            className="ps-[18px] text-[11px] leading-4 text-muted-foreground"
-          />
+          <PathText path={text.folder} className="ps-[18px] text-ui-xs leading-4 text-text-muted" />
         )}
       </span>
       {corner && (
         <span
           aria-hidden
           className={cx(
-            "absolute end-1.5 top-1 flex items-center gap-1 text-xs leading-4 tabular-nums text-muted-foreground",
+            "absolute end-1.5 top-1 flex items-center gap-1 text-xs leading-4 tabular-nums text-text-muted",
             cornerButton &&
               "group-hover/cell:invisible group-has-[:focus-visible]/cell:invisible [@media(hover:none),(pointer:coarse)]:end-8 [@media(hover:none),(pointer:coarse)]:visible",
           )}

@@ -54,12 +54,12 @@ export function ChangeDiscardDialog({
         ))}
       </ul>
       {pending && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-sm text-text-muted">
           {completed} of {target.entries.length} files changed
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-signal-failed">
           {completed > 0 && `${completed} of ${target.entries.length} files changed. `}
           {error} Refresh Changes before trying again.
         </p>

@@ -143,7 +143,7 @@ export function PanePeek({
         }}
         className="flex max-w-[min(calc(100vw-1rem),var(--available-width))] flex-col font-chrome"
       >
-        <div className="flex min-w-0 items-center gap-1.5 border-b px-2.5 py-1.5 text-xs leading-4 text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-1.5 border-b px-2.5 py-1.5 text-xs leading-4 text-text-muted">
           {peek && <ProcessIcon command={peek.pane.command} size="sm" />}
           <span className="min-w-0 flex-1 truncate">{name}</span>
         </div>
@@ -152,7 +152,7 @@ export function PanePeek({
           tabIndex={0}
           aria-label={`Terminal preview of pane ${peek?.pane.index ?? ""}`}
           aria-busy={supported && connected && !frame}
-          className="relative w-full overflow-hidden bg-background focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="relative w-full overflow-hidden bg-surface-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           style={{
             aspectRatio: aspect,
             maxHeight: "min(65dvh, calc(var(--available-height) - 3.5rem))",
@@ -161,7 +161,7 @@ export function PanePeek({
           {status ? (
             <p
               role="status"
-              className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-muted-foreground"
+              className="absolute inset-0 flex items-center justify-center p-3 text-center text-xs text-text-muted"
             >
               {status}
             </p>

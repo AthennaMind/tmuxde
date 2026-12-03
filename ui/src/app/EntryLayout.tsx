@@ -11,7 +11,7 @@ import { EntryHeader } from "./EntryHeader";
  */
 export function EntryLayout() {
   return (
-    <div className="flex min-h-[var(--app-height)] flex-col bg-background">
+    <div className="flex min-h-[var(--app-height)] flex-col bg-surface-base">
       <EntryHeader />
       <main className="flex flex-1 flex-col">
         <Outlet />

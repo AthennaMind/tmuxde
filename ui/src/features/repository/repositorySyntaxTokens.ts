@@ -87,7 +87,7 @@ function getHighlighter() {
         name: "repository",
         type: "dark",
         colors: {
-          "editor.foreground": "var(--foreground)",
+          "editor.foreground": "var(--text)",
           "editor.background": "var(--surface-sunken)",
         },
         tokenColors: [

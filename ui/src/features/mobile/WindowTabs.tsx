@@ -200,7 +200,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
                 // 80px. Two sessions called `tmuxde-web-1` and `tmuxde-web-2`
                 // are otherwise the same tab twice.
                 title={entry.label}
-                className="group flex h-11 shrink-0 items-center rounded-md disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="group flex h-11 shrink-0 items-center rounded-md disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
                 disabled={!connected}
                 onClick={() => selectStripEntry(entry.key)}
                 {...(strip.kind === "window" ? longPress(entry.key) : {})}
@@ -209,8 +209,8 @@ export function WindowTabs({ className }: WindowTabsProps) {
                   className={cx(
                     "flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
                     isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-secondary-foreground group-hover:bg-accent",
+                      ? "bg-brand text-brand-contrast"
+                      : "bg-surface-panel text-text-strong group-hover:bg-surface-hover",
                     // The switch is on the wire but unconfirmed. Dimmed rather
                     // than un-highlighted: the user is told where they are
                     // going and that it has not landed yet.
@@ -218,17 +218,17 @@ export function WindowTabs({ className }: WindowTabsProps) {
                   )}
                 >
                   {entry.index !== undefined && (
-                    <span className="text-[11px] opacity-60">{entry.index}</span>
+                    <span className="text-ui-xs opacity-60">{entry.index}</span>
                   )}
                   <span className="max-w-[80px] truncate">{entry.label}</span>
                   {entry.zoomed && <Maximize2 className="h-2.5 w-2.5" aria-label="Zoomed" />}
                   {entry.paneCount !== undefined && entry.paneCount > 1 && (
-                    <span className="text-[11px] opacity-60" title={`${entry.paneCount} panes`}>
+                    <span className="text-ui-xs opacity-60" title={`${entry.paneCount} panes`}>
                       ·{entry.paneCount}
                     </span>
                   )}
                   {entry.activity && !isActive && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="Activity" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-label="Activity" />
                   )}
                 </span>
               </button>
@@ -236,7 +236,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
           })}
         </div>
       ) : soleWindow ? (
-        <span className="flex-1 truncate text-xs text-muted-foreground" title={soleWindow.name}>
+        <span className="flex-1 truncate text-xs text-text-muted" title={soleWindow.name}>
           {soleWindow.name}
         </span>
       ) : (
@@ -245,7 +245,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
 
       {showStrip && strip.kind === "window" && (
         <button
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
           onClick={handleCreateWindow}
           disabled={!connected}
           aria-label="Create window"
@@ -258,7 +258,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
       {/* Pane indicator. Phones open the pane sheet. Desktop has the panes
           in the sidebar session tree. */}
       <button
-        className="flex h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="flex h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-text-muted hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
         onClick={() =>
           isMobileViewport()
             ? setPaneListOpen(true)
@@ -267,11 +267,11 @@ export function WindowTabs({ className }: WindowTabsProps) {
         aria-label={zoomedPaneId ? "Hide pane list" : "Show pane list"}
       >
         {zoomedPaneId ? (
-          <Maximize2 className="h-3.5 w-3.5 text-primary" />
+          <Maximize2 className="h-3.5 w-3.5 text-brand" />
         ) : (
           <LayoutGrid className="h-3.5 w-3.5" />
         )}
-        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-muted text-[11px] font-medium px-1">
+        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-panel text-ui-xs font-medium px-1">
           {panes.length || 1}
         </span>
       </button>

@@ -77,7 +77,7 @@ export function RepositoryFileIcon({
         "shrink-0",
         size === "sm" ? "size-3.5" : "size-4",
         kind === "file" || kind === "symlink"
-          ? "text-muted-foreground"
+          ? "text-text-muted"
           : kind === "code" || kind === "react" || kind === "shell"
             ? "text-term-keyword"
             : kind === "image" ||

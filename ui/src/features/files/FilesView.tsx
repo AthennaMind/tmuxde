@@ -530,7 +530,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
               {...moves.dropProps(root)}
               className={cx(
                 "truncate",
-                moves.over === root && "bg-primary/15 outline outline-1 outline-primary",
+                moves.over === root && "bg-brand/15 outline outline-1 outline-brand",
               )}
               title={root ?? undefined}
             >
@@ -538,7 +538,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
             </span>
             {branch && (
               <span
-                className="flex min-w-0 items-center gap-1 text-xs font-normal text-muted-foreground"
+                className="flex min-w-0 items-center gap-1 text-xs font-normal text-text-muted"
                 title={`Branch ${branch}`}
               >
                 <GitBranch className="h-3 w-3 shrink-0" aria-hidden />
@@ -563,8 +563,8 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
       ) : repo.error && !context ? (
         <div className="space-y-3 px-3 py-4 text-sm">
           <div role="alert" className="space-y-2">
-            <p className="break-words text-destructive">{repo.error}</p>
-            <p className="text-muted-foreground">
+            <p className="break-words text-signal-failed">{repo.error}</p>
+            <p className="text-text-muted">
               {repo.error === "Access denied: path outside allowed directories"
                 ? "Files follow active pane. Select a pane in an allowed folder from Sessions, or ask machine owner to allow this folder."
                 : "Try refreshing files. If this keeps failing, select another pane from Sessions."}
@@ -611,7 +611,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
               className={cx(
                 "min-h-0 flex-1 overflow-auto px-1.5 pb-2",
                 moves.over === root &&
-                  "bg-primary/10 outline outline-1 -outline-offset-1 outline-primary",
+                  "bg-brand/10 outline outline-1 -outline-offset-1 outline-brand",
               )}
             >
               <div
@@ -652,7 +652,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
             </div>
           </FileContextMenu>
           <p
-            className="shrink-0 truncate border-t px-3 py-2 text-xs text-muted-foreground"
+            className="shrink-0 truncate border-t px-3 py-2 text-xs text-text-muted"
             title={context?.path}
           >
             <span role="status">
@@ -708,7 +708,7 @@ function FolderChildren({
       <>
         {creator}
         <div
-          className="flex h-7 items-center text-xs text-muted-foreground"
+          className="flex h-7 items-center text-xs text-text-muted"
           style={{ paddingInlineStart: indent }}
         >
           Loading
@@ -721,7 +721,7 @@ function FolderChildren({
         {creator}
         <div
           role="alert"
-          className="flex min-h-7 items-center text-xs text-destructive"
+          className="flex min-h-7 items-center text-xs text-signal-failed"
           style={{ paddingInlineStart: indent }}
         >
           {listing.error}
@@ -742,7 +742,7 @@ function FolderChildren({
         {!creator && (
           <FileContextMenu actions={state.folderActions(path)}>
             <div
-              className="flex h-7 items-center text-xs text-muted-foreground"
+              className="flex h-7 items-center text-xs text-text-muted"
               style={{ paddingInlineStart: indent }}
             >
               Empty folder
@@ -820,7 +820,7 @@ function FolderChildren({
       })}
       {result?.truncated && (
         <div
-          className="flex h-7 items-center text-xs text-muted-foreground"
+          className="flex h-7 items-center text-xs text-text-muted"
           style={{ paddingInlineStart: indent }}
         >
           Some entries not shown
@@ -882,7 +882,7 @@ function FileTreeEntry({
             className={cx(
               "rounded-md",
               state.moves.over === entry.path &&
-                "bg-primary/15 outline outline-1 -outline-offset-1 outline-primary",
+                "bg-brand/15 outline outline-1 -outline-offset-1 outline-brand",
             )}
           >
             <TreeRow
@@ -937,7 +937,7 @@ function Note({ children, error = false }: { children: React.ReactNode; error?: 
   return (
     <p
       role={error ? "alert" : "status"}
-      className={cx("px-3 py-4 text-sm", error ? "text-destructive" : "text-muted-foreground")}
+      className={cx("px-3 py-4 text-sm", error ? "text-signal-failed" : "text-text-muted")}
     >
       {children}
     </p>

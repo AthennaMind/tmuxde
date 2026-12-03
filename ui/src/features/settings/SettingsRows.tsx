@@ -8,11 +8,11 @@ import { Switch, cx } from "@/shared/ui/kit";
  * drops box shadows, so a ring based indicator vanishes there.
  */
 export const settingsFocus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 /** Same indicator on a wrapping label, for visually hidden native inputs. */
 export const settingsLabelFocus =
-  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring";
+  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
 
 export function SettingsSection({
   title,
@@ -34,17 +34,19 @@ export function SettingsSection({
     <section aria-labelledby={headingId} className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1 basis-56 space-y-1">
-          <h2 id={headingId} className="text-base font-semibold text-foreground text-balance">
+          <h2 id={headingId} className="text-base font-semibold text-text text-balance">
             {title}
           </h2>
           {description && (
-            <p className="text-[13px] leading-5 text-muted-foreground text-pretty">{description}</p>
+            <p className="text-ui-md leading-5 text-text-muted text-pretty">{description}</p>
           )}
         </div>
         {action}
       </div>
       {children && (
-        <div className="divide-y divide-line-subtle rounded-lg border bg-card">{children}</div>
+        <div className="divide-y divide-line-subtle rounded-lg border bg-surface-raised">
+          {children}
+        </div>
       )}
     </section>
   );
@@ -88,7 +90,7 @@ export function SettingsRow({
     labelId: `${base}label`,
     hintId: hint ? `${base}hint` : undefined,
   };
-  const name = "block text-sm font-medium leading-5 text-foreground";
+  const name = "block text-sm font-medium leading-5 text-text";
   return (
     <div
       className={cx(
@@ -107,7 +109,7 @@ export function SettingsRow({
           </label>
         )}
         {hint && (
-          <p id={ids.hintId} className="text-[13px] leading-5 text-muted-foreground text-pretty">
+          <p id={ids.hintId} className="text-ui-md leading-5 text-text-muted text-pretty">
             {hint}
           </p>
         )}

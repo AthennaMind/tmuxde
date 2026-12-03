@@ -110,20 +110,17 @@ export function GraphTabView({
   return (
     <section
       aria-label={`Graph of ${folder}`}
-      className={cx("flex min-h-0 min-w-0 flex-col bg-background", className)}
+      className={cx("flex min-h-0 min-w-0 flex-col bg-surface-base", className)}
     >
       <div className="flex min-h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1 font-chrome">
-        <GitGraph className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-        <h2 className="shrink-0 text-[13px] font-medium">Graph</h2>
-        <span
-          className="min-w-0 truncate text-xs text-muted-foreground"
-          title={root ?? tab.contextPath}
-        >
+        <GitGraph className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
+        <h2 className="shrink-0 text-ui-md font-medium">Graph</h2>
+        <span className="min-w-0 truncate text-xs text-text-muted" title={root ?? tab.contextPath}>
           {folder}
         </span>
         {log.branch && (
           <span
-            className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+            className="flex min-w-0 items-center gap-1 text-xs text-text-muted"
             title={`Current branch ${log.branch}`}
           >
             <GitBranch className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -150,13 +147,13 @@ export function GraphTabView({
           <Notice>Loading graph</Notice>
         ) : log.commits.length === 0 && log.error ? (
           <div className="px-4 py-6">
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-signal-failed">
               {log.error}
             </p>
             <button
               type="button"
               onClick={retry}
-              className="mt-3 min-h-8 rounded-md border px-3 text-[13px] hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="mt-3 min-h-8 rounded-md border px-3 text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
             >
               Try again
             </button>
@@ -175,7 +172,7 @@ export function GraphTabView({
                   type="button"
                   onClick={log.loadMore}
                   disabled={log.loadingMore}
-                  className="flex min-h-8 w-full items-center justify-center gap-2 rounded-md border text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex min-h-8 w-full items-center justify-center gap-2 rounded-md border text-ui-md text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
                 >
                   <RefreshCw
                     className={cx(

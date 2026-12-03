@@ -16,7 +16,7 @@ function LevelMeter({ level }: { level: number }) {
           key={threshold}
           className={cx(
             "w-1 rounded-full transition-colors",
-            loudness >= threshold ? "bg-destructive" : "bg-muted-foreground/30",
+            loudness >= threshold ? "bg-signal-failed" : "bg-text-muted/30",
           )}
           style={{ height: `${40 + i * 20}%` }}
         />
@@ -59,13 +59,13 @@ export function DictationIndicator() {
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[var(--z-banner)] flex justify-center px-4">
-      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-background py-1 pe-1 ps-3 font-chrome shadow-md">
+      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface-base py-1 pe-1 ps-3 font-chrome shadow-md">
         {status === "listening" && <LevelMeter level={level} />}
-        <span role="status" className="text-xs font-medium text-foreground">
+        <span role="status" className="text-xs font-medium text-text">
           {label}
         </span>
         {status === "listening" && startedAt && (
-          <span aria-hidden className="text-xs tabular-nums text-muted-foreground">
+          <span aria-hidden className="text-xs tabular-nums text-text-muted">
             {formatElapsed(now - startedAt)}
           </span>
         )}
@@ -75,7 +75,7 @@ export function DictationIndicator() {
             onPointerDown={(event) => event.preventDefault()}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void stopDictation()}
-            className="h-8 rounded-full bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="h-8 rounded-full bg-signal-failed px-3 text-xs font-medium text-text-inverse hover:bg-signal-failed/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
           >
             Stop
           </button>
@@ -87,7 +87,7 @@ export function DictationIndicator() {
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
           onClick={cancelDictation}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
         >
           <X aria-hidden className="h-4 w-4" />
         </button>

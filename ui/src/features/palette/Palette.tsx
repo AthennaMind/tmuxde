@@ -224,19 +224,19 @@ function PaletteDialog() {
         )}
       >
         <CommandRoot loop onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-          <div className="shrink-0 border-b border-foreground/10">
+          <div className="shrink-0 border-b border-text/10">
             <div className="flex h-14 items-center gap-3 pe-2 ps-4">
               {prompt ? (
-                <span className="shrink-0 rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
+                <span className="shrink-0 rounded-md bg-surface-hover px-2 py-1 text-xs font-medium text-text-strong">
                   {prompt.label}
                 </span>
               ) : busy ? (
                 <Loader2
-                  className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+                  className="size-5 shrink-0 animate-spin text-brand motion-reduce:animate-none"
                   aria-hidden
                 />
               ) : (
-                <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <Icon className="size-5 shrink-0 text-text-muted" aria-hidden />
               )}
               <CommandInput
                 ref={input}
@@ -265,8 +265,8 @@ function PaletteDialog() {
                     "flex size-10 shrink-0 items-center justify-center rounded-xl font-mono text-sm",
                     CONTROL_CLASS,
                     caseSensitive
-                      ? "bg-accent text-accent-foreground"
-                      : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      ? "bg-surface-hover text-text-strong"
+                      : "text-text-muted hover:bg-surface-hover hover:text-text",
                   )}
                 >
                   Aa
@@ -299,8 +299,8 @@ function PaletteDialog() {
                         "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
                         CONTROL_CLASS,
                         active
-                          ? "bg-accent text-accent-foreground"
-                          : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                          ? "bg-surface-hover text-text-strong"
+                          : "text-text-muted hover:bg-surface-hover hover:text-text",
                       )}
                     >
                       <entry.icon className="size-3.5" aria-hidden />
@@ -319,7 +319,7 @@ function PaletteDialog() {
           {prompt ? (
             <>
               <CommandList aria-label={prompt.label}>
-                <p className="px-2 py-4 text-sm text-muted-foreground">{prompt.hint}</p>
+                <p className="px-2 py-4 text-sm text-text-muted">{prompt.hint}</p>
               </CommandList>
               <PaletteFooter
                 right={[

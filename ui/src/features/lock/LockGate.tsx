@@ -41,11 +41,11 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   if (!ready) {
     return (
       <div
-        className="flex min-h-[var(--app-height)] items-center justify-center bg-background"
+        className="flex min-h-[var(--app-height)] items-center justify-center bg-surface-base"
         role="status"
         aria-live="polite"
       >
-        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden />
+        <Loader2 className="h-5 w-5 animate-spin text-text-muted" aria-hidden />
         <span className="sr-only">Checking whether this device is locked</span>
       </div>
     );

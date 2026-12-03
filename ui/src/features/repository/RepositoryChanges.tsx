@@ -99,7 +99,7 @@ export function ChangesToolbar({
               )
             }
             className={cx(
-              "flex shrink-0 items-center justify-center rounded text-muted-foreground enabled:hover:bg-accent/60 enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+              "flex shrink-0 items-center justify-center rounded text-text-muted enabled:hover:bg-surface-hover/60 enabled:hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40",
               dense ? "h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11" : "h-11 w-11",
             )}
           >
@@ -111,7 +111,7 @@ export function ChangesToolbar({
           aria-label="Changed file layout"
           className={cx(
             "flex shrink-0 items-center",
-            dense ? "gap-0.5 rounded-md bg-muted/50 p-0.5" : "gap-1",
+            dense ? "gap-0.5 rounded-md bg-surface-panel/50 p-0.5" : "gap-1",
           )}
         >
           {(["list", "tree"] as const).map((value) => {
@@ -126,11 +126,11 @@ export function ChangesToolbar({
                 aria-pressed={view === value}
                 onClick={() => onSelect(value)}
                 className={cx(
-                  "flex items-center justify-center gap-2 rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "flex items-center justify-center gap-2 rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
                   dense ? "h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11" : "min-h-11 px-3",
                   view === value
-                    ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-accent/60",
+                    ? "bg-surface-hover text-text-strong"
+                    : "text-text-muted hover:bg-surface-hover/60",
                 )}
               >
                 <Icon className="h-4 w-4" aria-hidden />
@@ -173,7 +173,7 @@ export function ChangesList({
       className={dense ? "py-1" : "py-2"}
     >
       {actions.pending && !actions.confirmation && (
-        <p role="status" className="px-3 py-1 text-xs text-muted-foreground">
+        <p role="status" className="px-3 py-1 text-xs text-text-muted">
           Updating files. {actions.completed} done.
         </p>
       )}
@@ -187,7 +187,7 @@ export function ChangesList({
           >
             <h3
               className={cx(
-                "flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
+                "flex items-center justify-between text-ui-xs font-semibold uppercase tracking-wider text-text-muted",
                 // Dense lives in the sidebar, which sets the code face.
                 dense ? "px-3 py-1.5 font-chrome" : "px-4 py-2 font-sans",
               )}
@@ -286,7 +286,7 @@ function ChangeTree({
                     });
                   }}
                   className={cx(
-                    "flex cursor-pointer list-none items-center gap-2 text-sm hover:bg-muted/60 [&::-webkit-details-marker]:hidden",
+                    "flex cursor-pointer list-none items-center gap-2 text-sm hover:bg-surface-panel/60 [&::-webkit-details-marker]:hidden",
                     dense ? "min-h-7 px-3 py-0.5" : "min-h-11 px-4 py-2",
                   )}
                   style={{
@@ -346,7 +346,7 @@ function ChangeButton({
         onClick={() => onOpen(entry.path, scope)}
         title={entry.originalPath ? `${entry.originalPath} → ${entry.path}` : entry.path}
         className={cx(
-          "flex w-full items-center text-left hover:bg-muted/60 focus-visible:bg-muted",
+          "flex w-full items-center text-left hover:bg-surface-panel/60 focus-visible:bg-surface-panel",
           dense ? "min-h-7 gap-2 px-3 py-0.5" : "min-h-11 gap-3 px-4 py-2",
         )}
         style={{
@@ -362,7 +362,7 @@ function ChangeButton({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{name ?? entry.path}</span>
           {entry.originalPath && (
-            <span className="block truncate text-[11px] text-muted-foreground">
+            <span className="block truncate text-ui-xs text-text-muted">
               from {entry.originalPath}
             </span>
           )}

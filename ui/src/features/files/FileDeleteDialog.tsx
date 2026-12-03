@@ -90,7 +90,7 @@ export function FileDeleteDialog({
         ))}
       </ul>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-signal-failed">
           {deleted > 0 ? `${deleted} of ${target.entries.length} items deleted. ` : ""}
           {error} Refresh folder before trying again.
         </p>
