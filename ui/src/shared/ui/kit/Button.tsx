@@ -16,6 +16,8 @@ interface ButtonOwnProps {
   fullWidth?: boolean;
   /** Content alignment. `start` suits a list of actions in a sheet. */
   justify?: "center" | "start";
+  /** Floats over content with the overlay shadow, such as a button on a selection. */
+  elevated?: boolean;
   /** Layout only: margin, width, grid or flex placement. */
   className?: string;
   children?: ReactNode;
@@ -87,6 +89,7 @@ function classes(
   size: ButtonSize,
   fullWidth: boolean,
   justify: "center" | "start",
+  elevated: boolean,
   className: string | undefined,
 ): string {
   return cx(
@@ -95,6 +98,7 @@ function classes(
     SIZE[size],
     justify === "start" ? "justify-start text-start" : "justify-center",
     fullWidth && "w-full",
+    elevated && "shadow-float",
     className,
   );
 }
@@ -115,6 +119,7 @@ export function Button(props: ButtonProps) {
       icon: Icon,
       fullWidth = false,
       justify = "center",
+      elevated = false,
       className,
       children,
       ref,
@@ -126,7 +131,7 @@ export function Button(props: ButtonProps) {
         ref={ref}
         to={to}
         replace={replace}
-        className={classes(variant, size, fullWidth, justify, className)}
+        className={classes(variant, size, fullWidth, justify, elevated, className)}
       >
         {Icon && <Icon className={ICON[size]} aria-hidden />}
         {children}
@@ -140,6 +145,7 @@ export function Button(props: ButtonProps) {
     icon: Icon,
     fullWidth = false,
     justify = "center",
+    elevated = false,
     loading = false,
     className,
     children,
@@ -166,7 +172,7 @@ export function Button(props: ButtonProps) {
       onClick={handleClick}
       aria-disabled={loading || button["aria-disabled"] || undefined}
       aria-busy={loading || button["aria-busy"] || undefined}
-      className={classes(variant, size, fullWidth, justify, className)}
+      className={classes(variant, size, fullWidth, justify, elevated, className)}
     >
       {loading ? <Spinner /> : Icon && <Icon className={ICON[size]} aria-hidden />}
       {children}

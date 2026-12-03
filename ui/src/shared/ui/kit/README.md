@@ -55,16 +55,20 @@ Actions. `Button` has the variants primary, secondary, ghost and danger, in size
 lg. Secondary is the default. Danger is a tinted fill that outlines on hover, for an action that
 deletes or kills. `icon` puts a leading icon in, `loading` swaps it for a spinner and ignores
 clicks, `justify="start"` lines up a list of actions in a sheet, and `to` renders a router link.
-Children render as given, so a plain label stays the button's only text node. `IconButton` is the
+Children render as given, so a plain label stays the button's only text node. `elevated` adds
+the overlay shadow, for a button that floats over a selection. `IconButton` is the
 square form. Its `label` becomes the `aria-label`, `pressed` makes it a toggle drawn in the brand
 color, and `spinning` turns the icon for a refresh that is still clickable.
 
 Forms. `TextInput` wires its own `label`, `hint` and `error` when given them. Without a label it
 is a bare field for a row that labels it, and `variant="bare"` drops the frame for an input inside
 a bar that draws one. `Field` is the label, hint and error wiring on its own, for another control.
-`Select` picks one value from a short `options` list. `SegmentedControl` picks one of a few as
-native radios. `Stepper` steps a number down and up and announces it. `Switch` turns a setting on
-and off. `Tabs`, `TabList` and `TabPanel` switch the views of one surface.
+`TextArea` is the framed field of several lines. `Select` picks one value from a short `options`
+list. `SegmentedControl` picks one of a few as native radios. `RadioList` does the same for
+choices that each need a line of description. `Stepper` steps a number down and up and announces
+it. `Switch` turns a setting on and off. `Tabs`, `TabList` and `TabPanel` switch the views of one
+surface. `controlFrame` and `controlSize` style a native control the kit has no primitive for,
+such as a `<select>` with many options, so it still reads as a field.
 
 Overlays. `Dialog` is the centered modal panel. Build its content from `DialogHeader`,
 `DialogTitle`, `DialogDescription` and `DialogFooter`. `DialogHeader` is the title bar, and its
@@ -91,9 +95,10 @@ Inside it, `--available-width` and `--available-height` hold the room left on sc
 Feedback. `toast()` raises a message at the top of the screen and works outside React. It has
 `toast.success`, `toast.error`, `toast.warning` and `toast.info`. An `id` replaces the toast on
 screen instead of stacking another, and `duration: Infinity` keeps it until it is closed.
-`Toaster` renders the queue and is mounted once in the root layout. `Spinner` sits inside a
-control or a line that waits. `EmptyState` stands in for a list with nothing to show, with one
-recovery action.
+`Toaster` renders the queue and is mounted once in the root layout. `Callout` sets a short note
+apart from the text around it, in a neutral, info, warning or danger tone, such as the warning
+before a choice that cannot be undone. `Spinner` sits inside a control or a line that waits.
+`EmptyState` stands in for a list with nothing to show, with one recovery action.
 
 Lists. `CommandRoot`, `CommandInput`, `CommandList`, `CommandGroup`, `CommandHeading` and
 `CommandItem` build a search box over rows, as a combobox and a listbox. The list does not filter
@@ -103,7 +108,8 @@ and the active row scrolls into view. `ScrollArea` is a scrolling box with a thi
 and `useMiniScrollbar` adds the same bar to any scrolling element.
 
 Display. `Badge` holds a short word about a thing, such as its kind or size, as a `soft` chip or
-an `outline` mark. `Kbd` is a keycap.
+an `outline` mark. `Kbd` is a keycap. `Panel` is a floating panel that belongs to the page rather
+than a popup, such as the transfer queue, drawn with the overlay recipe.
 
 ## Dialog
 
