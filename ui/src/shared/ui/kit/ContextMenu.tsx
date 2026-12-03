@@ -7,7 +7,6 @@ import {
   listPanel,
   menuWidth,
   panel,
-  popupMotion,
   positioner,
   type MenuWidth,
 } from "./overlayStyles";
@@ -57,7 +56,7 @@ export function ContextMenuContent({
       <BaseContextMenu.Positioner className={positioner}>
         <BaseContextMenu.Popup
           finalFocus={finalFocus}
-          className={cx(panel, popupMotion, listPanel, menuWidth[width])}
+          className={cx(panel, listPanel, menuWidth[width])}
         >
           {children}
         </BaseContextMenu.Popup>

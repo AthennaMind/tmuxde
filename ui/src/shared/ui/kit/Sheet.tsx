@@ -28,7 +28,7 @@ export interface SheetProps {
 // The overlay recipe without the full border and radius: a sheet meets the
 // screen edge, so only its open side draws them.
 const BASE =
-  "fixed z-(--z-modal) flex flex-col border-line bg-surface-panel text-text shadow-float " +
+  "fixed z-(--z-modal) flex flex-col border-line-strong bg-surface-base text-text " +
   "outline-none transition-transform duration-200 ease-out motion-reduce:transition-none";
 
 const SIDE: Record<SheetSide, string> = {

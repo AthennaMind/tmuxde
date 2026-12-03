@@ -3,21 +3,19 @@
 // from here, so they read as one product with the sidebar and the tab strip.
 
 /** Dim layer behind dialogs, sheets and the palette. Lighter on a light page. */
-export const scrim =
-  "fixed inset-0 z-(--z-modal) bg-black/40 dark:bg-black/60 transition-opacity duration-150 " +
-  "ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 " +
-  "motion-reduce:transition-none";
+export const scrim = "fixed inset-0 z-(--z-modal) bg-black/40 dark:bg-black/60";
 
-/** The centered panel: scale and fade in, the same out. */
+/** The centered panel. It opens and closes at once, like the terminal. */
 export const centeredPopup =
   "fixed top-1/2 left-1/2 z-(--z-modal) flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] " +
-  "-translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain " +
-  "outline-none transition-[opacity,scale] duration-150 ease-out " +
-  "data-starting-style:scale-[0.98] data-starting-style:opacity-0 " +
-  "data-ending-style:scale-[0.98] data-ending-style:opacity-0 motion-reduce:transition-none";
+  "-translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain outline-none";
 
-/** Fill, edge, radius and shadow of every floating panel. */
-export const panel = "rounded-panel border border-line bg-surface-panel text-text shadow-float";
+/**
+ * Fill, edge and radius of every floating panel. Same black as the page,
+ * so a menu reads as part of the app. The strong line draws its edge; a
+ * soft shadow would only haze the black around it.
+ */
+export const panel = "rounded-panel border border-line-strong bg-surface-base text-text";
 
 /**
  * Inner padding of a dialog or sheet. The title bar and the footer bar
@@ -49,15 +47,9 @@ export const positioner = "z-(--z-modal) outline-none data-anchor-hidden:invisib
  * Clear layer under an open menu or select, on the same stacking step. A
  * press outside the list lands here and only closes it, even over a panel
  * or a pinned control that has a z-index of its own. It lets presses
- * through while the list fades out.
+ * through once the list is closing.
  */
 export const listBackdrop = "fixed inset-0 z-(--z-modal) data-ending-style:pointer-events-none";
-
-/** Fade and slight scale for a popup anchored to a trigger or the pointer. */
-export const popupMotion =
-  "origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out " +
-  "data-starting-style:scale-95 data-starting-style:opacity-0 " +
-  "data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:transition-none";
 
 /** Menu and select list panel. Chrome face, like the sidebar it opens from. */
 export const listPanel =

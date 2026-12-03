@@ -9,7 +9,6 @@ import {
   listItemTone,
   listPanel,
   panel,
-  popupMotion,
   positioner,
 } from "./overlayStyles";
 
@@ -84,7 +83,7 @@ export function Select<T extends string>({
           align={align}
           alignItemWithTrigger={false}
         >
-          <BaseSelect.Popup className={cx(panel, popupMotion, listPanel, "min-w-(--anchor-width)")}>
+          <BaseSelect.Popup className={cx(panel, listPanel, "min-w-(--anchor-width)")}>
             <BaseSelect.List>
               {options.map((option) => (
                 <BaseSelect.Item

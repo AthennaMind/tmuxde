@@ -13,7 +13,6 @@ import {
   listShortcut,
   menuWidth,
   panel,
-  popupMotion,
   positioner,
   type MenuWidth,
 } from "./overlayStyles";
@@ -67,10 +66,7 @@ export function MenuContent({
     <BaseMenu.Portal>
       <BaseMenu.Backdrop className={listBackdrop} />
       <BaseMenu.Positioner className={positioner} side={side} align={align} sideOffset={4}>
-        <BaseMenu.Popup
-          finalFocus={finalFocus}
-          className={cx(panel, popupMotion, listPanel, menuWidth[width])}
-        >
+        <BaseMenu.Popup finalFocus={finalFocus} className={cx(panel, listPanel, menuWidth[width])}>
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>
@@ -207,7 +203,7 @@ export function MenuSubContent({
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner className={positioner} alignOffset={-5} sideOffset={2}>
-        <BaseMenu.Popup className={cx(panel, popupMotion, listPanel, menuWidth[width])}>
+        <BaseMenu.Popup className={cx(panel, listPanel, menuWidth[width])}>
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>

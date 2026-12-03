@@ -39,8 +39,9 @@ and keycaps, like the sidebar. The sans face is kept for help text that runs ove
 ## The one overlay recipe
 
 Dialogs, confirm dialogs, sheets, menus, context menus, selects, popovers, toasts and the
-palette share one recipe from `overlayStyles.ts`: the `surface-panel` fill, a 1px `line` border,
-the panel radius and `shadow-float`. Dialogs and sheets share one scrim and one layout. A title
+palette share one recipe from `overlayStyles.ts`: the page's own `surface-base` black, a 1px
+`line-strong` border, the panel radius and no shadow. They open and close at once, with no fade or
+scale; only a phone sheet slides. Dialogs and sheets share one scrim and one layout. A title
 bar one header high holds the title and description over a hairline, the body has 16px padding,
 and a footer bar holds the actions over another hairline. Menu, select and palette rows are one
 sidebar row high, round like sidebar rows, and highlight with the same `surface-hover` fill.

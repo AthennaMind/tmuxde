@@ -2,7 +2,7 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, Ref } from 
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { cx } from "./cx";
 import type { OverlayChangeDetails, OverlayFocus } from "./Dialog";
-import { panel, popupMotion, positioner } from "./overlayStyles";
+import { panel, positioner } from "./overlayStyles";
 
 /** A box to place a popover against, when no element is the anchor. */
 export interface VirtualAnchor {
@@ -71,7 +71,7 @@ export function PopoverContent({
       >
         <BasePopover.Popup
           {...popup}
-          className={cx(panel, popupMotion, "overflow-hidden outline-none", className)}
+          className={cx(panel, "overflow-hidden outline-none", className)}
         >
           {children}
         </BasePopover.Popup>

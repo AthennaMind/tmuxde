@@ -224,7 +224,6 @@ function PaletteDialog() {
           "fixed inset-x-3 z-(--z-modal) flex flex-col overflow-hidden font-chrome outline-none",
           "top-[var(--palette-top)] h-[calc(var(--vv-height,100dvh)_-_var(--palette-top)_-_0.75rem)] [--palette-top:calc(var(--vv-offset-top,0px)_+_max(0.75rem,env(safe-area-inset-top)))]",
           "sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:h-[min(32rem,calc(100dvh_-_4rem))] sm:w-[40rem] sm:max-w-[calc(100vw-3rem)] sm:-translate-x-1/2 sm:-translate-y-1/2",
-          "transition-[opacity,scale] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         <CommandRoot loop onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">

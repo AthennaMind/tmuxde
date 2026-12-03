@@ -12,7 +12,7 @@ export interface PanelProps {
 
 /**
  * A floating panel that is part of the page rather than a popup, such as
- * the transfer queue. Same fill, edge, radius and shadow as every overlay.
+ * the transfer queue. Same fill, edge and radius as every overlay.
  */
 export function Panel({ children, className, ...props }: PanelProps) {
   return (
