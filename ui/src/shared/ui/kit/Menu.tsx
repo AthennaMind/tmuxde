@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { cx } from "./cx";
 import type { OverlayChangeDetails, OverlayFocus } from "./Dialog";
 import {
+  listBackdrop,
   listItem,
   listItemTone,
   listLabel,
@@ -64,6 +65,7 @@ export function MenuContent({
 }: MenuContentProps) {
   return (
     <BaseMenu.Portal>
+      <BaseMenu.Backdrop className={listBackdrop} />
       <BaseMenu.Positioner className={positioner} side={side} align={align} sideOffset={4}>
         <BaseMenu.Popup
           finalFocus={finalFocus}

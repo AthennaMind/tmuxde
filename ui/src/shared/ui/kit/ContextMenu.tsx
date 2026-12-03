@@ -3,6 +3,7 @@ import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu";
 import { cx } from "./cx";
 import type { OverlayChangeDetails, OverlayFocus } from "./Dialog";
 import {
+  listBackdrop,
   listPanel,
   menuWidth,
   panel,
@@ -52,6 +53,7 @@ export function ContextMenuContent({
 }: ContextMenuContentProps) {
   return (
     <BaseContextMenu.Portal>
+      <BaseContextMenu.Backdrop className={listBackdrop} />
       <BaseContextMenu.Positioner className={positioner}>
         <BaseContextMenu.Popup
           finalFocus={finalFocus}

@@ -45,6 +45,14 @@ export const closeCorner = "absolute end-2 top-2 pointer-coarse:end-0 pointer-co
 /** Positioned wrapper of an anchored popup. It carries the stacking step. */
 export const positioner = "z-(--z-modal) outline-none data-anchor-hidden:invisible";
 
+/**
+ * Clear layer under an open menu or select, on the same stacking step. A
+ * press outside the list lands here and only closes it, even over a panel
+ * or a pinned control that has a z-index of its own. It lets presses
+ * through while the list fades out.
+ */
+export const listBackdrop = "fixed inset-0 z-(--z-modal) data-ending-style:pointer-events-none";
+
 /** Fade and slight scale for a popup anchored to a trigger or the pointer. */
 export const popupMotion =
   "origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out " +

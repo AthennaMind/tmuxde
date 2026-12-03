@@ -3,7 +3,15 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 import { controlFrame, controlSize, type ControlSize } from "./controlStyles";
 import { cx } from "./cx";
-import { listItem, listItemTone, listPanel, panel, popupMotion, positioner } from "./overlayStyles";
+import {
+  listBackdrop,
+  listItem,
+  listItemTone,
+  listPanel,
+  panel,
+  popupMotion,
+  positioner,
+} from "./overlayStyles";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -69,6 +77,7 @@ export function Select<T extends string>({
         </BaseSelect.Trigger>
       </div>
       <BaseSelect.Portal>
+        <BaseSelect.Backdrop className={listBackdrop} />
         <BaseSelect.Positioner
           className={positioner}
           sideOffset={6}
