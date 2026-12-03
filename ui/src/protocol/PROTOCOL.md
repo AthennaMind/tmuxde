@@ -3,7 +3,7 @@
 Every message between the browser and the tmuxde server, as defined in
 `ui/src/protocol`, imported as `@/protocol`.
 
-`client-messages.ts` and `server-messages.ts` hold Zod discriminated unions,
+`clientMessages.ts` and `serverMessages.ts` hold Zod discriminated unions,
 one JSON object per WebSocket message on `/_relay`. `codec.ts` validates both
 directions. **61** client types and **35** server types, the `repo:*` types
 from `repository.ts` included. The Go server has a hand written
@@ -497,7 +497,7 @@ browser.
    samples together set every field, and each optional field is left out by
    one of them.
 5. Handle client messages in `internal/node/local/router.go`.
-6. Handle server messages in `ui/src/features/connection/use-websocket.ts`.
+6. Handle server messages in `ui/src/features/connection/useWebsocket.ts`.
 
 ## Machine routing
 
@@ -524,7 +524,7 @@ file through bounded agent chunks.
 `POST /file/ticket` takes browser bearer token and JSON body
 `{"path": "<path>", "machine": "<id>"}`. Machine is omitted for local. Answer is
 `{"ticket": "<url safe base64>", "expiresIn": 900}`, validated by
-`file-ticket.ts`. `GET /file?machine=<id>&path=<path>&ticket=<ticket>` then
+`fileTicket.ts`. `GET /file?machine=<id>&path=<path>&ticket=<ticket>` then
 serves that one file without a bearer header until the ticket expires. Video,
 audio and PDF previews load this way, because media elements and frames cannot
 send headers, and Range requests let playback start before the whole file is
@@ -535,7 +535,7 @@ mints another ticket.
 ## User documents
 
 Two JSON documents live on the hub in `TMUXDE_CONFIG_DIR`, beside
-`machines.json`. Agents never see them. `user-documents.ts` holds their Zod
+`machines.json`. Agents never see them. `userDocuments.ts` holds their Zod
 schemas, and `internal/hub/settings` applies the same rules in Go. Shared
 fixtures are `fixtures/http/user-settings.json`, `user-keybindings.json` and
 their `.invalid.json` variants. Both sides parse them in their tests.

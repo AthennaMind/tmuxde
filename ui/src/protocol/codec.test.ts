@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ClientMessage } from "./client-messages";
-import type { ServerMessage } from "./server-messages";
-import { ServerMessage as ServerMessageSchema } from "./server-messages";
+import type { ClientMessage } from "./clientMessages";
+import type { ServerMessage } from "./serverMessages";
+import { ServerMessage as ServerMessageSchema } from "./serverMessages";
 import {
   deserializeClientMessage,
   deserializeServerMessage,

@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { router } from "@/app/router";
-import { installContextMenuPolicy } from "@/app/context-menu-policy";
+import { installContextMenuPolicy } from "@/app/contextMenuPolicy";
 import { installDesktopLinks, installDesktopWindowDrag } from "@/shared/desktop";
 import "@/app/globals.css";
 

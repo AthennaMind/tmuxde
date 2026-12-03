@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClientMessage } from "@/protocol";
-import type { CaptureHandlers } from "./dictation-audio";
+import type { CaptureHandlers } from "./dictationAudio";
 
 type StatusHandler = (status: string) => void;
 
@@ -21,11 +21,11 @@ let microphoneSignal: AbortSignal | null = null;
 const capture = { stop: vi.fn(async () => {}), abort: vi.fn() };
 let openMicrophone: () => Promise<typeof capture> = async () => capture;
 
-vi.mock("@/features/connection/use-websocket", () => ({ getRelayClient: () => client }));
-vi.mock("@/features/terminal/terminal-handle", () => ({
+vi.mock("@/features/connection/useWebsocket", () => ({ getRelayClient: () => client }));
+vi.mock("@/features/terminal/terminalHandle", () => ({
   getTerminalHandle: () => terminal,
 }));
-vi.mock("./dictation-audio", () => ({
+vi.mock("./dictationAudio", () => ({
   MicrophoneError: class MicrophoneError extends Error {},
   pcmToBase64: (pcm: Int16Array) => `pcm${pcm[0]}`,
   startCapture: (h: CaptureHandlers, signal: AbortSignal) => {
@@ -36,14 +36,14 @@ vi.mock("./dictation-audio", () => ({
 }));
 
 const dictation = await import("./dictation");
-const { useConnectionStore } = await import("@/features/connection/connection-store");
-const { useSessionStore } = await import("@/features/session/session-store");
-const { usePaneStore } = await import("@/features/panes/pane-store");
-const { useDictationStore } = await import("./dictation-store");
-const { useAlertStore } = await import("@/shared/alert-store");
-const { useUiStore } = await import("@/features/workspace/ui-store");
+const { useConnectionStore } = await import("@/features/connection/connectionStore");
+const { useSessionStore } = await import("@/features/session/sessionStore");
+const { usePaneStore } = await import("@/features/panes/paneStore");
+const { useDictationStore } = await import("./dictationStore");
+const { useAlertStore } = await import("@/shared/alertStore");
+const { useUiStore } = await import("@/features/workspace/uiStore");
 const { noteEnteredCopyMode, resetCopyModeBeliefForTests } =
-  await import("@/features/terminal/copy-mode-belief");
+  await import("@/features/terminal/copyModeBelief");
 
 const status = () => useDictationStore.getState().status;
 const alerts = () => useAlertStore.getState().alerts.map((a) => a.message);
@@ -238,7 +238,7 @@ describe("dictation", () => {
   });
 
   it("cancels the session when the microphone is refused", async () => {
-    const { MicrophoneError } = await import("./dictation-audio");
+    const { MicrophoneError } = await import("./dictationAudio");
     openMicrophone = async () => {
       throw new MicrophoneError("Microphone blocked");
     };

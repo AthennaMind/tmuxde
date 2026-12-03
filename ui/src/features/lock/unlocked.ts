@@ -1,4 +1,4 @@
-import { wipe } from "./lock-envelope";
+import { wipe } from "./lockEnvelope";
 
 /**
  * The only place an unlocked master key exists.

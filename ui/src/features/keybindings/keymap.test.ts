@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { chordKey, parseChord } from "./chord";
-import { isCommandId } from "./command-ids";
-import { DEFAULT_KEYBINDINGS, DEFAULT_KEYBINDINGS_COUNT } from "./default-keybindings";
+import { isCommandId } from "./commandIds";
+import { DEFAULT_KEYBINDINGS, DEFAULT_KEYBINDINGS_COUNT } from "./defaultKeybindings";
 import { resolveKeymap, type KeybindingEntry, type Keymap } from "./keymap";
 import type { Platform } from "./platform";
-import { shortcutLabel } from "./shortcut-label";
+import { shortcutLabel } from "./shortcutLabel";
 
 function key(text: string, platform: Platform = "other"): string {
   const parsed = parseChord(text, platform);

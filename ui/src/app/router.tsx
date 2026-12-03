@@ -1,12 +1,12 @@
 import { createBrowserRouter } from "react-router";
-import { EntryLayout } from "./auth-layout";
-import { LoginPage } from "./login";
-import { NotFound } from "./not-found";
-import { RootError } from "./root-error";
-import { RootLayout } from "./root-layout";
-import { SessionPage } from "./session";
-import { TerminalLayout } from "./terminal-layout";
-import { TerminalPage } from "./terminal";
+import { EntryLayout } from "./EntryLayout";
+import { LoginPage } from "./LoginPage";
+import { NotFound } from "./NotFound";
+import { RootError } from "./RootError";
+import { RootLayout } from "./RootLayout";
+import { SessionPage } from "./SessionPage";
+import { TerminalLayout } from "./TerminalLayout";
+import { TerminalPage } from "./TerminalPage";
 
 // Client only. The server answers index.html for every app path, and these
 // routes pick the page. /start, /pair and /j are not here. The server

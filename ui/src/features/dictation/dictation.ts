@@ -1,16 +1,16 @@
 import type { ServerMessage } from "@/protocol";
-import { getRelayClient } from "@/features/connection/use-websocket";
-import type { RelayClient } from "@/features/connection/ws-client";
-import { useAlertStore } from "@/shared/alert-store";
-import { isReadOnly, useConnectionStore } from "@/features/connection/connection-store";
-import { useDictationStore } from "./dictation-store";
-import { usePaneStore } from "@/features/panes/pane-store";
-import { useSessionStore } from "@/features/session/session-store";
-import { useUiStore } from "@/features/workspace/ui-store";
-import { getTerminalHandle, type TerminalHandle } from "@/features/terminal/terminal-handle";
-import { believedInCopyMode } from "@/features/terminal/copy-mode-belief";
-import { useTerminalInput } from "@/features/terminal/terminal-input";
-import { startCapture, pcmToBase64, MicrophoneError, type Capture } from "./dictation-audio";
+import { getRelayClient } from "@/features/connection/useWebsocket";
+import type { RelayClient } from "@/features/connection/wsClient";
+import { useAlertStore } from "@/shared/alertStore";
+import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
+import { useDictationStore } from "./dictationStore";
+import { usePaneStore } from "@/features/panes/paneStore";
+import { useSessionStore } from "@/features/session/sessionStore";
+import { useUiStore } from "@/features/workspace/uiStore";
+import { getTerminalHandle, type TerminalHandle } from "@/features/terminal/terminalHandle";
+import { believedInCopyMode } from "@/features/terminal/copyModeBelief";
+import { useTerminalInput } from "@/features/terminal/terminalInput";
+import { startCapture, pcmToBase64, MicrophoneError, type Capture } from "./dictationAudio";
 import {
   insertIntoField,
   isTextField,
@@ -18,7 +18,7 @@ import {
   sanitizeDictation,
   textBeforeCaret,
   type TextField,
-} from "./dictation-text";
+} from "./dictationText";
 
 /**
  * Talk, and the words land where you were typing.

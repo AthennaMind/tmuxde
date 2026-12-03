@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ClientMessage } from "./client-messages";
-import { ServerMessage } from "./server-messages";
+import { ClientMessage } from "./clientMessages";
+import { ServerMessage } from "./serverMessages";
 
 // Shared wire fixtures. The Go server tests read the same files.
 // Each file holds a JSON array of samples for one message type.

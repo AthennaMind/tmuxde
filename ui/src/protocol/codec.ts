@@ -1,5 +1,5 @@
-import { ClientMessage } from "./client-messages";
-import { ServerMessage } from "./server-messages";
+import { ClientMessage } from "./clientMessages";
+import { ServerMessage } from "./serverMessages";
 
 export function serialize(msg: ClientMessage | ServerMessage): string {
   return JSON.stringify(msg);

@@ -101,13 +101,17 @@
     {
       "files": ["src/**/*.{ts,tsx}"],
       "rules": {
+        "unicorn/filename-case": [
+          "error",
+          { "cases": { "camelCase": true, "pascalCase": true }, "ignore": ["^vite-env\\.d\\.ts$"] }
+        ],
         "no-restricted-globals": [
           "error",
           {
             "globals": [
               {
                 "name": "fetch",
-                "message": "Use the helpers in features/connection and features/files/file-url. A direct fetch needs an inline disable with its reason."
+                "message": "Use the helpers in features/connection and features/files/fileUrl. A direct fetch needs an inline disable with its reason."
               }
             ],
             "checkGlobalObject": true

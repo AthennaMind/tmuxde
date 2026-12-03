@@ -1,12 +1,12 @@
 export * from "./types";
-export * from "./client-messages";
-export * from "./server-messages";
+export * from "./clientMessages";
+export * from "./serverMessages";
 export * from "./codec";
 export * from "./repository";
-export * from "./terminal-search";
-export * from "./user-documents";
+export * from "./terminalSearch";
+export * from "./userDocuments";
 
-export * from "./terminal-preview";
-export { TerminalPreviewFrameMessage } from "./server-messages";
+export * from "./terminalPreview";
+export { TerminalPreviewFrameMessage } from "./serverMessages";
 
-export type { FileDocument } from "./file-edit";
+export type { FileDocument } from "./fileEdit";

@@ -62,7 +62,7 @@
    * are only ever backgrounds. `--brand-contrast` is whatever text goes on
    * `--brand`, which is near-white here and near-black in the dark scheme.
    *
-   * Every pair below is asserted in `theme-contrast.test.ts`. Do not eyeball a
+   * Every pair below is asserted in `themeContrast.test.ts`. Do not eyeball a
    * change to these; run the test.
    */
   --brand: oklch(0.5 0.14 132);
@@ -187,7 +187,7 @@
      fill on its own menu measured 1.00:1. Keyboard focus in every menu was
      invisible. `--surface-hover` is 1.21:1 dark and 1.22:1 light on the
      menu, the step the pane grid cells use. Asserted in
-     `theme-contrast.test.ts`. */
+     `themeContrast.test.ts`. */
   --accent: var(--surface-hover);
   --accent-foreground: var(--text-strong);
   --destructive: var(--signal-failed);
@@ -203,7 +203,7 @@
 
      The general rule holds and is worth stating: destructive is mid-lightness
      in both schemes, so its text has to flip with the scheme rather than being
-     pinned to one end. Asserted per scheme in `theme-contrast.test.ts`. */
+     pinned to one end. Asserted per scheme in `themeContrast.test.ts`. */
   --destructive-foreground: var(--text-inverse);
   /* Known-failing and deliberately unchanged: `--line` against the surfaces is
      1.41:1 light / 1.31:1 dark, below the 3:1 WCAG 1.4.11 floor for a control
@@ -211,7 +211,7 @@
      app, and the fix is a separate stronger token for *control* borders —
      `--line-strong` exists but is not what shadcn's `--border` maps to. That is
      a design decision, not a bug fix, so it is recorded rather than smuggled in
-     here. `theme-contrast.test.ts` documents the same thing. */
+     here. `themeContrast.test.ts` documents the same thing. */
   --border: var(--line);
   --input: var(--line);
   --ring: var(--brand);

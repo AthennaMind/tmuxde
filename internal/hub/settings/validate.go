@@ -16,7 +16,7 @@ const MaxEntries = 512
 // MaxChordLength caps a key or mac chord.
 const MaxChordLength = 64
 
-// Patterns shared with ui/src/protocol/user-documents.ts. A settings key
+// Patterns shared with ui/src/protocol/userDocuments.ts. A settings key
 // is two or more dotted camelCase parts. A command id is the same with an
 // optional leading -, which removes a default binding.
 var (

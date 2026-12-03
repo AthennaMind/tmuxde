@@ -1,5 +1,5 @@
 import { chordKey, parseChord, type Chord } from "./chord";
-import { isCommandId, type CommandId } from "./command-ids";
+import { isCommandId, type CommandId } from "./commandIds";
 import type { Platform } from "./platform";
 
 /**
