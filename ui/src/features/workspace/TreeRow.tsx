@@ -171,8 +171,8 @@ export function TreeRow({
   return (
     <div
       className={cx(
-        "group/row relative flex items-center gap-0.5 rounded-md pe-0.5 text-ui-md",
-        row.description ? "min-h-11 py-1" : "h-7",
+        "group/row relative flex items-center gap-0.5 rounded-control pe-0.5 text-ui-md",
+        row.description ? "min-h-11 py-1" : "h-row",
         "has-[[data-tree-row]:focus-visible]:ring-2 has-[[data-tree-row]:focus-visible]:ring-brand",
         row.selected || row.selection ? "bg-surface-hover" : "hover:bg-surface-hover/50",
         row.muted && !row.selected
@@ -254,7 +254,7 @@ export function TreeRow({
           }}
           onDoubleClick={row.doubleClick}
           onKeyDown={handleKey}
-          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-0.5 text-start outline-none"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-control ps-0.5 text-start outline-none"
         >
           {row.prefix !== undefined && (
             <span className="min-w-3 shrink-0 text-end text-xs tabular-nums text-text-muted">

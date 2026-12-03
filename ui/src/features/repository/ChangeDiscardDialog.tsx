@@ -46,7 +46,7 @@ export function ChangeDiscardDialog({
       closeOnConfirm={false}
       onConfirm={onConfirm}
     >
-      <ul className="max-h-48 overflow-auto text-sm">
+      <ul className="max-h-48 overflow-auto rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 font-chrome text-ui-md">
         {target.entries.map((entry) => (
           <li key={entry.path} className="break-all">
             {entry.path}
@@ -54,12 +54,12 @@ export function ChangeDiscardDialog({
         ))}
       </ul>
       {pending && (
-        <p role="status" className="text-sm text-text-muted">
+        <p role="status" className="text-ui-md text-text-muted">
           {completed} of {target.entries.length} files changed
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-signal-failed">
+        <p role="alert" className="text-ui-md text-signal-failed">
           {completed > 0 && `${completed} of ${target.entries.length} files changed. `}
           {error} Refresh Changes before trying again.
         </p>

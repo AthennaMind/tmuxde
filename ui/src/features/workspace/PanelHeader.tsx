@@ -1,6 +1,6 @@
 import { PanelLeftClose } from "lucide-react";
 import { useShortcutTitle } from "@/features/keybindings/shortcutLabel";
-import { cx } from "@/shared/ui/kit";
+import { IconButton, cx, type IconType } from "@/shared/ui/kit";
 import { useUiStore } from "./uiStore";
 
 /**
@@ -24,7 +24,12 @@ export function PanelHeader({
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const hideLabel = useShortcutTitle("Hide sidebar", "sidebar.toggle");
   return (
-    <div className={cx("flex min-h-11 shrink-0 items-center gap-1 border-b ps-3 pe-1", className)}>
+    <div
+      className={cx(
+        "flex min-h-bar shrink-0 items-center gap-1 border-b border-line ps-3 pe-1.5",
+        className,
+      )}
+    >
       <h2 className="min-w-0 flex-1 truncate font-chrome text-ui-md font-medium">{title}</h2>
       {children}
       {showSidebarToggle && (
@@ -34,61 +39,31 @@ export function PanelHeader({
   );
 }
 
+/** Icon button in a panel header row: the kit's ghost square, titled. */
 export function PanelIconButton({
   label,
-  icon: Icon,
+  icon,
   onClick,
   disabled,
   pressed,
   spinning,
 }: {
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: IconType;
   onClick: () => void;
   disabled?: boolean;
   pressed?: boolean;
   spinning?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
+    <IconButton
+      label={label}
       title={label}
-      aria-pressed={pressed}
+      icon={icon}
+      pressed={pressed}
       disabled={disabled}
+      spinning={spinning}
       onClick={onClick}
-      className={cx(
-        "flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-40",
-        pressed ? "bg-surface-hover text-text" : "text-text-muted",
-      )}
-    >
-      <Icon className={cx("h-4 w-4", spinning && "animate-spin motion-reduce:animate-none")} />
-    </button>
-  );
-}
-
-/** Icon button in the header row of a main-area tab. Children are the icon. */
-export function HeaderButton({
-  label,
-  pressed,
-  onClick,
-  children,
-}: {
-  label: string;
-  pressed?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={pressed}
-      title={label}
-      onClick={onClick}
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand aria-pressed:bg-surface-hover aria-pressed:text-text"
-    >
-      {children}
-    </button>
+    />
   );
 }

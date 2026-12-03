@@ -134,6 +134,7 @@ function EditorMarkers({ path, editor }: { path: string; editor: Monaco.IStandal
       {anchor && (
         <Button
           size="xs"
+          elevated
           className="absolute z-10"
           style={anchor}
           onMouseDown={(e) => e.preventDefault()}

@@ -59,7 +59,7 @@ export function DictationIndicator() {
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[var(--z-banner)] flex justify-center px-4">
-      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface-base py-1 pe-1 ps-3 font-chrome shadow-md">
+      <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface-base py-1 pe-1 ps-3 font-chrome shadow-float">
         {status === "listening" && <LevelMeter level={level} />}
         <span role="status" className="text-xs font-medium text-text">
           {label}

@@ -216,9 +216,9 @@ function PaneCard({
       title={name}
       onClick={onOpen}
       disabled={!machine.connected}
-      className="group block w-full min-w-0 rounded-xl text-start disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+      className="group block w-full min-w-0 rounded-panel text-start disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
     >
-      <div className="rounded-xl">
+      <div className="rounded-panel">
         <LivePreview
           machineId={machine.machine.id}
           session={session.session.name}

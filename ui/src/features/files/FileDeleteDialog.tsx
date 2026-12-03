@@ -82,7 +82,7 @@ export function FileDeleteDialog({
       closeOnConfirm={false}
       onConfirm={() => void remove()}
     >
-      <ul className="max-h-48 overflow-auto text-sm">
+      <ul className="max-h-48 overflow-auto rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 font-chrome text-ui-md">
         {target.entries.map((entry) => (
           <li key={entry.path} className="break-all">
             {entry.path}
@@ -90,7 +90,7 @@ export function FileDeleteDialog({
         ))}
       </ul>
       {error && (
-        <p role="alert" className="text-sm text-signal-failed">
+        <p role="alert" className="text-ui-md text-signal-failed">
           {deleted > 0 ? `${deleted} of ${target.entries.length} items deleted. ` : ""}
           {error} Refresh folder before trying again.
         </p>

@@ -9,7 +9,7 @@ import { useSettingsStore } from "@/features/settings/settingsStore";
 import { relativeFile } from "@/features/files/quickOpenStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { isMobileViewport } from "@/shared/mobileQuery";
-import { CommandItem, CommandList } from "@/shared/ui/kit";
+import { CommandItem, CommandList, TextInput } from "@/shared/ui/kit";
 import { useQuickOpenQuery } from "./useQuickOpenQuery";
 import { usePalette } from "./paletteContext";
 import { ContextLine, Highlight, PaletteEmpty, PaletteFooter } from "./PalettePrimitives";
@@ -146,7 +146,7 @@ function CodeResults({
 
   return (
     <>
-      <div className="grid shrink-0 grid-cols-2 gap-2 border-b px-4 py-2">
+      <div className="grid shrink-0 grid-cols-2 gap-2 border-b border-line px-3 py-2">
         {[
           {
             label: "Include files",
@@ -161,24 +161,24 @@ function CodeResults({
             placeholder: "vendor/**, *.test.*",
           },
         ].map((filter) => (
-          <label key={filter.label} className="min-w-0 text-xs text-text-muted">
-            {filter.label}
-            <input
-              value={filter.value}
-              onChange={(event) => filter.change(event.target.value)}
-              onKeyDown={(event) => {
-                if (["Enter", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key))
-                  event.stopPropagation();
-              }}
-              placeholder={filter.placeholder}
-              maxLength={512}
-              autoComplete="off"
-              spellCheck={false}
-              className="mt-1 min-h-11 w-full rounded-md border bg-surface-base px-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-brand"
-            />
-          </label>
+          <TextInput
+            key={filter.label}
+            label={filter.label}
+            size="sm"
+            monospace
+            value={filter.value}
+            onChange={(event) => filter.change(event.target.value)}
+            onKeyDown={(event) => {
+              if (["Enter", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key))
+                event.stopPropagation();
+            }}
+            placeholder={filter.placeholder}
+            maxLength={512}
+            autoComplete="off"
+            spellCheck={false}
+          />
         ))}
-        <p className="col-span-2 text-xs text-text-muted">
+        <p className="col-span-2 font-sans text-ui-sm text-text-muted">
           Comma-separated patterns. * matches names. ** includes folders. Untracked files follow Git
           ignore rules.
         </p>
@@ -192,10 +192,10 @@ function CodeResults({
               onSelect={() => open(match)}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs text-text-muted" title={match.path}>
+                <span className="block truncate text-ui-sm text-text-muted" title={match.path}>
                   {match.path}:{match.line}
                 </span>
-                <span className="block truncate whitespace-pre font-mono text-sm">
+                <span className="block truncate whitespace-pre font-mono text-ui-md">
                   <Highlight text={match.preview} ranges={[[match.matchStart, match.matchEnd]]} />
                 </span>
               </span>
@@ -211,7 +211,7 @@ function CodeResults({
           </PaletteEmpty>
         )}
         {result?.truncated && !!result.matches.length && (
-          <p role="status" className="px-3 py-2 text-xs text-text-muted">
+          <p role="status" className="px-2 py-2 text-ui-sm text-text-muted">
             Partial results. Scan limits or skipped files left content unsearched. Narrow file
             filters.
           </p>

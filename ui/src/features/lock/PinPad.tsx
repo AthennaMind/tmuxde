@@ -71,8 +71,8 @@ export function PinPad({
           <span
             key={i}
             className={cx(
-              "h-3.5 w-3.5 rounded-full border transition-colors",
-              i < value.length ? "border-brand bg-brand" : "border-line bg-transparent",
+              "size-3 rounded-full border transition-colors",
+              i < value.length ? "border-brand bg-brand" : "border-line-strong bg-transparent",
             )}
           />
         ))}

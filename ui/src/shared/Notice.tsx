@@ -12,7 +12,7 @@ export function Notice({
     <p
       role={error ? "alert" : "status"}
       className={cx(
-        "px-4 py-6 text-sm leading-relaxed",
+        "px-4 py-6 text-ui-md leading-relaxed",
         error ? "text-signal-failed" : "text-text-muted",
       )}
     >

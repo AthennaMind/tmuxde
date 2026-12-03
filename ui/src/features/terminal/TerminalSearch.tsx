@@ -45,7 +45,7 @@ export function TerminalSearch({
   return (
     <div
       className={cx(
-        "flex items-center gap-1 rounded-md border bg-surface-base px-2 py-1 shadow-sm",
+        "flex items-center gap-1 rounded-control border border-line bg-surface-panel px-2 py-1 shadow-float",
         className,
       )}
     >

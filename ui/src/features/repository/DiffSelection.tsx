@@ -82,6 +82,7 @@ export function DiffSelection({
       {selected && (
         <Button
           size="xs"
+          elevated
           className="absolute z-10"
           style={{ left: selected.left, top: selected.top }}
           onMouseDown={(e) => e.preventDefault()}

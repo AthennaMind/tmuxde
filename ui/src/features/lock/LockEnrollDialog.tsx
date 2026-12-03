@@ -1,13 +1,14 @@
 import { useState } from "react";
 import {
   Button,
+  Callout,
   Dialog,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  RadioList,
   Spinner,
-  cx,
   toast,
 } from "@/shared/ui/kit";
 import { Fingerprint, ShieldAlert } from "lucide-react";
@@ -139,36 +140,25 @@ export function LockEnrollDialog({
             </DialogDescription>
           </DialogHeader>
 
-          <p className="flex items-start gap-2 rounded-md border border-signal-blocked/40 bg-signal-blocked/10 p-3 text-sm text-text">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>
-              <strong>There is no way to reset this PIN.</strong> Forget it and this browser has to
-              sign in again with the relay token. Nothing on the machine is lost.
-            </span>
-          </p>
+          <Callout tone="warning" icon={ShieldAlert}>
+            <strong className="font-semibold">There is no way to reset this PIN.</strong> Forget it
+            and this browser has to sign in again with the relay token. Nothing on the machine is
+            lost.
+          </Callout>
 
-          <div className="space-y-2">
-            {PIN_LENGTHS.map((option) => (
-              <button
-                key={option.digits}
-                type="button"
-                onClick={() => {
-                  setLength(option.digits);
-                  setPin("");
-                }}
-                aria-pressed={length === option.digits}
-                className={cx(
-                  "flex w-full items-baseline gap-3 rounded-md border p-3 text-left",
-                  length === option.digits
-                    ? "border-brand bg-brand/10"
-                    : "border-line hover:bg-surface-hover",
-                )}
-              >
-                <span className="text-sm font-medium">{option.digits} digits</span>
-                <span className="text-xs text-text-muted">{option.note}</span>
-              </button>
-            ))}
-          </div>
+          <RadioList
+            aria-label="PIN length"
+            value={length}
+            onChange={(digits) => {
+              setLength(digits);
+              setPin("");
+            }}
+            options={PIN_LENGTHS.map((option) => ({
+              value: option.digits,
+              label: `${option.digits} digits`,
+              description: option.note,
+            }))}
+          />
 
           <PinPad
             length={length}
@@ -197,7 +187,7 @@ export function LockEnrollDialog({
             autoFocus
           />
           {busy && (
-            <p className="flex items-center justify-center gap-2 text-sm text-text-muted">
+            <p className="flex items-center justify-center gap-2 text-ui-md text-text-muted">
               <Spinner />
               Encrypting your keys…
             </p>
@@ -218,11 +208,11 @@ export function LockEnrollDialog({
 
           {support === "available" ? (
             <>
-              <p className="rounded-md border border-line bg-surface-panel/40 p-3 text-sm text-text-muted">
-                <strong className="text-text">You will be asked twice.</strong> Creating the passkey
-                and reading its key are two separate prompts — that is how the standard works, not a
-                bug.
-              </p>
+              <Callout>
+                <strong className="font-semibold">You will be asked twice.</strong> Creating the
+                passkey and reading its key are two separate prompts — that is how the standard
+                works, not a bug.
+              </Callout>
               <DialogFooter align="between">
                 <Button variant="ghost" onClick={finish} disabled={busy}>
                   Not now
@@ -240,7 +230,7 @@ export function LockEnrollDialog({
             </>
           ) : (
             <>
-              <p className="text-sm text-text-muted">
+              <p className="text-ui-md text-text-muted">
                 {support === "insecure-context"
                   ? "Passkeys need HTTPS. Open your local HTTPS address to add one."
                   : "This browser does not support passkeys."}{" "}

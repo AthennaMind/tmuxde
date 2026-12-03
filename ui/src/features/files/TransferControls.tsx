@@ -1,6 +1,6 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Download, Upload, X } from "lucide-react";
-import { Button, ConfirmDialog, IconButton } from "@/shared/ui/kit";
+import { Button, ConfirmDialog, IconButton, Panel } from "@/shared/ui/kit";
 import { machineId } from "@/features/connection/machineContext";
 import { uploadLimit } from "./fileUpload";
 import { formatFileSize } from "./fileUtils";
@@ -113,7 +113,7 @@ export function UploadControl({
           setConfirmOpen(false);
         }}
       >
-        <ul className="max-h-48 overflow-auto text-sm">
+        <ul className="max-h-48 overflow-auto rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 font-chrome text-ui-md">
           {files.map((file, index) => (
             <li key={index} className="flex gap-2 py-1">
               <span className="min-w-0 flex-1 truncate">{file.name}</span>
@@ -122,7 +122,7 @@ export function UploadControl({
           ))}
         </ul>
         {oversized && (
-          <p role="alert" className="text-sm text-signal-failed">
+          <p role="alert" className="text-ui-md text-signal-failed">
             Choose files no larger than {limitLabel}.
           </p>
         )}
@@ -140,14 +140,14 @@ export function TransferPanel() {
   ).length;
 
   return (
-    <section
+    <Panel
       aria-label="File transfers"
-      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3 z-[var(--z-panel)] w-[min(24rem,calc(100vw-1.5rem))] rounded-lg border bg-surface-panel text-text shadow-lg md:bottom-3"
+      className="fixed right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-(--z-panel) w-[min(24rem,calc(100vw-1.5rem))] md:bottom-3"
     >
-      <div className="flex items-center gap-2 px-3 py-1">
+      <div className="flex min-h-bar items-center gap-2 ps-3 pe-1.5">
         <button
           type="button"
-          className="min-h-10 flex-1 text-left text-sm font-medium"
+          className="min-h-row flex-1 rounded-control text-left font-chrome text-ui-md font-semibold text-text-strong"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
@@ -158,7 +158,7 @@ export function TransferPanel() {
         </Button>
       </div>
       {expanded && (
-        <ul className="max-h-64 overflow-auto border-t">
+        <ul className="max-h-64 divide-y divide-line-subtle overflow-auto border-t border-line">
           {transfers.map((item) => {
             const busy = item.state === "running" || item.state === "queued";
             const name = item.path.split("/").pop();
@@ -170,15 +170,18 @@ export function TransferPanel() {
                   : "Uploaded"
                 : item.state;
             return (
-              <li key={item.id} className="border-b px-3 py-2 last:border-0">
+              <li key={item.id} className="px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-sm" title={item.path}>
+                  <Icon className="size-4 shrink-0 text-text-muted" aria-hidden />
+                  <span
+                    className="min-w-0 flex-1 truncate font-chrome text-ui-md"
+                    title={item.path}
+                  >
                     {name}
                   </span>
                   {busy && (
                     <IconButton
-                      size="lg"
+                      size="sm"
                       icon={X}
                       label={`Cancel ${name}`}
                       onClick={() => cancelTransfer(item.id)}
@@ -186,7 +189,7 @@ export function TransferPanel() {
                   )}
                 </div>
                 <p
-                  className="truncate text-xs text-text-muted"
+                  className="truncate text-ui-sm text-text-muted"
                   title={`${item.machineName}: ${item.path}`}
                 >
                   {item.machineName} · <span role="status">{status}</span>
@@ -199,19 +202,19 @@ export function TransferPanel() {
                       max={item.total || undefined}
                       value={item.total ? item.bytes : undefined}
                     />
-                    <p className="text-xs tabular-nums text-text-muted">
+                    <p className="text-ui-sm tabular-nums text-text-muted">
                       {formatFileSize(item.bytes)}
                       {item.total ? ` / ${formatFileSize(item.total)}` : ""}
                     </p>
                   </>
                 )}
                 {item.state === "failed" && (
-                  <p role="alert" className="mt-1 text-xs text-signal-failed">
+                  <p role="alert" className="mt-1 text-ui-sm text-signal-failed">
                     {item.error}
                   </p>
                 )}
                 {item.state === "cancelled" && item.direction === "upload" && (
-                  <p className="mt-1 text-xs text-text-muted">
+                  <p className="mt-1 text-ui-sm text-text-muted">
                     Stopped. Check destination if upload was finishing.
                   </p>
                 )}
@@ -220,6 +223,6 @@ export function TransferPanel() {
           })}
         </ul>
       )}
-    </section>
+    </Panel>
   );
 }

@@ -51,7 +51,7 @@ export function LivePreview({
   return (
     <div
       ref={root}
-      className="relative aspect-video w-full overflow-hidden rounded-xl border border-line bg-surface-base group-hover:border-text-muted group-focus-visible:border-brand"
+      className="relative aspect-video w-full overflow-hidden rounded-panel border border-line bg-surface-base group-hover:border-text-muted group-focus-visible:border-brand"
     >
       {!message && frame && visible && <TerminalScreen frame={frame} readable />}
       {message && (

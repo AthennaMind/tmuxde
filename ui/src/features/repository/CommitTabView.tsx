@@ -6,7 +6,7 @@ import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useMainTabsStore, type CommitTab } from "@/features/workspace/mainTabsStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { CommitDetail } from "./CommitView";
-import { HeaderButton } from "@/features/workspace/PanelHeader";
+import { PanelIconButton } from "@/features/workspace/PanelHeader";
 import { Notice } from "@/shared/Notice";
 import { useRepositoryQuery } from "./useRepositoryQuery";
 import type { RepositoryClient } from "./repositoryRequest";
@@ -38,12 +38,13 @@ export function CommitTabView({ tab, className }: { tab: CommitTab; className?: 
         </span>
         {tab.subject && <span className="shrink-0 font-mono text-xs text-text-muted">{short}</span>}
         <span className="flex-1" />
-        <HeaderButton label="Wrap lines" pressed={wrap} onClick={() => setWrap(!wrap)}>
-          <WrapText className={cx("h-4 w-4", wrap && "text-brand")} />
-        </HeaderButton>
-        <HeaderButton label="Close" onClick={() => closeTab(tab.id)}>
-          <X className="h-4 w-4" />
-        </HeaderButton>
+        <PanelIconButton
+          label="Wrap lines"
+          icon={WrapText}
+          pressed={wrap}
+          onClick={() => setWrap(!wrap)}
+        />
+        <PanelIconButton label="Close" icon={X} onClick={() => closeTab(tab.id)} />
       </div>
       {client && status === "connected" ? (
         <CommitTabBody client={client} tab={tab} wrap={wrap} />

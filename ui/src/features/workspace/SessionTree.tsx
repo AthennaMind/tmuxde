@@ -1270,7 +1270,7 @@ export function SessionTree({
           <div
             ref={chipRef}
             aria-hidden
-            className="pointer-events-none fixed left-0 top-0 z-[var(--z-modal)] flex max-w-72 items-center gap-1.5 rounded-md border bg-surface-panel px-2 py-1 font-chrome text-xs leading-4 text-text shadow-[var(--shadow-float)]"
+            className="pointer-events-none fixed top-0 left-0 z-(--z-modal) flex max-w-72 items-center gap-1.5 rounded-control border border-line bg-surface-panel px-2 py-1 font-chrome text-ui-sm text-text shadow-float"
             style={{ transform: chipAt(paneDrag.x, paneDrag.y) }}
           >
             <DropChip drag={paneDrag} />

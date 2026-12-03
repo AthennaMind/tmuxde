@@ -45,8 +45,7 @@ const fixedKeys = [
   { chords: ["mod+v"], description: "Paste a screenshot as a photo" },
 ];
 
-const HEADING_CLASS =
-  "pt-3 pb-1 text-ui-xs font-semibold uppercase leading-4 tracking-wide text-text-muted";
+const HEADING_CLASS = "pt-3 pb-1 font-chrome text-ui-xs font-medium text-text-muted";
 
 interface ShortcutKey {
   label: string;
@@ -66,17 +65,17 @@ function ShortcutRow({
   note?: string;
 }) {
   return (
-    <li className="flex items-center justify-between gap-4 py-1">
-      <span className="min-w-0 text-sm leading-5 text-text-muted text-pretty">
+    <li className="flex min-h-row items-center justify-between gap-4 py-0.5">
+      <span className="min-w-0 font-chrome text-ui-md text-text text-pretty">
         {description}
-        {note && <span className="text-xs"> · {note}</span>}
+        {note && <span className="text-ui-sm text-text-muted"> · {note}</span>}
       </span>
       <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
         {keys.map((key, index) => (
           <span key={index} className="flex items-center gap-1">
             <Kbd aria-hidden>{key.label}</Kbd>
             <span className="sr-only">{key.speech}</span>
-            {key.note && <span className="text-xs text-text-muted">{key.note}</span>}
+            {key.note && <span className="text-ui-sm text-text-muted">{key.note}</span>}
           </span>
         ))}
       </span>

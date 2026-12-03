@@ -21,7 +21,7 @@ export function CapabilityBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="flex w-full items-center justify-center gap-2 bg-surface-panel px-3 py-1 text-xs font-medium text-text-muted"
+      className="flex w-full items-center justify-center gap-2 border-b border-line bg-surface-panel px-3 py-1 font-chrome text-ui-sm text-text-muted"
     >
       <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden />
       <span className="truncate">Read-only — you can watch this session but not type into it</span>

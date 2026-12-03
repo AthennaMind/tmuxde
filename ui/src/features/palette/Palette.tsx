@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronRight, FileSearch, Loader2, TextSearch, X } from "lucide-react";
+import { CaseSensitive, ChevronRight, FileSearch, TextSearch, X } from "lucide-react";
 import {
+  Badge,
+  Button,
   CommandInput,
   CommandList,
   CommandRoot,
@@ -10,6 +12,7 @@ import {
   DialogRootRaw,
   IconButton,
   Kbd,
+  Spinner,
   cx,
 } from "@/shared/ui/kit";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
@@ -23,7 +26,7 @@ import { closePalette, usePaletteStore, type PalettePrompt } from "./paletteStor
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { searchTerminals, useTerminalSearchStore } from "./terminalSearchStore";
-import { CONTROL_CLASS, PaletteFooter } from "./PalettePrimitives";
+import { PaletteFooter } from "./PalettePrimitives";
 import { PaletteContext } from "./paletteContext";
 import { CommandsMode } from "./CommandsMode";
 import { CodeMode } from "./CodeMode";
@@ -216,27 +219,23 @@ function PaletteDialog() {
           }
           return false;
         }}
+        look="panel"
         className={cx(
-          "fixed inset-x-3 z-(--z-modal) flex flex-col overflow-hidden rounded-[1.375rem] border border-line bg-surface-panel font-sans text-text shadow-float outline-none",
+          "fixed inset-x-3 z-(--z-modal) flex flex-col overflow-hidden font-chrome outline-none",
           "top-[var(--palette-top)] h-[calc(var(--vv-height,100dvh)_-_var(--palette-top)_-_0.75rem)] [--palette-top:calc(var(--vv-offset-top,0px)_+_max(0.75rem,env(safe-area-inset-top)))]",
           "sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:h-[min(32rem,calc(100dvh_-_4rem))] sm:w-[40rem] sm:max-w-[calc(100vw-3rem)] sm:-translate-x-1/2 sm:-translate-y-1/2",
           "transition-[opacity,scale] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none",
         )}
       >
         <CommandRoot loop onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-          <div className="shrink-0 border-b border-text/10">
-            <div className="flex h-14 items-center gap-3 pe-2 ps-4">
+          <div className="shrink-0 border-b border-line">
+            <div className="flex h-12 items-center gap-2.5 ps-3 pe-2">
               {prompt ? (
-                <span className="shrink-0 rounded-md bg-surface-hover px-2 py-1 text-xs font-medium text-text-strong">
-                  {prompt.label}
-                </span>
+                <Badge>{prompt.label}</Badge>
               ) : busy ? (
-                <Loader2
-                  className="size-5 shrink-0 animate-spin text-brand motion-reduce:animate-none"
-                  aria-hidden
-                />
+                <Spinner className="text-brand" />
               ) : (
-                <Icon className="size-5 shrink-0 text-text-muted" aria-hidden />
+                <Icon className="size-4 shrink-0 text-text-muted" aria-hidden />
               )}
               <CommandInput
                 ref={input}
@@ -252,25 +251,16 @@ function PaletteDialog() {
                 enterKeyHint={mode === "terminals" ? "search" : "go"}
               />
               {(mode === "terminals" || mode === "code") && !prompt && (
-                <button
-                  type="button"
-                  aria-pressed={caseSensitive}
-                  aria-label="Match case"
+                <IconButton
+                  icon={CaseSensitive}
+                  label="Match case"
                   title="Match case"
+                  pressed={caseSensitive}
                   onClick={() => {
                     setCaseSensitive((value) => !value);
                     input.current?.focus();
                   }}
-                  className={cx(
-                    "flex size-10 shrink-0 items-center justify-center rounded-xl font-mono text-sm",
-                    CONTROL_CLASS,
-                    caseSensitive
-                      ? "bg-surface-hover text-text-strong"
-                      : "text-text-muted hover:bg-surface-hover hover:text-text",
-                  )}
-                >
-                  Aa
-                </button>
+                />
               )}
               <span className="hidden sm:flex">
                 <Kbd>esc</Kbd>
@@ -283,34 +273,28 @@ function PaletteDialog() {
               <div
                 role="group"
                 aria-label="Search in"
-                className="flex flex-wrap items-center gap-1 px-3 pb-2.5"
+                className="flex flex-wrap items-center gap-1 px-2 pb-2"
               >
                 {MODES.map((entry) => {
                   const active = entry.id === mode;
                   const keys = shortcutLabel(entry.command, keymap);
                   return (
-                    <button
+                    <Button
                       key={entry.id}
-                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      icon={entry.icon}
                       aria-pressed={active}
                       title={keys}
                       onClick={() => setMode(entry.id)}
-                      className={cx(
-                        "flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
-                        CONTROL_CLASS,
-                        active
-                          ? "bg-surface-hover text-text-strong"
-                          : "text-text-muted hover:bg-surface-hover hover:text-text",
-                      )}
                     >
-                      <entry.icon className="size-3.5" aria-hidden />
                       {entry.label}
                       {keys && (
                         <span aria-hidden className="hidden md:flex">
                           <Kbd>{keys}</Kbd>
                         </span>
                       )}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -319,7 +303,7 @@ function PaletteDialog() {
           {prompt ? (
             <>
               <CommandList aria-label={prompt.label}>
-                <p className="px-2 py-4 text-sm text-text-muted">{prompt.hint}</p>
+                <p className="px-2 py-3 font-sans text-ui-md text-text-muted">{prompt.hint}</p>
               </CommandList>
               <PaletteFooter
                 right={[

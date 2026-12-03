@@ -9,7 +9,7 @@ import { useConnectionStore } from "@/features/connection/connectionStore";
 import { commitTabId, useMainTabsStore, type GraphTab } from "@/features/workspace/mainTabsStore";
 import { useRepoChangeCount, useRepoWatch, watchHealthy } from "./repoWatchStore";
 import { useCommitLog } from "./useCommitLog";
-import { HeaderButton } from "@/features/workspace/PanelHeader";
+import { PanelIconButton } from "@/features/workspace/PanelHeader";
 import { GraphList } from "./GraphList";
 import { Notice } from "@/shared/Notice";
 
@@ -129,14 +129,13 @@ export function GraphTabView({
           </span>
         )}
         <span className="flex-1" />
-        <HeaderButton label="Refresh graph" onClick={retry}>
-          <RefreshCw
-            className={cx("h-4 w-4", log.refreshing && "animate-spin motion-reduce:animate-none")}
-          />
-        </HeaderButton>
-        <HeaderButton label="Close" onClick={() => closeTab(tab.id)}>
-          <X className="h-4 w-4" />
-        </HeaderButton>
+        <PanelIconButton
+          label="Refresh graph"
+          icon={RefreshCw}
+          spinning={log.refreshing}
+          onClick={retry}
+        />
+        <PanelIconButton label="Close" icon={X} onClick={() => closeTab(tab.id)} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto font-chrome">
         {!connected ? (

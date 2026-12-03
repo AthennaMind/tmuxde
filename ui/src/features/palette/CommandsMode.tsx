@@ -54,7 +54,6 @@ export function CommandsMode() {
           label: `Run ${command}`,
           detail: "Send to the active terminal",
           icon: <Terminal />,
-          mono: true,
           shortcut: [runKeys],
           run: () => {
             if (sendCommand(command)) finish("terminal");

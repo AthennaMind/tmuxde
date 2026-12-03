@@ -293,7 +293,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
     detail: many ? machineName(entry.machineId) : undefined,
     keywords: ["terminal", "session", machineName(entry.machineId)],
     icon: <SquareTerminal />,
-    mono: true,
     current:
       activeTab === TERMINAL_TAB &&
       entry.machineId === activeMachine &&
@@ -363,7 +362,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         detail: join([many ? machine.name : undefined, plural(entry.windows, "window")]),
         keywords: ["session", "switch", "attach", machine.name],
         icon: <LayoutList />,
-        mono: true,
         current: machine.id === activeMachine && entry.name === session,
         run: () => {
           openMachineSession(machine.id, entry.name);
@@ -396,7 +394,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         detail: join([`window ${window.index}`, plural(window.paneCount, "pane")]),
         keywords: ["window", "switch", String(window.index)],
         icon: <AppWindow />,
-        mono: true,
         current: window.active,
         run: () => {
           runInSession(attached, [{ type: "window:select", id: window.id }]);
@@ -416,7 +413,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         detail: join([`pane ${pane.index}`, pane.path]),
         keywords: ["pane", "switch", String(pane.index)],
         icon: <Square />,
-        mono: true,
         current: pane.id === activePaneId,
         run: () => {
           runInSession(attached, [{ type: "pane:select", id: pane.id }]);
@@ -1073,7 +1069,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         label: command,
         keywords: ["history", "recent"],
         icon: <History />,
-        mono: true,
         run: runShell(command),
       })),
     );

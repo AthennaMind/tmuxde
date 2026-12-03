@@ -4,7 +4,17 @@ import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { useComments, empty } from "./commentStore";
 import { CommentContext, type AgentComment, type CommentImage } from "./commentContext";
 import { CornerDownLeft, Plus, X } from "lucide-react";
-import { Button, Dialog, DialogHeader, DialogTitle } from "@/shared/ui/kit";
+import {
+  Button,
+  Dialog,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  TextArea,
+  controlFrame,
+  controlSize,
+  cx,
+} from "@/shared/ui/kit";
 import { get } from "@/features/connection/relayRegistry";
 import { machineId } from "@/features/connection/machineContext";
 import { useConnectionStore } from "@/features/connection/connectionStore";
@@ -280,21 +290,20 @@ function ScopedComposer({
             </DialogHeader>
             {draft ? (
               <>
-                <div className="truncate font-mono text-xs text-text-muted" title={draft.path}>
+                <div className="truncate font-chrome text-ui-sm text-text-muted" title={draft.path}>
                   {draft.path.split("/").pop()}
                   {draft.diff && ` · ${draft.diff.scope} · ${draft.diff.location}`}
                   {draft.range && `:${draft.range.startLineNumber}-${draft.range.endLineNumber}`}
                 </div>
                 {draft.diff && (
-                  <code className="max-h-16 overflow-auto whitespace-pre-wrap text-xs">
+                  <code className="max-h-16 overflow-auto rounded-control border border-line bg-surface-sunken px-2 py-1 text-ui-sm whitespace-pre-wrap">
                     {draft.diff.text}
                   </code>
                 )}
-                <textarea
+                <TextArea
                   aria-label="Comment"
                   placeholder="Describe a change or paste an image"
                   rows={2}
-                  className="w-full resize-y rounded-xl border bg-surface-base px-3 py-2 text-sm"
                   value={draft.note}
                   onChange={(e) => {
                     setDraft({ ...draft, note: e.target.value });
@@ -305,11 +314,11 @@ function ScopedComposer({
                   <div className="flex flex-wrap gap-2">
                     {draft.images.map((img, i) => (
                       <div key={img.id} className="relative">
-                        <CommentImagePreview file={img.file} className="size-14 rounded-lg" />
+                        <CommentImagePreview file={img.file} className="size-14 rounded-control" />
                         <button
                           type="button"
                           aria-label={`Remove image ${i + 1}`}
-                          className="absolute right-0 top-0 rounded-full border bg-surface-base p-1"
+                          className="absolute top-0 right-0 rounded-full border border-line bg-surface-base p-1"
                           onClick={() => {
                             setDraft({
                               ...draft,
@@ -327,12 +336,12 @@ function ScopedComposer({
                   </div>
                 )}
                 {uploading && (
-                  <p role="status" className="text-xs text-text-muted">
+                  <p role="status" className="text-ui-sm text-text-muted">
                     Preparing image…
                   </p>
                 )}
                 {uploadError && (
-                  <p role="alert" className="text-xs text-signal-failed">
+                  <p role="alert" className="text-ui-sm text-signal-failed">
                     {uploadError}
                   </p>
                 )}
@@ -356,7 +365,7 @@ function ScopedComposer({
                   </Button>
                   {editing && (
                     <button
-                      className="text-xs text-signal-failed underline"
+                      className="font-chrome text-ui-sm text-signal-failed underline"
                       onClick={() => {
                         if (comments.length === 1) setBatchOpen(false);
                         store(comments.filter((c) => c.id !== draft.id));
@@ -367,7 +376,7 @@ function ScopedComposer({
                     </button>
                   )}
                   <button
-                    className="text-xs underline underline-offset-2"
+                    className="font-chrome text-ui-sm underline underline-offset-2"
                     disabled={!next.length && !previousPrompt && !preview}
                     onClick={() => {
                       if (!next.length && !preview) setPreview(previousPrompt ?? null);
@@ -390,7 +399,7 @@ function ScopedComposer({
                         {comments.map((c) => (
                           <li key={c.id}>
                             <button
-                              className="block w-full truncate text-left text-xs underline"
+                              className="block w-full truncate text-left font-chrome text-ui-sm underline"
                               onClick={() => openComment(c)}
                             >
                               Edit {c.path.split("/").pop()}
@@ -405,16 +414,15 @@ function ScopedComposer({
                         ))}
                       </ul>
                     )}
-                    <textarea
+                    <TextArea
                       aria-label="Prompt"
-                      className="max-h-48 rounded-lg border bg-surface-panel p-2 text-xs"
                       rows={5}
                       value={prompt}
                       onChange={(e) => setPreview(e.target.value)}
                     />
                     {comments.length > 0 && (
                       <button
-                        className="justify-self-end text-xs underline"
+                        className="justify-self-end font-chrome text-ui-sm underline"
                         onClick={() => {
                           setBatchOpen(false);
                           store(empty);
@@ -431,10 +439,10 @@ function ScopedComposer({
               <>
                 <ul className="grid gap-2">
                   {comments.map((c) => (
-                    <li key={c.id} className="rounded-lg border p-2">
+                    <li key={c.id} className="space-y-1 rounded-control border border-line p-2">
                       <button
                         type="button"
-                        className="break-all text-left font-mono text-xs underline"
+                        className="break-all text-left font-chrome text-ui-sm underline"
                         disabled={!(c.paneId ?? activePaneId) || (!!c.diff && !c.diff.source)}
                         onClick={() => jump(c)}
                       >
@@ -446,7 +454,7 @@ function ScopedComposer({
                             : ""}
                       </button>
                       {(c.diff?.text || c.snippet) && (
-                        <details className="text-xs text-text-muted">
+                        <details className="text-ui-sm text-text-muted">
                           <summary className="cursor-pointer">Original selection</summary>
                           <pre className="max-h-24 overflow-auto whitespace-pre-wrap">
                             {c.diff?.text ?? c.snippet}
@@ -454,7 +462,7 @@ function ScopedComposer({
                         </details>
                       )}
                       {c.note && (
-                        <p className="whitespace-pre-wrap break-words text-sm">{c.note}</p>
+                        <p className="text-ui-md break-words whitespace-pre-wrap">{c.note}</p>
                       )}
                       {!!c.images.length && (
                         <div className="flex flex-wrap gap-1">
@@ -462,12 +470,12 @@ function ScopedComposer({
                             <CommentImagePreview
                               key={img.id}
                               file={img.file}
-                              className="size-12 rounded"
+                              className="size-12 rounded-control"
                             />
                           ))}
                         </div>
                       )}
-                      <div className="flex gap-3 text-xs">
+                      <div className="flex gap-3 font-chrome text-ui-sm">
                         <button onClick={() => openComment(c)}>Edit</button>
                         <button
                           className="text-signal-failed"
@@ -484,11 +492,11 @@ function ScopedComposer({
                   ))}
                 </ul>
                 <details>
-                  <summary className="cursor-pointer text-sm">Review prompt</summary>
-                  <textarea
+                  <summary className="cursor-pointer font-chrome text-ui-md">Review prompt</summary>
+                  <TextArea
                     aria-label="Batch prompt"
                     rows={5}
-                    className="mt-1 w-full rounded-lg border bg-surface-base p-2 text-sm"
+                    className="mt-1"
                     value={prompt}
                     onChange={(e) => setPreview(e.target.value)}
                   />
@@ -497,7 +505,7 @@ function ScopedComposer({
             )}
             <select
               aria-label="Destination pane"
-              className="w-full truncate rounded-lg border bg-surface-base px-2 py-1.5 text-sm"
+              className={cx(controlFrame, controlSize.md, "truncate")}
               value={pane ? targetKey(pane) : ""}
               onChange={(e) => setTarget(e.target.value)}
             >
@@ -511,19 +519,19 @@ function ScopedComposer({
               ))}
             </select>
             {deliveryError && (
-              <p role="alert" className="text-sm text-signal-failed">
+              <p role="alert" className="text-ui-md text-signal-failed">
                 {deliveryError}
               </p>
             )}
             {prompt.length > 32768 && <p role="alert">Shorten prompt to 32768 characters.</p>}
-            <div className="flex justify-end gap-2">
-              <Button size="sm" disabled={!canSend} onClick={() => send(false)}>
+            <DialogFooter>
+              <Button disabled={!canSend} onClick={() => send(false)}>
                 Paste only
               </Button>
-              <Button size="sm" variant="primary" disabled={!canSend} onClick={() => send(true)}>
+              <Button variant="primary" disabled={!canSend} onClick={() => send(true)}>
                 Paste and Enter <CornerDownLeft size={14} />
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Dialog>

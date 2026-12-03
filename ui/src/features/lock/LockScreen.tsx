@@ -126,11 +126,11 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   return (
     <div className="flex min-h-[var(--app-height)] flex-col items-center justify-center gap-6 bg-surface-base px-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-panel">
-          <Lock className="h-5 w-5 text-text-muted" aria-hidden />
+        <span className="flex size-11 items-center justify-center rounded-panel border border-line bg-surface-panel">
+          <Lock className="size-5 text-text-muted" aria-hidden />
         </span>
-        <h1 className="text-lg font-medium text-text">Locked</h1>
-        <p className="max-w-xs text-sm text-text-muted">
+        <h1 className="text-ui-xl">Locked</h1>
+        <p className="max-w-xs text-ui-md text-text-muted">
           Your keys are encrypted on this device. Nothing on the machine was stopped — your sessions
           are still running.
         </p>
@@ -147,13 +147,13 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
           autoFocus
         />
         {busy && (
-          <p className="flex items-center justify-center gap-2 text-sm text-text-muted">
+          <p className="flex items-center justify-center gap-2 text-ui-md text-text-muted">
             <Spinner />
             Checking…
           </p>
         )}
         {throttled && (
-          <p role="status" className="text-center text-sm text-text-muted">
+          <p role="status" className="text-center text-ui-md text-text-muted">
             Too many attempts. Try again in {Math.ceil((waitUntil - now) / 1000)}s.
           </p>
         )}
@@ -177,7 +177,7 @@ export function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
         machine keep running, and signing in again takes only the token.
       */}
       <div className="max-w-xs space-y-2 text-center">
-        <p className="text-xs text-text-muted">
+        <p className="text-ui-sm text-text-muted">
           Forgotten it? There is no reset — the PIN is the key, and nothing else can unwrap it.
         </p>
         <Button

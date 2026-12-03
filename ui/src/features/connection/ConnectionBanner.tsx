@@ -30,7 +30,8 @@ export function ConnectionBanner() {
       role="status"
       aria-live="polite"
       className={cx(
-        "flex w-full flex-wrap items-center justify-center gap-2 px-3 py-1 text-xs font-medium",
+        "flex w-full flex-wrap items-center justify-center gap-2 px-3 py-1 font-chrome text-ui-sm",
+        "font-medium",
         reconnecting
           ? "bg-signal-blocked/95 text-surface-base"
           : "bg-signal-failed/95 text-text-inverse",

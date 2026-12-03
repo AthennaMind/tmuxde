@@ -129,14 +129,14 @@ function FilesModeContent({
                 <CommandItem key={path} value={path} onSelect={() => openFile(path)} title={path}>
                   <span
                     aria-hidden
-                    className="flex size-[18px] shrink-0 items-center justify-center [&_svg]:size-[18px]"
+                    className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
                   >
                     <RepositoryFileIcon path={path} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{path.slice(slash + 1)}</span>
+                    <span className="block truncate">{path.slice(slash + 1)}</span>
                     {slash >= 0 && (
-                      <span className="block truncate font-chrome text-xs text-text-muted">
+                      <span className="block truncate text-ui-sm text-text-muted">
                         {path.slice(0, slash)}
                       </span>
                     )}

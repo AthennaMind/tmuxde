@@ -73,7 +73,7 @@ export function TerminalsMode({ caseSensitive }: { caseSensitive: boolean }) {
     <>
       <CommandList aria-busy={busy} aria-label="Terminal matches">
         {navigationMessage && (
-          <p role="alert" className="px-3 pt-3 text-sm text-signal-failed">
+          <p role="alert" className="px-2 pt-2 text-ui-md text-signal-failed">
             {navigationMessage}
           </p>
         )}
@@ -156,8 +156,8 @@ function MachineResults({
   }
   const matches = [...groups.values()].reduce((sum, list) => sum + list.length, 0);
   const heading = (
-    <span className="flex items-center justify-between gap-3 normal-case tracking-normal">
-      <span className="truncate font-chrome text-xs">{machine.name}</span>
+    <span className="flex items-center justify-between gap-3">
+      <span className="truncate">{machine.name}</span>
       <span className="shrink-0 font-normal tabular-nums">{machineNote(machine, matches)}</span>
     </span>
   );
@@ -170,11 +170,9 @@ function MachineResults({
         const source = list[0]!;
         return (
           <div key={paneId} role="presentation">
-            <div className="flex min-w-0 items-baseline gap-2 px-3 pb-1 pt-2 text-xs">
-              <span className="shrink-0 font-chrome font-medium text-text">
-                {source.sessionName}
-              </span>
-              <span className="truncate font-chrome text-text-muted">
+            <div className="flex min-w-0 items-baseline gap-2 px-2 pt-2 pb-1 text-ui-sm">
+              <span className="shrink-0 font-medium text-text">{source.sessionName}</span>
+              <span className="truncate text-text-muted">
                 {source.windowId} · {source.command || "shell"}
                 {source.path ? ` · ${source.path}` : ""}
               </span>
@@ -187,7 +185,7 @@ function MachineResults({
                 onSelect={() => openPane(machine.id, match)}
                 aria-label={`${source.sessionName}, pane ${paneId}: ${match.text}`}
               >
-                <div className="whitespace-pre-wrap break-all font-mono text-xs leading-5">
+                <div className="whitespace-pre-wrap break-all font-mono text-ui-sm leading-5">
                   {match.before && <div className="text-text-muted">{match.before}</div>}
                   <div className="text-text">
                     <Highlight text={match.text} query={query} caseSensitive={caseSensitive} />
