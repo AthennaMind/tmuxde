@@ -40,11 +40,16 @@ export interface TabListProps<T extends string> {
   className?: string;
 }
 
-/** The tabs of a Tabs set, drawn as a segmented bar of equal parts. */
+/**
+ * The tabs of a Tabs set, drawn as a segmented bar of equal parts. Arrow
+ * keys move to a tab and show its panel, since every panel is already there
+ * to show.
+ */
 export function TabList<T extends string>({ items, className, ...aria }: TabListProps<T>) {
   return (
     <BaseTabs.List
       {...aria}
+      activateOnFocus
       className={cx(
         "grid auto-cols-fr grid-flow-col gap-0.5 rounded-control border border-line",
         "bg-surface-sunken p-0.5",
