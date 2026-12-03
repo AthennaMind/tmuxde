@@ -63,7 +63,7 @@ Selectors that matter:
 - Session rows `[data-tree-row="s:<name>"]`, window rows `[data-tree-row^="w:"]`, pane cells inside `getByRole('group', { name: /^Panes of window 0 <window>/ })` as `getByRole('button', { name: /^Pane <n>/ })`.
 - Rail buttons by name: `Overview`, `Sessions`, `Files`, `Changes`, `History`, `Settings`, `Hide sidebar`. Machines are `section[aria-label="Dev Alpha"]`.
 - Terminal group `getByRole('group', { name: /^Terminal, session <name>/ })`. Palette shortcuts Ctrl+K, Ctrl+P, Ctrl+Shift+F work with terminal focus; Ctrl+B, Ctrl+E and Ctrl+O do not.
-- Overview cards `ul[aria-label="Terminal previews"] > li`, commits `ul[aria-label="Commits"] button`, peek popover `[data-radix-popper-content-wrapper]`.
+- Overview cards `ul[aria-label="Terminal previews"] > li`, commits `ul[aria-label="Commits"] button`, peek popover `[role="dialog"][aria-label^="Peek at pane"]`.
 
 Gotchas learned while recording:
 
