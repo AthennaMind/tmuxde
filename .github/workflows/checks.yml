@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       skip-binary-builds:
-        description: Skip tmuxde builds when caller builds release binaries
+        description: Skip tmuxde builds and the macOS app job when caller builds release binaries
         type: boolean
         default: false
 
@@ -320,9 +320,12 @@ jobs:
 
   desktop-macos:
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    # Releases build, sign and verify the app in their own macOS job.
+    if: needs.changes.outputs.desktop == 'true' && !inputs.skip-binary-builds
     name: Desktop macOS app
-    runs-on: macos-15
+    # Intel runners come from a separate pool. Apple silicon runners often
+    # queue for lack of capacity. Go cross-compiles the arm64 half with cgo.
+    runs-on: macos-15-intel
     timeout-minutes: 20
     env:
       GOFLAGS: -mod=vendor
