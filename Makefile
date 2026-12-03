@@ -93,7 +93,7 @@ desktop-mac: ## Desktop app bundle on a Mac host, see docs/DESKTOP.md
 	rm -rf dist/desktop
 	mkdir -p $(DESKTOP_APP)/Contents/MacOS $(DESKTOP_APP)/Contents/Resources dist/desktop/icon.iconset
 	cd desktop && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 go build -tags '$(DESKTOP_TAGS)' -trimpath \
-		-ldflags '-s -w -X main.version=$(VERSION)' -o ../$(DESKTOP_APP)/Contents/MacOS/tmuxde-desktop .
+		-ldflags '-s -w -X main.version=$(VERSION) -extldflags=-mmacosx-version-min=13.0' -o ../$(DESKTOP_APP)/Contents/MacOS/tmuxde-desktop .
 	sed 's/__VERSION__/$(DESKTOP_VERSION)/g' desktop/build/darwin/Info.plist > $(DESKTOP_APP)/Contents/Info.plist
 	for size in 16 32 128 256 512; do \
 		sips -z $$size $$size ui/public/icon-512.png --out dist/desktop/icon.iconset/icon_$${size}x$${size}.png >/dev/null; \
