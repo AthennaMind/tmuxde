@@ -20,8 +20,8 @@ const VARIANT: Record<BadgeVariant, string> = {
 };
 
 const SIZE: Record<BadgeSize, string> = {
-  sm: "h-5 gap-1 px-1.5 text-[10px]",
-  md: "h-6 gap-1 px-2 text-xs",
+  sm: "h-4 gap-1 px-1 text-ui-2xs",
+  md: "h-5 gap-1 px-1.5 text-ui-xs",
 };
 
 /** A short word about a thing, such as its kind, size or state. */
@@ -30,7 +30,7 @@ export function Badge({ children, variant = "soft", size = "md", title, classNam
     <span
       title={title}
       className={cx(
-        "inline-flex shrink-0 items-center rounded-md border font-medium whitespace-nowrap",
+        "inline-flex shrink-0 items-center rounded border font-chrome font-medium whitespace-nowrap",
         VARIANT[variant],
         SIZE[size],
         className,

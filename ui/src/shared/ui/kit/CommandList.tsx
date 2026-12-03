@@ -115,7 +115,10 @@ export function CommandInput({ value, onValueChange, ref, ...input }: CommandInp
       aria-autocomplete="list"
       aria-controls={listId}
       aria-activedescendant={activeId}
-      className="h-full min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-text-faint"
+      className={cx(
+        "h-full min-w-0 flex-1 bg-transparent font-chrome text-base text-text outline-none",
+        "placeholder:text-text-faint md:text-ui-lg",
+      )}
     />
   );
 }
@@ -134,16 +137,14 @@ export function CommandList({ children, ...aria }: CommandListProps) {
       {...aria}
       id={listId}
       role="listbox"
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1"
     >
       {children}
     </div>
   );
 }
 
-const HEADING =
-  "px-3 pt-3 pb-1 text-[11px] leading-4 font-semibold tracking-wider text-text-muted uppercase " +
-  "select-none";
+const HEADING = "px-2 pt-2.5 pb-1 font-chrome text-ui-xs font-medium text-text-muted select-none";
 
 /** A titled run of rows. */
 export function CommandGroup({ heading, children }: { heading: ReactNode; children: ReactNode }) {
@@ -180,9 +181,11 @@ export interface CommandItemProps {
   "aria-label"?: string;
 }
 
+// A row is a little taller than a menu row, since it often holds a second
+// line of detail. Coarse pointers get the touch target.
 const ITEM_LAYOUT = {
-  row: "flex min-h-11 items-center gap-3 px-3 py-2 text-sm",
-  block: "block px-3 py-2",
+  row: "flex min-h-9 items-center gap-2.5 px-2 py-1 pointer-coarse:min-h-touch",
+  block: "block px-2 py-1.5",
 } as const;
 
 /** One row. Active rows carry data-selected, for group-data-selected styles inside. */
@@ -220,7 +223,8 @@ export function CommandItem({
       onPointerMove={() => store.set(value)}
       onClick={onSelect}
       className={cx(
-        "group cursor-pointer rounded-xl text-text outline-none select-none",
+        "group cursor-pointer rounded-control font-chrome text-ui-md text-text outline-none",
+        "select-none",
         "data-selected:bg-surface-hover data-selected:text-text-strong",
         ITEM_LAYOUT[layout],
       )}

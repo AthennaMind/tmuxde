@@ -23,13 +23,27 @@ splits its classes into parts that never set the same property twice, such as `l
 Controls reach the 44px touch target on a coarse pointer. Text inputs keep 16px text on a phone,
 because iOS zooms into smaller inputs.
 
+## Tokens the kit reads
+
+Type comes from the ramp in `tokens.css`: `text-ui-2xs` (10px) to `text-ui-xl` (16px).
+`text-ui-md` (13px) is the sidebar row and the tab strip, and the size of every title, label,
+button, menu item and field. Height comes from the density scale: `row` (28px) is one sidebar
+row, menu item or list option, `control` (32px) is a button, field or select, `bar` (44px) is a
+header row such as the tab strip or a dialog title bar, and `touch` (44px) is the target every
+control grows to on a coarse pointer. Corners come from two radii: `rounded-control` for rows,
+buttons and fields, and `rounded-panel` for every floating panel and card.
+
+The chrome face (`font-chrome`) sets titles, labels, buttons, fields, menu items, tabs, badges
+and keycaps, like the sidebar. The sans face is kept for help text that runs over a line.
+
 ## The one overlay recipe
 
-Dialogs, confirm dialogs, sheets, menus, context menus, selects, popovers and toasts share one
-recipe from `overlayStyles.ts`: the `surface-panel` fill, a 1px `line` border, the `xl` panel
-radius and `shadow-float`. Dialogs and sheets share one scrim. Titles, menu items and list rows
-use the chrome face (`font-chrome`), like the sidebar and the tab strip. Multi line help text
-stays in the sans face.
+Dialogs, confirm dialogs, sheets, menus, context menus, selects, popovers, toasts and the
+palette share one recipe from `overlayStyles.ts`: the `surface-panel` fill, a 1px `line` border,
+the panel radius and `shadow-float`. Dialogs and sheets share one scrim and one layout. A title
+bar one header high holds the title and description over a hairline, the body has 16px padding,
+and a footer bar holds the actions over another hairline. Menu, select and palette rows are one
+sidebar row high, round like sidebar rows, and highlight with the same `surface-hover` fill.
 
 Overlays sit on `--z-modal` and toasts on `--z-toast`, from the z-index scale in `tokens.css`.
 They animate with CSS transitions on Base UI's `data-starting-style` and `data-ending-style`
@@ -53,7 +67,8 @@ native radios. `Stepper` steps a number down and up and announces it. `Switch` t
 and off. `Tabs`, `TabList` and `TabPanel` switch the views of one surface.
 
 Overlays. `Dialog` is the centered modal panel. Build its content from `DialogHeader`,
-`DialogTitle`, `DialogDescription` and `DialogFooter`. Focus moves to the first field or button,
+`DialogTitle`, `DialogDescription` and `DialogFooter`. `DialogHeader` is the title bar, and its
+`actions` sit at the end of it, before the close button. Focus moves to the first field or button,
 stays inside, and goes back to the element that had it. Escape and a press on the scrim close it.
 `busy` makes the panel inert while work runs. `ConfirmDialog` asks before an action. A press
 outside does not close it. `tone="danger"` marks the risky choice, and `closeOnConfirm={false}`
@@ -62,6 +77,7 @@ phone, or on the right edge beside the content. It follows the visual viewport, 
 cannot push it away. `DialogRootRaw` and `DialogPopupRaw` are the escape hatch for a dialog that
 owns its geometry, such as the command palette or the phone command composer. They keep the
 scrim, the focus trap, Escape and return focus, and take the panel's classes from the caller.
+`look="panel"` adds the overlay recipe to them.
 
 Menus. `Menu`, `MenuTrigger` and `MenuContent` open a list of actions from a trigger.
 `ContextMenu`, `ContextMenuTrigger` and `ContextMenuContent` open the same list at the pointer on

@@ -3,7 +3,16 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Button } from "./Button";
 import { cx } from "./cx";
 import type { OverlayChangeDetails, OverlayFocus } from "./Dialog";
-import { panel, scrim } from "./overlayStyles";
+import {
+  centeredPopup,
+  descriptionText,
+  footerBar,
+  panel,
+  panelBody,
+  scrim,
+  titleBar,
+  titleText,
+} from "./overlayStyles";
 
 export type ConfirmTone = "default" | "danger";
 
@@ -31,13 +40,6 @@ export interface ConfirmDialogProps {
   initialFocus?: OverlayFocus;
   finalFocus?: OverlayFocus;
 }
-
-const POPUP =
-  "fixed top-1/2 left-1/2 z-(--z-modal) flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] " +
-  "max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto " +
-  "overscroll-contain p-5 outline-none transition-[opacity,scale] duration-150 ease-out " +
-  "data-starting-style:scale-[0.98] data-starting-style:opacity-0 " +
-  "data-ending-style:scale-[0.98] data-ending-style:opacity-0 motion-reduce:transition-none";
 
 /**
  * Asks before an action. A press outside does not close it. Escape and the
@@ -67,20 +69,18 @@ export function ConfirmDialog({
         <AlertDialog.Popup
           initialFocus={initialFocus}
           finalFocus={finalFocus}
-          className={cx(panel, POPUP)}
+          className={cx(panel, centeredPopup, panelBody, "max-w-md")}
         >
-          <div className="flex flex-col gap-1.5">
-            <AlertDialog.Title className="font-chrome text-sm leading-5 font-semibold break-words text-text-strong">
-              {title}
-            </AlertDialog.Title>
-            {description !== undefined && (
-              <AlertDialog.Description className="text-sm leading-5 text-pretty text-text-muted">
-                {description}
-              </AlertDialog.Description>
-            )}
+          <div className={cx(titleBar, "pe-4")}>
+            <AlertDialog.Title className={titleText}>{title}</AlertDialog.Title>
           </div>
+          {description !== undefined && (
+            <AlertDialog.Description className={descriptionText}>
+              {description}
+            </AlertDialog.Description>
+          )}
           {children}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className={cx(footerBar, "sm:justify-end")}>
             <AlertDialog.Close render={<Button disabled={busy} />}>{cancelLabel}</AlertDialog.Close>
             {confirmLabel !== undefined && (
               <Button

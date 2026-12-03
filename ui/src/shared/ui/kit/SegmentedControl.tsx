@@ -46,8 +46,8 @@ export function SegmentedControl<T extends string | number>({
       role="radiogroup"
       {...aria}
       className={cx(
-        "inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border border-line-subtle",
-        "bg-surface-sunken p-[3px]",
+        "inline-flex max-w-full flex-wrap gap-0.5 rounded-control border border-line",
+        "bg-surface-sunken p-0.5",
         className,
       )}
     >
@@ -56,14 +56,14 @@ export function SegmentedControl<T extends string | number>({
           key={String(option.value)}
           style={option.style}
           className={cx(
-            "flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3",
-            "text-[13px] whitespace-nowrap text-text-muted transition-colors hover:text-text-strong",
-            "pointer-coarse:min-h-11",
-            "has-checked:bg-surface-raised has-checked:text-text-strong has-checked:shadow-sm",
+            "flex min-h-7 cursor-pointer items-center justify-center gap-1.5 rounded px-2.5",
+            "text-ui-md whitespace-nowrap text-text-muted transition-colors hover:text-text-strong",
+            "pointer-coarse:min-h-touch",
+            "has-checked:bg-surface-hover has-checked:text-text-strong",
             "has-checked:ring-1 has-checked:ring-brand",
             "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
             "has-focus-visible:outline-brand",
-            option.mono && "font-mono",
+            option.mono ? "font-mono" : "font-chrome",
           )}
         >
           <input

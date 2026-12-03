@@ -1,10 +1,13 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
 import { cx } from "./cx";
-import type { OverlayChangeDetails, OverlayFocus } from "./Dialog";
-import { IconButton } from "./IconButton";
-import { scrim } from "./overlayStyles";
+import {
+  CloseButtonProvider,
+  CornerClose,
+  type OverlayChangeDetails,
+  type OverlayFocus,
+} from "./Dialog";
+import { panelBody, scrim } from "./overlayStyles";
 
 export type SheetSide = "bottom" | "right";
 
@@ -22,15 +25,16 @@ export interface SheetProps {
   style?: CSSProperties;
 }
 
+// The overlay recipe without the full border and radius: a sheet meets the
+// screen edge, so only its open side draws them.
 const BASE =
-  "fixed z-(--z-modal) flex flex-col gap-4 border-line bg-surface-panel p-4 text-text " +
-  "shadow-float outline-none transition-transform duration-200 ease-out " +
-  "motion-reduce:transition-none";
+  "fixed z-(--z-modal) flex flex-col border-line bg-surface-panel text-text shadow-float " +
+  "outline-none transition-transform duration-200 ease-out motion-reduce:transition-none";
 
 const SIDE: Record<SheetSide, string> = {
   // Portalled to <body>, so it keeps its own content off the home indicator.
   bottom:
-    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t " +
+    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-panel border-t " +
     "pb-[calc(1rem+env(safe-area-inset-bottom))] " +
     "data-starting-style:translate-y-full data-ending-style:translate-y-full",
   right:
@@ -74,17 +78,11 @@ export function Sheet({
         <BaseDialog.Popup
           initialFocus={initialFocus}
           finalFocus={finalFocus}
-          className={cx(BASE, SIDE[side], className)}
+          className={cx(BASE, panelBody, SIDE[side], className)}
           style={{ ...VISUAL_VIEWPORT[side], ...style }}
         >
-          {children}
-          {closeButton && (
-            <BaseDialog.Close
-              render={
-                <IconButton label="Close" icon={X} size="md" className="absolute end-2 top-2" />
-              }
-            />
-          )}
+          <CloseButtonProvider value={closeButton}>{children}</CloseButtonProvider>
+          {closeButton && <CornerClose />}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>

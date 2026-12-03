@@ -14,8 +14,8 @@ export function Kbd({ children, className, ...props }: KbdProps) {
     <kbd
       {...props}
       className={cx(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-line",
-        "bg-surface-sunken px-1.5 font-mono text-[11px] leading-none text-text-muted",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded border border-line",
+        "bg-surface-sunken px-1 font-chrome text-ui-xs leading-none text-text-muted",
         className,
       )}
     >

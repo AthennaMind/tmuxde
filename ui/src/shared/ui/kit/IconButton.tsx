@@ -29,7 +29,7 @@ export interface IconButtonProps extends NativeButton {
 }
 
 const BASE =
-  "inline-flex shrink-0 items-center justify-center rounded-lg border " +
+  "inline-flex shrink-0 items-center justify-center rounded-control border " +
   "transition-[background-color,border-color,color,scale] duration-150 ease-out " +
   "active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100 " +
   "disabled:pointer-events-none disabled:opacity-40";
@@ -49,13 +49,13 @@ const VARIANT: Record<IconButtonVariant, string> = {
     "hover:border-signal-failed",
 };
 
-// Every size reaches the 44px target on a coarse pointer. sm keeps dense
-// desktop toolbars compact, md is the usual square, lg is 44px everywhere and
-// xl a thumb pad key.
+// Every size reaches the 44px target on a coarse pointer. sm is one sidebar
+// row, md the control square of a panel header, lg is 44px everywhere and xl
+// a thumb pad key.
 const SIZE: Record<IconButtonSize, string> = {
-  sm: "size-7 pointer-coarse:size-11",
-  md: "size-9 pointer-coarse:size-11",
-  lg: "size-11",
+  sm: "size-row pointer-coarse:size-touch",
+  md: "size-control pointer-coarse:size-touch",
+  lg: "size-touch",
   xl: "size-12",
 };
 

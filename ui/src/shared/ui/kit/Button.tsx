@@ -43,7 +43,8 @@ export type ButtonAsLinkProps = ButtonOwnProps &
 export type ButtonProps = ButtonAsButtonProps | ButtonAsLinkProps;
 
 const BASE =
-  "inline-flex shrink-0 items-center rounded-lg border font-medium whitespace-nowrap " +
+  "inline-flex shrink-0 items-center rounded-control border font-chrome font-medium " +
+  "whitespace-nowrap " +
   "select-none transition-[background-color,border-color,color,scale] duration-150 " +
   "ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 " +
   "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none";
@@ -63,18 +64,20 @@ const VARIANT: Record<ButtonVariant, string> = {
     "hover:border-signal-failed",
 };
 
-// Coarse pointers get a 44px target from sm up. xs stays compact for dense
-// desktop toolbars, and lg is the 44px row everywhere.
+// Heights follow the density scale. xs fits a sidebar row, sm is one row
+// high, md is the control height and lg the 44px touch row everywhere.
+// Coarse pointers get the 44px target from sm up. xs stays compact for dense
+// desktop toolbars.
 const SIZE: Record<ButtonSize, string> = {
-  xs: "h-7 gap-1 px-2 text-xs",
-  sm: "h-8 gap-1.5 px-3 text-xs pointer-coarse:h-11",
-  md: "h-9 gap-2 px-4 text-sm pointer-coarse:h-11",
-  lg: "h-11 gap-2 px-4 text-sm",
+  xs: "h-6 gap-1 px-1.5 text-ui-sm",
+  sm: "h-row gap-1.5 px-2.5 text-ui-md pointer-coarse:h-touch",
+  md: "h-control gap-2 px-3 text-ui-md pointer-coarse:h-touch",
+  lg: "h-touch gap-2 px-4 text-ui-lg",
 };
 
 const ICON: Record<ButtonSize, string> = {
   xs: "size-3.5 shrink-0",
-  sm: "size-4 shrink-0",
+  sm: "size-3.5 shrink-0",
   md: "size-4 shrink-0",
   lg: "size-4 shrink-0",
 };

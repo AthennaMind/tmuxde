@@ -1,9 +1,42 @@
-import type { ClipboardEvent, CSSProperties, ReactElement, ReactNode, RefObject } from "react";
+import {
+  createContext,
+  useContext,
+  type ClipboardEvent,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { cx } from "./cx";
 import { IconButton } from "./IconButton";
-import { panel, scrim } from "./overlayStyles";
+import {
+  centeredPopup,
+  closeCorner,
+  descriptionText,
+  footerBar,
+  panel,
+  panelBody,
+  scrim,
+  titleBar,
+  titleText,
+} from "./overlayStyles";
+
+/** Whether the panel draws its own close button, so the title bar clears it. */
+const CloseButtonContext = createContext(false);
+
+/** Provides the close button state to DialogHeader. Sheet uses it too. */
+export const CloseButtonProvider = CloseButtonContext.Provider;
+
+/** The kit close button, in the corner of the title bar. */
+export function CornerClose() {
+  return (
+    <BaseDialog.Close
+      render={<IconButton label="Close" icon={X} size="sm" className={closeCorner} />}
+    />
+  );
+}
 
 /** Why an overlay is about to open or close. `cancel()` keeps it as it is. */
 export interface OverlayChangeDetails {
@@ -55,14 +88,6 @@ const SIZE: Record<DialogSize, string> = {
   lg: "max-w-lg",
 };
 
-/** The centered panel: scale and fade in, the same out. */
-const POPUP =
-  "fixed top-1/2 left-1/2 z-(--z-modal) flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] " +
-  "-translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto overscroll-contain p-5 " +
-  "outline-none transition-[opacity,scale] duration-150 ease-out " +
-  "data-starting-style:scale-[0.98] data-starting-style:opacity-0 " +
-  "data-ending-style:scale-[0.98] data-ending-style:opacity-0 motion-reduce:transition-none";
-
 /**
  * A modal panel over a dim scrim. Focus stays inside while it is open,
  * Escape and a press on the scrim close it, and focus goes back after.
@@ -95,34 +120,33 @@ export function Dialog({
           finalFocus={finalFocus}
           inert={busy || undefined}
           aria-busy={busy || undefined}
-          className={cx(panel, POPUP, SIZE[size])}
+          className={cx(panel, centeredPopup, panelBody, SIZE[size])}
         >
-          {children}
-          {closeButton && (
-            <BaseDialog.Close
-              render={
-                <IconButton label="Close" icon={X} size="sm" className="absolute end-3 top-3" />
-              }
-            />
-          )}
+          <CloseButtonProvider value={closeButton}>{children}</CloseButtonProvider>
+          {closeButton && <CornerClose />}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
   );
 }
 
-/** Title and description at the top of a dialog or sheet, clear of the close button. */
-export function DialogHeader({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-1.5 pe-8">{children}</div>;
+/**
+ * The title bar of a dialog or sheet: title and description, a hairline
+ * under them, clear of the close button. `actions` sit at its end.
+ */
+export function DialogHeader({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+  const closeButton = useContext(CloseButtonContext);
+  return (
+    <div className={cx(titleBar, closeButton ? "pe-12" : "pe-4")}>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</div>
+      {actions}
+    </div>
+  );
 }
 
-/** Names the dialog. Chrome face, like the sidebar and the tab strip. */
+/** Names the dialog. Chrome face, like the sidebar header. */
 export function DialogTitle({ children }: { children: ReactNode }) {
-  return (
-    <BaseDialog.Title className="font-chrome text-sm leading-5 font-semibold break-words text-text-strong">
-      {children}
-    </BaseDialog.Title>
-  );
+  return <BaseDialog.Title className={titleText}>{children}</BaseDialog.Title>;
 }
 
 /** One or two sentences under the title, read as the dialog's description. */
@@ -135,15 +159,13 @@ export function DialogDescription({
   srOnly?: boolean;
 }) {
   return (
-    <BaseDialog.Description
-      className={srOnly ? "sr-only" : "text-sm leading-5 text-pretty text-text-muted"}
-    >
+    <BaseDialog.Description className={srOnly ? "sr-only" : descriptionText}>
       {children}
     </BaseDialog.Description>
   );
 }
 
-/** Actions at the bottom: stacked on a phone, in a row at the end from sm up. */
+/** The action bar at the bottom of a dialog or sheet, over a hairline. */
 export function DialogFooter({
   children,
   align = "end",
@@ -153,12 +175,7 @@ export function DialogFooter({
   align?: "end" | "between";
 }) {
   return (
-    <div
-      className={cx(
-        "flex flex-col-reverse gap-2 sm:flex-row",
-        align === "between" ? "sm:justify-between" : "sm:justify-end",
-      )}
-    >
+    <div className={cx(footerBar, align === "between" ? "sm:justify-between" : "sm:justify-end")}>
       {children}
     </div>
   );
@@ -206,18 +223,31 @@ export interface DialogPopupRawProps {
   "aria-label"?: string;
   /** Marks the popup for selectors, such as data-palette. */
   "data-palette"?: string;
+  /** `panel` adds the overlay recipe: fill, edge, radius and shadow. */
+  look?: "panel" | "none";
 }
 
 /**
  * The escape hatch for custom geometry: the kit scrim, focus trap, Escape
- * and return focus, with a popup whose classes come from the caller. Use the
- * one overlay recipe on it where the design allows.
+ * and return focus, with a popup whose classes come from the caller. Pass
+ * `look="panel"` for the one overlay recipe, or `none` for a popup that
+ * draws its own chrome.
  */
-export function DialogPopupRaw({ children, className, style, ...props }: DialogPopupRawProps) {
+export function DialogPopupRaw({
+  children,
+  className,
+  style,
+  look = "none",
+  ...props
+}: DialogPopupRawProps) {
   return (
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className={scrim} />
-      <BaseDialog.Popup {...props} className={className} style={style}>
+      <BaseDialog.Popup
+        {...props}
+        className={cx(look === "panel" && panel, className)}
+        style={style}
+      >
         {children}
       </BaseDialog.Popup>
     </BaseDialog.Portal>

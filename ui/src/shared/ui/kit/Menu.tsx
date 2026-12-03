@@ -6,8 +6,10 @@ import type { OverlayChangeDetails, OverlayFocus } from "./Dialog";
 import {
   listItem,
   listItemTone,
+  listLabel,
   listPanel,
   listSeparator,
+  listShortcut,
   menuWidth,
   panel,
   popupMotion,
@@ -136,9 +138,7 @@ function MenuItemContent({
         iconSpace && <span aria-hidden className="w-3.5 shrink-0" />
       )}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {shortcut && (
-        <span className="ms-auto shrink-0 ps-4 font-mono text-xs text-text-muted">{shortcut}</span>
-      )}
+      {shortcut && <span className={listShortcut}>{shortcut}</span>}
     </>
   );
 }
@@ -147,9 +147,7 @@ function MenuItemContent({
 export function MenuGroup({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <BaseMenu.Group>
-      <BaseMenu.GroupLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold text-text-muted">
-        {label}
-      </BaseMenu.GroupLabel>
+      <BaseMenu.GroupLabel className={listLabel}>{label}</BaseMenu.GroupLabel>
       {children}
     </BaseMenu.Group>
   );

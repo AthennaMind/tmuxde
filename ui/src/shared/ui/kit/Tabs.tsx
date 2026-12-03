@@ -46,8 +46,8 @@ export function TabList<T extends string>({ items, className, ...aria }: TabList
     <BaseTabs.List
       {...aria}
       className={cx(
-        "grid auto-cols-fr grid-flow-col gap-0.5 rounded-xl border border-line-subtle",
-        "bg-surface-sunken p-1",
+        "grid auto-cols-fr grid-flow-col gap-0.5 rounded-control border border-line",
+        "bg-surface-sunken p-0.5",
         className,
       )}
     >
@@ -56,9 +56,10 @@ export function TabList<T extends string>({ items, className, ...aria }: TabList
           key={item.value}
           value={item.value}
           className={cx(
-            "flex min-h-9 items-center justify-center rounded-lg px-3 text-sm font-medium",
-            "text-text-muted transition-colors hover:text-text-strong pointer-coarse:min-h-11",
-            "data-active:bg-brand-subtle data-active:text-brand",
+            "flex min-h-7 items-center justify-center rounded px-2.5 font-chrome text-ui-md",
+            "font-medium text-text-muted transition-colors hover:text-text-strong",
+            "pointer-coarse:min-h-touch data-active:bg-surface-hover data-active:text-text-strong",
+            "data-active:ring-1 data-active:ring-brand",
             "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
           )}
         >

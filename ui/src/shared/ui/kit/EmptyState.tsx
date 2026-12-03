@@ -23,11 +23,11 @@ export function EmptyState({ title, body, icon: Icon, action, className }: Empty
         className,
       )}
     >
-      {Icon && <Icon aria-hidden className="mb-1 size-8 text-text-faint" />}
-      <p className="text-sm text-text-muted">{title}</p>
-      {body !== undefined && <p className="text-xs text-text-muted">{body}</p>}
+      {Icon && <Icon aria-hidden className="mb-1 size-7 text-text-faint" />}
+      <p className="font-chrome text-ui-md text-text">{title}</p>
+      {body !== undefined && <p className="text-ui-sm text-text-muted">{body}</p>}
       {action && (
-        <Button size="md" className="mt-1" onClick={action.onClick}>
+        <Button size="sm" className="mt-1" onClick={action.onClick}>
           {action.label}
         </Button>
       )}

@@ -18,10 +18,10 @@ export interface StepperProps {
 }
 
 const STEP_BUTTON =
-  "flex size-8 items-center justify-center rounded-md text-text-muted transition-colors " +
-  "hover:bg-surface-raised hover:text-text-strong disabled:pointer-events-none " +
+  "flex size-7 items-center justify-center rounded text-text-muted transition-colors " +
+  "hover:bg-surface-hover hover:text-text-strong disabled:pointer-events-none " +
   "disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 " +
-  "focus-visible:outline-brand pointer-coarse:size-11";
+  "focus-visible:outline-brand pointer-coarse:size-touch";
 
 /** A number with a step down and a step up. The value is announced as it changes. */
 export function Stepper({
@@ -40,7 +40,7 @@ export function Stepper({
       role="group"
       {...aria}
       className={cx(
-        "inline-flex items-center rounded-lg border border-line-subtle bg-surface-sunken p-[3px]",
+        "inline-flex items-center rounded-control border border-line bg-surface-sunken p-0.5",
         className,
       )}
     >
@@ -55,7 +55,7 @@ export function Stepper({
       </button>
       <output
         aria-live="polite"
-        className="min-w-14 text-center text-[13px] font-medium text-text-strong tabular-nums"
+        className="min-w-14 text-center font-chrome text-ui-md font-medium text-text-strong tabular-nums"
       >
         {display}
       </output>

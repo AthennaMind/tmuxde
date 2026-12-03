@@ -1,7 +1,7 @@
 import { Toast as BaseToast } from "@base-ui/react/toast";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { cx } from "./cx";
-import { panel } from "./overlayStyles";
+import { descriptionText, panel, titleText } from "./overlayStyles";
 import { toastManager, type ToastType } from "./toast";
 import type { IconType } from "./types";
 
@@ -56,22 +56,23 @@ function ToastList() {
         }}
         className={cx(
           panel,
-          "relative flex items-start gap-3 p-3 pe-10 select-none",
+          "relative flex items-start gap-2.5 py-2.5 ps-3 pe-10 select-none",
           "transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none",
           "data-starting-style:-translate-y-2 data-starting-style:opacity-0",
           "data-ending-style:opacity-0 data-limited:hidden data-swiping:transition-none",
         )}
       >
         <Icon aria-hidden className={cx("mt-0.5 size-4 shrink-0", tone)} />
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <BaseToast.Title className="font-chrome text-sm leading-5 font-semibold text-pretty text-text-strong" />
-          <BaseToast.Description className="text-sm leading-5 text-pretty text-text-muted" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <BaseToast.Title className={titleText} />
+          <BaseToast.Description className={descriptionText} />
         </div>
         <BaseToast.Close
           aria-label="Close"
           className={cx(
-            "absolute end-2 top-2 flex size-7 items-center justify-center rounded-lg",
+            "absolute end-1.5 top-1.5 flex size-row items-center justify-center rounded-control",
             "text-text-muted hover:bg-surface-hover hover:text-text-strong",
+            "pointer-coarse:end-0 pointer-coarse:top-0 pointer-coarse:size-touch",
           )}
         >
           <X className="size-4" aria-hidden />
