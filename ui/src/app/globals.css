@@ -414,6 +414,9 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
  * viewer. Code inside keeps `text-code`. Colors are semantic tokens only. In
  * the components layer so utilities on the same elements still win.
  *
+ * The face is set here, not inherited. The phone file browser sets the
+ * chrome face on its root, and prose must not take it from there.
+ *
  * The column is 40rem, near 75 characters a line at this size. Code and
  * tables scroll inside their own box.
  */
@@ -423,6 +426,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     width: 100%;
     max-width: 40rem;
     padding-inline: clamp(1.25rem, 5vw, 2.5rem);
+    font-family: var(--font-sans);
     font-size: calc(0.9375rem * var(--code-zoom, 1));
     line-height: 1.65;
     color: var(--color-text);
