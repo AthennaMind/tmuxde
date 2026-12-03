@@ -165,7 +165,6 @@ function CodeResults({
             key={filter.label}
             label={filter.label}
             size="sm"
-            monospace
             value={filter.value}
             onChange={(event) => filter.change(event.target.value)}
             onKeyDown={(event) => {

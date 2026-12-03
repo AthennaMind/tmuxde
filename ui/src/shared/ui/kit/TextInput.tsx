@@ -19,8 +19,6 @@ export interface TextInputProps extends NativeInput {
   size?: ControlSize;
   /** Content alignment, `end` for a number. */
   align?: "start" | "end";
-  /** Monospace text, for paths, names and commands. */
-  monospace?: boolean;
   /**
    * `field` is the framed control. `bare` drops the frame, for an input that
    * sits inside a bar which draws the frame, such as terminal search.
@@ -39,7 +37,6 @@ export function TextInput({
   error,
   size = "md",
   align = "start",
-  monospace = false,
   variant = "field",
   className,
   id,
@@ -54,7 +51,6 @@ export function TextInput({
       : "w-full min-w-0 bg-transparent px-1 text-text outline-none placeholder:text-text-faint",
     controlSize[size],
     align === "end" && "text-end tabular-nums",
-    monospace && "font-mono",
   );
   if (label === undefined) {
     // The wrapper takes the caller's layout, so a width there never competes
