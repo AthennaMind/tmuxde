@@ -39,6 +39,43 @@ const maxMachineName = 64
 // holds 108 bytes, the last one for the closing NUL. stt checks the same.
 const maxSocketPath = 107
 
+// DefaultRepoScanDepth is how many folder levels nested repository
+// discovery reads below the pane workspace when TMUXDE_REPO_SCAN_DEPTH is
+// unset.
+const DefaultRepoScanDepth = 6
+
+// maxRepoScanDepth bounds TMUXDE_REPO_SCAN_DEPTH.
+const maxRepoScanDepth = 32
+
+// maxRepoScanExclude bounds the names TMUXDE_REPO_SCAN_EXCLUDE may add.
+const maxRepoScanExclude = 256
+
+// DefaultRepoScanExclude names folders nested repository discovery skips.
+// They hold dependencies, build output, caches and tool installs. They are
+// large, and the work trees inside them are not the user's projects.
+// vendor, deps, build and dist stay out. Submodules often live in the
+// first two, and the last two are common project folder names.
+var DefaultRepoScanExclude = []string{
+	// Other version control metadata.
+	".hg", ".svn",
+	// JavaScript and TypeScript.
+	"node_modules", "bower_components", ".pnpm-store", ".yarn", ".npm",
+	".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache", ".angular",
+	// Python.
+	".venv", "venv", "__pycache__", ".tox", ".nox", ".eggs",
+	".mypy_cache", ".pytest_cache", ".ruff_cache", ".pyenv",
+	// Rust and the JVM.
+	"target", ".cargo", ".rustup", ".gradle", ".m2",
+	// Ruby, Haskell and Dart.
+	".bundle", ".gem", ".rbenv", ".stack-work", "dist-newstyle", ".dart_tool", ".pub-cache",
+	// Apple platforms.
+	"Pods", "Carthage", "DerivedData",
+	// Infrastructure tools.
+	".terraform", ".terragrunt-cache", ".serverless",
+	// Shared caches, environments and editor servers.
+	".cache", ".direnv", ".devenv", ".nvm", ".local", ".vscode-server",
+}
+
 // Listen is where the HTTP server listens.
 type Listen struct {
 	// Network is "tcp" or "unix".
@@ -97,6 +134,11 @@ type Config struct {
 	// IdleTimeout closes a browser connection with no inbound message for
 	// this long. Zero disables it.
 	IdleTimeout time.Duration
+	// RepoScanExclude names the folders nested repository discovery skips,
+	// sorted. DefaultRepoScanExclude with TMUXDE_REPO_SCAN_EXCLUDE applied.
+	RepoScanExclude []string
+	// RepoScanDepth is the deepest folder level discovery reads.
+	RepoScanDepth int
 }
 
 // Error is one invalid setting. It never contains the value of a secret.
@@ -235,6 +277,17 @@ func load(lookup func(string) (string, bool), agent bool) (Config, error) {
 			}
 		}
 
+		cfg.RepoScanExclude = repoScanExclude(get("TMUXDE_REPO_SCAN_EXCLUDE"), fail)
+		cfg.RepoScanDepth = DefaultRepoScanDepth
+		if v := get("TMUXDE_REPO_SCAN_DEPTH"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || n > maxRepoScanDepth {
+				fail("TMUXDE_REPO_SCAN_DEPTH", fmt.Sprintf("must be a whole number from 1 to %d, got %q", maxRepoScanDepth, v))
+			} else {
+				cfg.RepoScanDepth = n
+			}
+		}
+
 		// Blank means the hostname. An agent never reads it.
 		if v := get("MACHINE_NAME"); !agent && v != "" {
 			if reason := checkMachineName(v); reason != "" {
@@ -310,6 +363,53 @@ func load(lookup func(string) (string, bool), agent bool) (Config, error) {
 		return Config{}, errors.Join(errs...)
 	}
 	return cfg, nil
+}
+
+// repoScanExclude applies TMUXDE_REPO_SCAN_EXCLUDE to the defaults. Each
+// comma separated name is added. A name after "!" is removed instead.
+func repoScanExclude(v string, fail func(name, reason string)) []string {
+	const name = "TMUXDE_REPO_SCAN_EXCLUDE"
+	skip := make(map[string]bool, len(DefaultRepoScanExclude))
+	for _, folder := range DefaultRepoScanExclude {
+		skip[folder] = true
+	}
+	items := splitList(v)
+	if len(items) > maxRepoScanExclude {
+		fail(name, fmt.Sprintf("must list at most %d names, got %d", maxRepoScanExclude, len(items)))
+		return nil
+	}
+	for _, item := range items {
+		folder, remove := strings.CutPrefix(item, "!")
+		if reason := checkFolderName(folder); reason != "" {
+			fail(name, fmt.Sprintf("%q %s", item, reason))
+			continue
+		}
+		skip[folder] = !remove
+	}
+	out := make([]string, 0, len(skip))
+	for folder, on := range skip {
+		if on {
+			out = append(out, folder)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// checkFolderName returns why v is not a single folder name, or "" when it
+// is.
+func checkFolderName(v string) string {
+	switch {
+	case v == "" || v == "." || v == "..":
+		return "is not a folder name"
+	case strings.ContainsRune(v, '/'):
+		return "must be a folder name, not a path"
+	case len(v) > 255:
+		return "is longer than 255 bytes"
+	case !utf8.ValidString(v) || strings.ContainsFunc(v, unicode.IsControl):
+		return "must be valid UTF-8 without control characters"
+	}
+	return ""
 }
 
 // checkMachineName returns why v is not a valid machine name, or "" when it

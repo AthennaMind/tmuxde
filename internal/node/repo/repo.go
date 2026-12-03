@@ -85,6 +85,13 @@ type Options struct {
 	MaxEntries int
 	// PageSize is the number of commits in one log page. Default 100.
 	PageSize int
+	// ScanExclude names folders nested repository discovery skips. Nil
+	// skips none. The server passes the validated configuration.
+	ScanExclude []string
+	// ScanDepth is the deepest folder level discovery reads below the
+	// requested directory. Stopping there is a limit, not a truncation.
+	// Default 6.
+	ScanDepth int
 	// Watch configures repository watchers. Zero values pick the defaults.
 	Watch WatchOptions
 	// Logger gets one record per failed request. Default slog.Default().
@@ -96,9 +103,13 @@ type Options struct {
 type Service struct {
 	searchMu   sync.Mutex
 	mutationMu sync.Mutex
-	guard      Guard
-	opts       Options
-	log        *slog.Logger
+	// summarySlots bounds workspace status runs across requests.
+	summarySlots chan struct{}
+	// scanSkip is Options.ScanExclude as a set.
+	scanSkip map[string]bool
+	guard    Guard
+	opts     Options
+	log      *slog.Logger
 	// bin is the Git program. exec looks it up on PATH at each call.
 	bin string
 	// env is the environment every Git call gets, built from the process
@@ -127,11 +138,26 @@ func New(g Guard, opts Options) *Service {
 	if opts.PageSize <= 0 {
 		opts.PageSize = defaultPageSize
 	}
+	if opts.ScanDepth <= 0 {
+		opts.ScanDepth = defaultScanDepth
+	}
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
 	opts.Watch = opts.Watch.withDefaults()
-	return &Service{guard: g, opts: opts, log: opts.Logger, bin: "git", env: gitEnv(os.Environ())}
+	skip := make(map[string]bool, len(opts.ScanExclude))
+	for _, name := range opts.ScanExclude {
+		skip[name] = true
+	}
+	return &Service{
+		guard:        g,
+		opts:         opts,
+		log:          opts.Logger,
+		bin:          "git",
+		env:          gitEnv(os.Environ()),
+		summarySlots: make(chan struct{}, summaryWorkers),
+		scanSkip:     skip,
+	}
 }
 
 // ErrorResult wraps message as a repo:result of kind error. The router uses
@@ -180,6 +206,8 @@ func (s *Service) handle(ctx context.Context, cwd string, req *client.RepoReques
 		return s.paneContext(ctx, cwd)
 	case "roots":
 		return s.roots(ctx, resolvePath(cwd, path))
+	case "workspace":
+		return s.workspace(ctx, resolvePath(cwd, path))
 	case "content-search":
 		return s.contentSearch(ctx, cwd, req)
 	case "search":
@@ -263,7 +291,7 @@ func (s *Service) handle(ctx context.Context, cwd string, req *client.RepoReques
 	}
 	if req.Action == "stage" || req.Action == "unstage" || req.Action == "discard" {
 		if start != repo.root {
-			return nil, fail("Repository moved. Refresh Changes before trying again")
+			return nil, fail(msgMoved)
 		}
 		return s.mutate(ctx, *repo, req.Action, deref(req.File), deref(req.Scope))
 	}
@@ -312,6 +340,7 @@ const (
 	msgInvalidCommit  = "Invalid commit"
 	msgCommitRequired = "Commit required"
 	msgCommitNotFound = "Commit not found"
+	msgMoved          = "Repository moved. Refresh Changes before trying again"
 
 	// The protocol refuses these before the service runs.
 	msgUnknownAction = "Unknown repository action"

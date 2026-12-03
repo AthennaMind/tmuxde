@@ -1,7 +1,6 @@
 export type ChangeNode<T> = {
   name: string;
   path: string;
-  count: number;
   entry?: T;
   children?: ChangeNode<T>[];
 };
@@ -9,7 +8,7 @@ export type ChangeNode<T> = {
 export function buildChangeTree<T extends { path: string }>(entries: T[]): ChangeNode<T>[] {
   type Branch = { node: ChangeNode<T>; folders: Map<string, Branch> };
   const root: Branch = {
-    node: { name: "", path: "", count: 0, children: [] },
+    node: { name: "", path: "", children: [] },
     folders: new Map(),
   };
   for (const entry of entries) {
@@ -23,7 +22,6 @@ export function buildChangeTree<T extends { path: string }>(entries: T[]): Chang
           node: {
             name,
             path: parts.slice(0, index + 1).join("/"),
-            count: 0,
             children: [],
           },
           folders: new Map(),
@@ -31,13 +29,11 @@ export function buildChangeTree<T extends { path: string }>(entries: T[]): Chang
         branch.folders.set(name, next);
         branch.node.children!.push(next.node);
       }
-      next.node.count++;
       branch = next;
     }
     branch.node.children!.push({
       name: parts.at(-1)!,
       path: entry.path,
-      count: 1,
       entry,
     });
   }

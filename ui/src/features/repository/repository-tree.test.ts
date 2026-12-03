@@ -10,12 +10,11 @@ describe("change tree", () => {
     expect(tree.map((node) => node.name)).toEqual(["src", "a.ts", "z.ts"]);
     expect(tree[0]?.children?.map((node) => node.name)).toEqual(["deep", "a.ts", "z.ts"]);
     expect(tree[0]?.children?.[0]?.children?.[0]?.entry).toBe(entries[2]);
-    expect(tree[0]?.count).toBe(3);
   });
 
   it("keeps a directory entry from an older agent on one named row", () => {
     const entry = { path: "repo2/" };
-    expect(buildChangeTree([entry])).toEqual([{ name: "repo2", path: "repo2/", count: 1, entry }]);
+    expect(buildChangeTree([entry])).toEqual([{ name: "repo2", path: "repo2/", entry }]);
   });
 
   it("keeps dotfiles, spaces, Unicode and prototype-like names", () => {

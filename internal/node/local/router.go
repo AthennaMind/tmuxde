@@ -282,7 +282,7 @@ func (n *Node) route(ctx context.Context, c *conn, msg client.Message) error {
 		return n.write(ctx, c, inputSuspend, false)
 
 	case *client.RepoRequest:
-		return n.repoRequest(ctx, c, m)
+		return n.repoDispatch(ctx, c, m)
 	case *client.RepoWatch:
 		return n.repoWatch(ctx, c, m)
 	case *client.RepoUnwatch:

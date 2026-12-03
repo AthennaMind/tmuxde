@@ -2,6 +2,13 @@
   { "type": "repo:request", "requestId": "index", "id": "%1", "action": "baseline", "path": "/src/a.txt" },
   {
     "type": "repo:request",
+    "requestId": "workspace-1",
+    "id": "%1",
+    "action": "workspace",
+    "path": "/src"
+  },
+  {
+    "type": "repo:request",
     "requestId": "roots-1",
     "id": "%1",
     "action": "roots",

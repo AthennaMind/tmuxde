@@ -231,17 +231,87 @@ func (n *Node) fileUpload(ctx context.Context, c *conn, m *client.FileUpload) er
 	return c.send(ctx, res)
 }
 
+const (
+	// connRepoReads bounds the repository reads one connection runs at once.
+	connRepoReads = 4
+	// nodeRepoReads bounds them across connections.
+	nodeRepoReads = 8
+	// connRepoQueue bounds the reads one connection has waiting or running.
+	// Past it Handle waits, which holds the connection queue as before.
+	connRepoQueue = 64
+)
+
+// concurrentRepoActions only read. They run beside the connection queue,
+// so terminal input and file messages never wait for Git. Searches keep
+// their one at a time rule. Mutations stay in order, and a read sent after
+// one still starts after it.
+var concurrentRepoActions = map[string]bool{
+	"context": true, "roots": true, "workspace": true, "list": true, "read": true,
+	"baseline": true, "status": true, "diff": true, "log": true, "show": true,
+}
+
+// repoDispatch answers a read from its own goroutine and anything else in
+// order. The attached session is read now, so a read sent before a session
+// switch is checked against the session it was sent for.
+func (n *Node) repoDispatch(ctx context.Context, c *conn, m *client.RepoRequest) error {
+	session := c.attachedSession()
+	if n.repo == nil || !concurrentRepoActions[m.Action] {
+		return n.repoRequest(ctx, c, session, m)
+	}
+	select {
+	case c.repoQueue <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.ctx.Done():
+		return nil
+	}
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		<-c.repoQueue
+		return nil
+	}
+	// Under c.mu and before closed is set, so Close waits for this read.
+	c.reads.Add(1)
+	c.mu.Unlock()
+	go func() {
+		defer c.reads.Done()
+		defer func() { <-c.repoQueue }()
+		if !acquire(c.ctx, c.repoSlots) {
+			return
+		}
+		defer func() { <-c.repoSlots }()
+		if !acquire(c.ctx, n.repoSlots) {
+			return
+		}
+		defer func() { <-n.repoSlots }()
+		if err := n.repoRequest(c.ctx, c, session, m); err != nil && c.ctx.Err() == nil {
+			n.log.Warn("repository read failed", "conn", c.id, "action", m.Action, "error", err)
+		}
+	}()
+	return nil
+}
+
+// acquire takes a slot of sem, or gives up when ctx ends first.
+func acquire(ctx context.Context, sem chan struct{}) bool {
+	select {
+	case sem <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // repoRequest answers repository reads, content searches and mutations.
-// The pane must belong to the attached
-// session, the ownership rule, and its directory comes from tmux, never
-// from the browser. One unscoped list-panes gives both. Every refusal is a
-// repo:result of kind error with the request id, so the browser can match
-// it to its request.
-func (n *Node) repoRequest(ctx context.Context, c *conn, m *client.RepoRequest) error {
+// The pane must belong to session, the session attached when the request
+// arrived. That is the ownership rule. The pane directory comes from tmux,
+// never from the browser. One unscoped list-panes gives both. Every
+// refusal is a repo:result of kind error with the request id, so the
+// browser can match it to its request.
+func (n *Node) repoRequest(ctx context.Context, c *conn, s string, m *client.RepoRequest) error {
 	if n.repo == nil {
 		return &notWiredError{wireType: m.WireType(), missing: ErrFilesNotWired}
 	}
-	s := c.attachedSession()
 	if s == "" {
 		return c.send(ctx, repo.ErrorResult(m.RequestID, textNotAttached))
 	}

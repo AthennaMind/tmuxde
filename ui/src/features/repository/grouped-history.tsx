@@ -36,7 +36,7 @@ export function GroupedHistory({
           root={root}
           tick={root === context.root ? props.tick : undefined}
           label={relativeTo(context.root ?? context.path, root) || root.split("/").pop() || "/"}
-          initiallyOpen={index < 4}
+          initiallyOpen={index === 0}
         />
       ))}
       {workspace.loading && <Note>Finding repositories…</Note>}

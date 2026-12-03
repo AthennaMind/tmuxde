@@ -85,6 +85,13 @@ Environment:
   IDLE_TIMEOUT_MINUTES
                       minutes before an idle browser connection closes.
                       Default 30, 0 disables.
+  TMUXDE_REPO_SCAN_EXCLUDE
+                      comma separated folder names nested repository
+                      discovery also skips. !name scans a default again.
+                      Defaults cover dependency, build and cache folders
+                      such as node_modules, .venv, target and .cache.
+  TMUXDE_REPO_SCAN_DEPTH
+                      folder levels discovery reads, 1 to 32. Default 6.
 `
 
 // shutdownTimeout bounds each shutdown step: closing the WebSockets, then

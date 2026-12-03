@@ -71,7 +71,9 @@ type Node struct {
 	newMonitor NewMonitor
 	files      *files.Service
 	repo       Repo
-	log        *slog.Logger
+	// repoSlots bounds repository reads across connections.
+	repoSlots chan struct{}
+	log       *slog.Logger
 	// maxWatchers caps the watchers of one connection.
 	maxWatchers int
 	// maxRepoWatchers caps the repository watches of one connection.
@@ -124,7 +126,11 @@ func New(cfg config.Config, logger *slog.Logger) *Node {
 	guard, err := files.NewGuard(cfg.AllowedPaths, cfg.Home, cfg.ConfigDir)
 	if err == nil {
 		fileSvc = files.New(guard, files.Options{Logger: logger})
-		repoSvc = repo.New(guard, repo.Options{Logger: logger})
+		repoSvc = repo.New(guard, repo.Options{
+			ScanExclude: cfg.RepoScanExclude,
+			ScanDepth:   cfg.RepoScanDepth,
+			Logger:      logger,
+		})
 	}
 	n := NewWithDeps(cfg, Deps{
 		Tmux:   tc,
@@ -164,6 +170,7 @@ func NewWithDeps(cfg config.Config, deps Deps) *Node {
 		log:         deps.Logger,
 		maxWatchers: defaultMaxWatchers,
 		conns:       map[node.ConnID]*conn{},
+		repoSlots:   make(chan struct{}, nodeRepoReads),
 
 		maxRepoWatchers: defaultMaxRepoWatchers,
 	}
@@ -256,7 +263,14 @@ func (n *Node) Open(ctx context.Context, id node.ConnID, out node.Sink) error {
 	// The connection lives until Close, whatever happens to the context
 	// Open was called with.
 	cctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	c := &conn{id: id, sink: out, ctx: cctx, cancel: cancel}
+	c := &conn{
+		id:        id,
+		sink:      out,
+		ctx:       cctx,
+		cancel:    cancel,
+		repoQueue: make(chan struct{}, connRepoQueue),
+		repoSlots: make(chan struct{}, connRepoReads),
+	}
 	if n.files != nil {
 		c.uploads = n.files.NewUploads()
 	}
@@ -301,6 +315,8 @@ func (n *Node) Close(id node.ConnID) {
 	release(a)
 	closeWatchers(watchers)
 	closeRepoWatchers(repoWatchers)
+	// The canceled context stops waiting reads and kills running Git.
+	c.reads.Wait()
 	if c.uploads != nil {
 		c.uploads.Cleanup()
 	}
@@ -351,7 +367,8 @@ func (n *Node) others(except *conn) []*conn {
 // HANDLER_ERROR and the error text.
 //
 // Handle must not run concurrently for one connection. The hub runs one
-// message at a time per connection.
+// message at a time per connection. Repository reads return at once and
+// answer later from their own goroutines. Close waits for them.
 func (n *Node) Handle(ctx context.Context, id node.ConnID, msg client.Message) error {
 	c, ok := n.lookup(id)
 	if !ok {

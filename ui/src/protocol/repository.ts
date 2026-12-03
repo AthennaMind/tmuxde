@@ -9,6 +9,7 @@ export const RepoRequest = z.object({
   action: z.enum([
     "context",
     "roots",
+    "workspace",
     "list",
     "read",
     "baseline",
@@ -83,6 +84,24 @@ const RepoContext = z.object({
 export const RepoResult = z.discriminatedUnion("kind", [
   RepoContext,
   z.object({ kind: z.literal("roots"), roots: z.array(z.string()), truncated: z.boolean() }),
+  z.object({
+    kind: z.literal("workspace"),
+    roots: z.array(
+      z.object({
+        root: z.string(),
+        /** Absent for the requested directory and for roots past the cap or deadline. */
+        summary: z
+          .object({
+            branch: z.string().nullable(),
+            changes: z.number(),
+            truncated: z.boolean(),
+          })
+          .optional(),
+        error: z.string().optional(),
+      }),
+    ),
+    truncated: z.boolean(),
+  }),
   z.object({
     kind: z.literal("list"),
     path: z.string(),
