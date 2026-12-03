@@ -340,6 +340,10 @@ jobs:
             desktop/go.sum
       - name: Build universal binary with cgo
         working-directory: desktop
+        env:
+          # Matches LSMinimumSystemVersion. Without it cgo code targets the
+          # runner's macOS and its availability checks pass on older systems.
+          MACOSX_DEPLOYMENT_TARGET: '13.0'
         run: |
           for arch in arm64 amd64; do
             CGO_ENABLED=1 GOARCH="$arch" go build -tags production -trimpath \
@@ -347,6 +351,10 @@ jobs:
           done
           lipo -create -output "$RUNNER_TEMP/tmuxde-desktop" "$RUNNER_TEMP/tmuxde-desktop-arm64" "$RUNNER_TEMP/tmuxde-desktop-amd64"
           lipo -info "$RUNNER_TEMP/tmuxde-desktop"
+          vtool -show-build "$RUNNER_TEMP/tmuxde-desktop"
+          if vtool -show-build "$RUNNER_TEMP/tmuxde-desktop" | grep minos | grep -qv 'minos 13.0'; then
+            echo "::error::binary targets a macOS other than 13.0"; exit 1
+          fi
       - name: Assemble app bundle
         run: |
           app="$RUNNER_TEMP/TmuxDE.app"

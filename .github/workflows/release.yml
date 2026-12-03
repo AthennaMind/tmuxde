@@ -262,6 +262,10 @@ jobs:
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
       - name: Build universal binary with cgo
         working-directory: desktop
+        env:
+          # Matches LSMinimumSystemVersion. Without it cgo code targets the
+          # runner's macOS and its availability checks pass on older systems.
+          MACOSX_DEPLOYMENT_TARGET: '13.0'
         run: |
           version="${GITHUB_REF_NAME#v}"
           for arch in arm64 amd64; do
@@ -270,6 +274,10 @@ jobs:
           done
           lipo -create -output "$RUNNER_TEMP/tmuxde-desktop" "$RUNNER_TEMP/tmuxde-desktop-arm64" "$RUNNER_TEMP/tmuxde-desktop-amd64"
           lipo -info "$RUNNER_TEMP/tmuxde-desktop"
+          vtool -show-build "$RUNNER_TEMP/tmuxde-desktop"
+          if vtool -show-build "$RUNNER_TEMP/tmuxde-desktop" | grep minos | grep -qv 'minos 13.0'; then
+            echo "::error::binary targets a macOS other than 13.0"; exit 1
+          fi
       - name: Assemble app bundle
         run: |
           version="${GITHUB_REF_NAME#v}"
