@@ -58,8 +58,12 @@ export function createCommandStore(): CommandStore {
     if (scroll) scrollIntoView(element(value));
   };
 
+  // The first row may already be active while the list sits scrolled down
+  // after a wheel, so it scrolls into view even when nothing else changes.
   const selectFirst = () => {
-    set(items()[0]?.dataset.value ?? null, true);
+    const first = items()[0]?.dataset.value ?? null;
+    if (first !== null && first === active) scrollIntoView(element(first));
+    else set(first, true);
   };
 
   return {
