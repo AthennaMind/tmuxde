@@ -56,7 +56,8 @@ lg. Secondary is the default. Danger is a tinted fill that outlines on hover, fo
 deletes or kills. `icon` puts a leading icon in, `loading` swaps it for a spinner and ignores
 clicks, `justify="start"` lines up a list of actions in a sheet, and `to` renders a router link.
 Children render as given, so a plain label stays the button's only text node. `elevated` adds
-the overlay shadow, for a button that floats over a selection. `IconButton` is the
+the overlay shadow, for a button that floats over a selection, and `wrap` lets a long label take
+a second line in a narrow tile. `IconButton` is the
 square form. Its `label` becomes the `aria-label`, `pressed` makes it a toggle drawn in the brand
 color, and `spinning` turns the icon for a refresh that is still clickable.
 

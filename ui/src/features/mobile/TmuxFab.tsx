@@ -259,9 +259,10 @@ export function TmuxFab() {
               <Button
                 key={item.label}
                 variant={"variant" in item ? "danger" : "secondary"}
-                size="lg"
+                size="md"
                 icon={item.icon}
                 justify="start"
+                wrap
                 disabled={!connected}
                 onClick={item.action}
               >

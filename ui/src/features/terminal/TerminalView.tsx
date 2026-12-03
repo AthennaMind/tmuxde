@@ -1008,7 +1008,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       {attaching && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-base/80 text-text-muted">
           <Loader2 className="h-6 w-6 animate-spin" />
-          <p className="text-sm">
+          <p className="font-chrome text-ui-md">
             Attaching to <span className="font-mono">{sessionName}</span>…
           </p>
         </div>
@@ -1019,8 +1019,10 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-text-muted bg-surface-base">
           <Terminal className="h-16 w-16 text-text-muted/20" />
           <div className="text-center">
-            <p className="text-base font-semibold text-text">No session selected</p>
-            <p className="text-sm mt-1">Create or select a session to get started</p>
+            <p className="font-chrome text-ui-lg font-semibold text-text-strong">
+              No session selected
+            </p>
+            <p className="mt-1 text-ui-md">Create or select a session to get started</p>
           </div>
           {onCreateSession && (
             <Button variant="primary" icon={Plus} onClick={onCreateSession}>

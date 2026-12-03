@@ -333,10 +333,11 @@ function Action({
   return (
     <Button
       variant="secondary"
-      size="lg"
+      size="md"
       icon={icon}
       justify="start"
       fullWidth
+      wrap
       disabled={disabled}
       onClick={onClick}
     >

@@ -92,7 +92,7 @@ export function RepositoryBrowser({
       // Ctrl with -, = and 0 size the code here. See fontZoom.ts.
       data-zoom-surface="code"
       className={cx(
-        "flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface-base",
+        "flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface-base font-chrome",
         className,
       )}
     >
@@ -106,7 +106,7 @@ export function RepositoryBrowser({
       ) : (
         <>
           <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
-            <h2 className="text-sm">Files</h2>
+            <h2 className="text-ui-md">Files</h2>
             {onClose && <CloseButton onClose={onClose} />}
           </div>
           <Notice>
@@ -329,7 +329,7 @@ function BrowserContents({
         navigate({ ...view, tab: value, preview: null, commit: null, changesPath: null });
       }}
       className={cx(
-        "flex min-h-12 items-center gap-2 border-b-2 px-4 text-sm font-medium",
+        "flex min-h-12 items-center gap-2 border-b-2 px-4 text-ui-md font-medium",
         tab === value
           ? "border-brand text-text"
           : "border-transparent text-text-muted hover:text-text",
@@ -421,7 +421,7 @@ function BrowserContents({
                   </Button>
                   <RepositoryFileIcon path={preview.path} />
                   <span
-                    className="min-w-0 flex-1 truncate text-sm font-medium"
+                    className="min-w-0 flex-1 truncate text-ui-md font-medium"
                     title={preview.path}
                   >
                     {preview.path.split("/").pop()}
@@ -499,7 +499,7 @@ function BrowserContents({
                   </Button>
                   <GitCommitHorizontal className="h-4 w-4 shrink-0 text-text-muted" aria-hidden />
                   <span
-                    className="min-w-0 flex-1 truncate text-sm font-medium"
+                    className="min-w-0 flex-1 truncate text-ui-md font-medium"
                     title={commit.subject || commitResult?.commit.subject}
                   >
                     {commit.subject || commitResult?.commit.subject || commit.hash.slice(0, 7)}
@@ -731,7 +731,7 @@ function FileRow({
         className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-4 py-2 text-left hover:bg-surface-panel/60 focus-visible:bg-surface-panel"
       >
         <RepositoryFileIcon path={entry.path} type={entry.type} repository={entry.repository} />
-        <span className="min-w-0 flex-1 truncate text-sm">{entry.name}</span>
+        <span className="min-w-0 flex-1 truncate text-ui-md">{entry.name}</span>
         {isDirectory ? (
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" />
         ) : (

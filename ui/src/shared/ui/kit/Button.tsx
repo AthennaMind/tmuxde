@@ -18,6 +18,8 @@ interface ButtonOwnProps {
   justify?: "center" | "start";
   /** Floats over content with the overlay shadow, such as a button on a selection. */
   elevated?: boolean;
+  /** Lets a long label wrap onto a second line, for tiles in a narrow grid. */
+  wrap?: boolean;
   /** Layout only: margin, width, grid or flex placement. */
   className?: string;
   children?: ReactNode;
@@ -46,7 +48,6 @@ export type ButtonProps = ButtonAsButtonProps | ButtonAsLinkProps;
 
 const BASE =
   "inline-flex shrink-0 items-center rounded-control border font-chrome font-medium " +
-  "whitespace-nowrap " +
   "select-none transition-[background-color,border-color,color,scale] duration-150 " +
   "ease-out active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 " +
   "disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none";
@@ -77,6 +78,14 @@ const SIZE: Record<ButtonSize, string> = {
   lg: "h-touch gap-2 px-4 text-ui-lg",
 };
 
+// The same sizes as minimum heights, for a label that may wrap.
+const SIZE_WRAP: Record<ButtonSize, string> = {
+  xs: "min-h-6 gap-1 px-1.5 py-1 text-ui-sm",
+  sm: "min-h-row gap-1.5 px-2.5 py-1 text-ui-md pointer-coarse:min-h-touch",
+  md: "min-h-control gap-2 px-3 py-1.5 text-ui-md pointer-coarse:min-h-touch",
+  lg: "min-h-touch gap-2 px-4 py-2 text-ui-lg",
+};
+
 const ICON: Record<ButtonSize, string> = {
   xs: "size-3.5 shrink-0",
   sm: "size-3.5 shrink-0",
@@ -90,12 +99,14 @@ function classes(
   fullWidth: boolean,
   justify: "center" | "start",
   elevated: boolean,
+  wrap: boolean,
   className: string | undefined,
 ): string {
   return cx(
     BASE,
     VARIANT[variant],
-    SIZE[size],
+    wrap ? SIZE_WRAP[size] : SIZE[size],
+    wrap ? "whitespace-normal" : "whitespace-nowrap",
     justify === "start" ? "justify-start text-start" : "justify-center",
     fullWidth && "w-full",
     elevated && "shadow-float",
@@ -120,6 +131,7 @@ export function Button(props: ButtonProps) {
       fullWidth = false,
       justify = "center",
       elevated = false,
+      wrap = false,
       className,
       children,
       ref,
@@ -131,7 +143,7 @@ export function Button(props: ButtonProps) {
         ref={ref}
         to={to}
         replace={replace}
-        className={classes(variant, size, fullWidth, justify, elevated, className)}
+        className={classes(variant, size, fullWidth, justify, elevated, wrap, className)}
       >
         {Icon && <Icon className={ICON[size]} aria-hidden />}
         {children}
@@ -146,6 +158,7 @@ export function Button(props: ButtonProps) {
     fullWidth = false,
     justify = "center",
     elevated = false,
+    wrap = false,
     loading = false,
     className,
     children,
@@ -172,7 +185,7 @@ export function Button(props: ButtonProps) {
       onClick={handleClick}
       aria-disabled={loading || button["aria-disabled"] || undefined}
       aria-busy={loading || button["aria-busy"] || undefined}
-      className={classes(variant, size, fullWidth, justify, elevated, className)}
+      className={classes(variant, size, fullWidth, justify, elevated, wrap, className)}
     >
       {loading ? <Spinner /> : Icon && <Icon className={ICON[size]} aria-hidden />}
       {children}
