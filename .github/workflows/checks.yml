@@ -7,10 +7,6 @@ on:
     branches: [main]
   workflow_call:
     inputs:
-      full-checks:
-        description: Run Go and UI checks regardless of changed paths
-        type: boolean
-        default: false
       skip-binary-builds:
         description: Skip tmuxde builds and the macOS app job when caller builds release binaries
         type: boolean
@@ -27,7 +23,7 @@ env:
 jobs:
   all-checks:
     name: All checks passed
-    needs: [changes, gitleaks, lint, go, integration, ui, desktop, desktop-macos, speech-assets]
+    needs: [plan, gitleaks, lint, go, integration, ui, desktop, desktop-macos, speech-assets]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -40,52 +36,96 @@ jobs:
           echo "$NEEDS_JSON" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
           echo "All required jobs passed."
 
-  changes:
-    name: Changed paths
+  # A job that passes uploads a ci-pass-<job>-<fingerprint> artifact. The
+  # fingerprint hashes the Git blob ids of every file the job reads, so a
+  # later run on the same content skips the job. A PR merge ref, its squash
+  # commit on main and the release tag on that commit usually share them.
+  plan:
+    name: Plan checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      # Integration tests run against these tmux releases. The integration
+      # matrix reads this list, so plan and matrix never disagree.
+      TMUX_MATRIX: >-
+        {"include": [
+        {"tmux": "3.7c", "sha256": "7c60cae9a0e25288e2e24750aafc9e8800fc7fd4555e447e1b29ee4201cfb3bf"},
+        {"tmux": "3.8", "sha256": "e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e"}
+        ]}
     outputs:
-      go: ${{ inputs.full-checks || github.event.forced || steps.filter.outputs.go == 'true' }}
-      ui: ${{ inputs.full-checks || github.event.forced || steps.filter.outputs.ui == 'true' }}
-      desktop: ${{ inputs.full-checks || github.event.forced || steps.filter.outputs.desktop == 'true' }}
+      go-key: ${{ steps.fingerprint.outputs.go }}
+      ui-key: ${{ steps.fingerprint.outputs.ui }}
+      desktop-key: ${{ steps.fingerprint.outputs.desktop }}
+      tmux: ${{ steps.fingerprint.outputs.tmux }}
+      lint: ${{ steps.lookup.outputs.lint }}
+      go: ${{ steps.lookup.outputs.go }}
+      integration: ${{ steps.lookup.outputs.integration }}
+      ui: ${{ steps.lookup.outputs.ui }}
+      desktop: ${{ steps.lookup.outputs.desktop }}
+      desktop-macos: ${{ steps.lookup.outputs.desktop-macos }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Detect Go, UI and desktop changes
-        # A force-push may remove the previous commit from history.
-        if: ${{ !inputs.full-checks && !github.event.forced }}
-        id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
-        with:
-          # Use local Git for PRs and pushes without additional API permissions.
-          token: ''
-          base: ${{ github.event.pull_request.base.sha || github.ref_name }}
-          filters: |
-            go:
-              - '**/*.go'
-              - 'cmd/**'
-              - 'internal/**'
-              - 'web/**'
-              - 'vendor/**'
-              - 'go.mod'
-              - 'go.sum'
-              - 'go.work'
-              - 'go.work.sum'
-              - '.golangci.yml'
-              # Go contract tests read UI protocol schemas and fixtures.
-              - 'ui/src/protocol/**'
-              - '.github/workflows/**'
-              - '.goreleaser.yaml'
-            ui:
-              - 'ui/**'
-              - '.github/workflows/**'
-              - '.goreleaser.yaml'
-            desktop:
-              - 'desktop/**'
-              - 'ui/public/icon-512.png'
-              - '.github/workflows/**'
+      # Every key also covers this workflow and the record-pass action, so
+      # a change to how a job runs reruns it. Go contract tests read UI
+      # protocol fixtures, and Go checks run GoReleaser. Desktop bundles
+      # use the UI icon.
+      - name: Fingerprint job inputs
+        id: fingerprint
+        run: |
+          fingerprint() {
+            git ls-files -s -- "$@" .github/workflows/checks.yml .github/actions/record-pass |
+              sha256sum | cut -c1-32
+          }
+          {
+            echo "go=$(fingerprint cmd internal web vendor go.mod go.sum .golangci.yml .goreleaser.yaml ui/src/protocol)"
+            echo "ui=$(fingerprint ui)"
+            echo "desktop=$(fingerprint desktop ui/public/icon-512.png)"
+            echo "tmux=$(jq -c . <<< "$TMUX_MATRIX")"
+          } | tee -a "$GITHUB_OUTPUT"
+      # Markers from fork runs and expired markers do not count. A failed
+      # lookup runs the job. Markers expire after 90 days, so content that
+      # stays unchanged that long runs once more.
+      - name: Look up recorded passes
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GO_KEY: ${{ steps.fingerprint.outputs.go }}
+          UI_KEY: ${{ steps.fingerprint.outputs.ui }}
+          DESKTOP_KEY: ${{ steps.fingerprint.outputs.desktop }}
+        run: |
+          passed() {
+            local run_id
+            run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ci-pass-$1&per_page=100" \
+              --jq '[.artifacts[] | select(.expired | not)
+                | select(.workflow_run.head_repository_id == .workflow_run.repository_id)]
+                | first | .workflow_run.id // empty') || run_id=""
+            if [ -n "$run_id" ]; then
+              echo "ci-pass-$1 recorded by run $run_id" >&2
+              return 0
+            fi
+            return 1
+          }
+          needs_run() {
+            if passed "$1"; then echo false; else echo true; fi
+          }
+          # The matrix runs as one job, so every tmux release must have passed.
+          integration=false
+          for tmux in $(jq -r '.include[].tmux' <<< "$TMUX_MATRIX"); do
+            passed "integration-$tmux-$GO_KEY" || integration=true
+          done
+          {
+            echo "lint=$(needs_run "lint-$GO_KEY")"
+            echo "go=$(needs_run "go-$GO_KEY")"
+            echo "integration=$integration"
+            echo "ui=$(needs_run "ui-$UI_KEY")"
+            echo "desktop=$(needs_run "desktop-$DESKTOP_KEY")"
+            echo "desktop-macos=$(needs_run "desktop-macos-$DESKTOP_KEY")"
+          } | tee -a "$GITHUB_OUTPUT"
 
   gitleaks:
     name: Gitleaks
@@ -121,8 +161,8 @@ jobs:
         run: gitleaks git --redact --verbose --no-banner --log-opts=HEAD .
 
   lint:
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
+    needs: plan
+    if: needs.plan.outputs.lint == 'true'
     name: Go lint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -141,10 +181,14 @@ jobs:
         with:
           version: v2.14.0
           args: --build-tags=integration --timeout=5m ./...
+      - name: Record pass
+        uses: ./.github/actions/record-pass
+        with:
+          name: lint-${{ needs.plan.outputs.go-key }}
 
   go:
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     name: Go tests and release builds
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -178,21 +222,22 @@ jobs:
         with:
           version: v2.18.0
           args: build --id tmuxde --snapshot --clean
+      # Release runs skip the cross-builds, so only full runs count.
+      - name: Record pass
+        if: ${{ !inputs.skip-binary-builds }}
+        uses: ./.github/actions/record-pass
+        with:
+          name: go-${{ needs.plan.outputs.go-key }}
 
   integration:
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
+    needs: plan
+    if: needs.plan.outputs.integration == 'true'
     name: Integration (tmux ${{ matrix.tmux }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - tmux: '3.7c'
-            sha256: 7c60cae9a0e25288e2e24750aafc9e8800fc7fd4555e447e1b29ee4201cfb3bf
-          - tmux: '3.8'
-            sha256: e79c699c7e949dccd0a4a125e17b8d1261e311b16979dbc8eb34542f3966d82e
+      matrix: ${{ fromJSON(needs.plan.outputs.tmux) }}
     env:
       GOFLAGS: -mod=vendor
       GOPROXY: 'off'
@@ -238,10 +283,14 @@ jobs:
         run: |
           test "$(tmux -V)" = "tmux $TMUX_VERSION"
           go test -tags=integration -run '^TestIntegration' -count=1 -timeout=10m ./...
+      - name: Record pass
+        uses: ./.github/actions/record-pass
+        with:
+          name: integration-${{ matrix.tmux }}-${{ needs.plan.outputs.go-key }}
 
   ui:
-    needs: changes
-    if: needs.changes.outputs.ui == 'true'
+    needs: plan
+    if: needs.plan.outputs.ui == 'true'
     name: UI checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -282,10 +331,14 @@ jobs:
         run: |
           pnpm exec tsc
           pnpm exec vitest run --configLoader native
+      - name: Record pass
+        uses: ./.github/actions/record-pass
+        with:
+          name: ui-${{ needs.plan.outputs.ui-key }}
 
   desktop:
-    needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    needs: plan
+    if: needs.plan.outputs.desktop == 'true'
     name: Desktop lint and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -317,11 +370,15 @@ jobs:
         run: GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 golangci-lint run --build-tags=purego,production --timeout=5m ./...
       - name: Unit tests
         run: go test ./internal/...
+      - name: Record pass
+        uses: ./.github/actions/record-pass
+        with:
+          name: desktop-${{ needs.plan.outputs.desktop-key }}
 
   desktop-macos:
-    needs: changes
+    needs: plan
     # Releases build, sign and verify the app in their own macOS job.
-    if: needs.changes.outputs.desktop == 'true' && !inputs.skip-binary-builds
+    if: needs.plan.outputs.desktop-macos == 'true' && !inputs.skip-binary-builds
     name: Desktop macOS app
     # Intel runners come from a separate pool. Apple silicon runners often
     # queue for lack of capacity. Go cross-compiles the arm64 half with cgo.
@@ -432,6 +489,10 @@ jobs:
           path: ${{ runner.temp }}/TmuxDE-macos-ci.zip
           retention-days: 14
           if-no-files-found: error
+      - name: Record pass
+        uses: ./.github/actions/record-pass
+        with:
+          name: desktop-macos-${{ needs.plan.outputs.desktop-key }}
 
   speech-assets:
     name: Cache speech downloads
