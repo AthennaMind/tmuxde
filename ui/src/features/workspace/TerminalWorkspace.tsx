@@ -378,9 +378,9 @@ export function TerminalWorkspace() {
                   leading space of its own sat flush against the border. The
                   padding goes on xterm's `.xterm` element, not this box: the
                   fit addon subtracts that element's padding when it counts
-                  columns, so nothing is clipped, and xterm's viewport covers
-                  the padding box so the gutter paints in the theme
-                  background. */}
+                  columns, so nothing is clipped. TerminalView paints its
+                  container in the theme background, so the gutter matches
+                  the cells. */}
               <MachineContent>
                 <TerminalView
                   ref={terminalRef}

@@ -266,6 +266,17 @@
   }
 }
 
+/*
+ * xterm 6 paints the theme background on its scrollable element, which
+ * covers only the content box. The viewport under it fills the padding box
+ * and keeps black from xterm.css, so the gutter showed a black strip in light
+ * themes. Clear it so the terminal container paints the gutter instead.
+ * Unlayered with an extra class, so it wins over xterm.css in any load order.
+ */
+.terminal.xterm .xterm-viewport {
+  background-color: transparent;
+}
+
 /* Local font assets keep terminal and UI font names stable. */
 @font-face {
   font-family: "IBM Plex Sans";

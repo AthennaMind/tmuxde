@@ -1018,12 +1018,16 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
           and (when screen-reader mode is on) its own live region inside this
           element, so claiming `textbox` here would describe a control that is
           not this node.
+
+          Painted with the terminal background, so the gutter around xterm's
+          content box matches the cells. See `.xterm-viewport` in globals.css.
         */}
       <div
         ref={containerRef}
         role="group"
         aria-label={sessionName ? `Terminal, session ${sessionName}` : "Terminal"}
         className={cx("h-full w-full", !sessionName && "invisible")}
+        style={{ backgroundColor: getTerminalTheme(themeName, scheme).background }}
       />
 
       {/* Attaching — pointer-events-none so keyboard/touch input still lands
