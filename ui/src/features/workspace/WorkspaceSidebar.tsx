@@ -245,11 +245,15 @@ function RepositoryViews({
  * and its handle. The view comes in as `children`, elements the sidebar made,
  * and React skips them. Reading the width in the sidebar re-rendered the whole
  * view on every frame of a drag, a few hundred rows in History.
+ *
+ * Lists inside scroll without a visible bar. The bar sat against the resize
+ * handle and the main area border and added nothing to the wheel, trackpad
+ * and keyboard scrolling.
  */
 function SidebarPanel({ children }: { children: React.ReactNode }) {
   const width = useUiStore((s) => s.sidebarWidth);
   return (
-    <div className="relative flex min-w-0 flex-col border-e" style={{ width }}>
+    <div className="relative flex min-w-0 flex-col border-e [&_*]:scrollbar-none" style={{ width }}>
       {children}
       <ResizeHandle />
     </div>

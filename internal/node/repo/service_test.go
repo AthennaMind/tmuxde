@@ -199,8 +199,11 @@ func TestSearch(t *testing.T) {
 	dir := filepath.Join(base, "project")
 	mustMkdir(t, dir)
 	mustWrite(t, filepath.Join(dir, "button.tsx"), "")
+	mustMkdir(t, filepath.Join(dir, "node_modules", "ui"))
+	mustWrite(t, filepath.Join(dir, "node_modules", "ui", "button.tsx"), "")
 	mustWrite(t, filepath.Join(base, "outside.tsx"), "")
-	s := newService(newTestGuard(t, []string{base}, nil), Options{})
+	// Search skips the folders nested repository discovery skips.
+	s := newService(newTestGuard(t, []string{base}, nil), Options{ScanExclude: []string{"node_modules"}})
 	got := as[*protocol.RepoSearch](t, request(t, s, base, client.RepoRequest{Action: "search", Path: ptr("project"), Query: ptr("tsx")}))
 	if got.Path != dir || !slices.Equal(got.Files, []string{"button.tsx"}) {
 		t.Fatalf("search = %+v", got)

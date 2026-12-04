@@ -87,7 +87,8 @@ Environment:
                       Default 30, 0 disables.
   TMUXDE_REPO_SCAN_EXCLUDE
                       comma separated folder names nested repository
-                      discovery also skips. !name scans a default again.
+                      discovery and file search also skip. !name scans a
+                      default again.
                       Defaults cover dependency, build and cache folders
                       such as node_modules, .venv, target and .cache.
   TMUXDE_REPO_SCAN_DEPTH

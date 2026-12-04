@@ -54,7 +54,7 @@ func BenchmarkSearchRanking(b *testing.B) {
 func TestSearchGuardScopeAndRanking(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
-	for _, name := range []string{"readme.md", "src/README-helper.md", "docs/intro.md", "deep/closed/keyboard-toolbar.tsx", ".hidden", "node_modules/ignore/readme.md", ".git/readme.md", "private/readme.md", ".ssh/readme.md"} {
+	for _, name := range []string{"readme.md", "src/README-helper.md", "docs/intro.md", "deep/closed/keyboard-toolbar.tsx", ".hidden", "node_modules/ignore/readme.md", "target/readme.md", ".git/readme.md", "private/readme.md", ".ssh/readme.md"} {
 		full := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
 			t.Fatal(err)
@@ -75,7 +75,8 @@ func TestSearchGuardScopeAndRanking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := Search(context.Background(), guard, root, "README")
+	skip := map[string]bool{"node_modules": true, "target": true}
+	result, err := Search(context.Background(), guard, root, "README", skip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,20 +84,28 @@ func TestSearchGuardScopeAndRanking(t *testing.T) {
 	if !slices.Equal(result.Files, want) || result.Truncated {
 		t.Fatalf("got %+v, want %v", result, want)
 	}
-	result, err = Search(context.Background(), guard, root, "kybrdtb")
+	result, err = Search(context.Background(), guard, root, "kybrdtb", skip)
 	if err != nil || !slices.Equal(result.Files, []string{"deep/closed/keyboard-toolbar.tsx"}) {
 		t.Fatalf("fuzzy result %+v: %v", result, err)
 	}
-	result, err = Search(context.Background(), guard, root, "closed toolbar")
+	result, err = Search(context.Background(), guard, root, "closed toolbar", skip)
 	if err != nil || len(result.Files) != 1 {
 		t.Fatalf("path terms %+v: %v", result, err)
 	}
-	result, err = Search(context.Background(), guard, root, ".hidden")
+	result, err = Search(context.Background(), guard, root, ".hidden", skip)
 	if err != nil || len(result.Files) != 1 {
 		t.Fatalf("hidden file %+v: %v", result, err)
 	}
-	if _, err = Search(context.Background(), guard, filepath.Join(root, "private"), "readme"); err == nil {
+	if _, err = Search(context.Background(), guard, filepath.Join(root, "private"), "readme", skip); err == nil {
 		t.Fatal("denied root accepted")
+	}
+	// Without a skip list only .git stays out.
+	result, err = Search(context.Background(), guard, root, "readme.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(result.Files, "target/readme.md") || !slices.Contains(result.Files, "node_modules/ignore/readme.md") || slices.Contains(result.Files, ".git/readme.md") {
+		t.Fatalf("no skip list: got %v", result.Files)
 	}
 }
 
@@ -111,17 +120,17 @@ func TestSearchBoundsAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := search(context.Background(), guard, root, "file", 100, 2)
+	result, err := search(context.Background(), guard, root, "file", nil, 100, 2)
 	if err != nil || len(result.Files) != 2 || !result.Truncated {
 		t.Fatalf("result cap %+v: %v", result, err)
 	}
-	result, err = search(context.Background(), guard, root, "file", 1, 100)
+	result, err = search(context.Background(), guard, root, "file", nil, 1, 100)
 	if err != nil || len(result.Files) != 1 || !result.Truncated {
 		t.Fatalf("scan cap %+v: %v", result, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err = Search(ctx, guard, root, "file"); err != context.Canceled {
+	if _, err = Search(ctx, guard, root, "file", nil); err != context.Canceled {
 		t.Fatalf("canceled: %v", err)
 	}
 }

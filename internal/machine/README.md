@@ -56,10 +56,10 @@ Agent also supports `TMUX_SOCKET`, `TMUX_DEFAULT_SHELL`, `TMUXDE_CONFIG_DIR`,
 It ignores hub settings such as browser token, listener, origins and dictation
 socket.
 
-Nested repository discovery skips dependency, build and cache folders. Defaults
-cover common ones such as `node_modules`, `.venv`, `target`, `Pods` and
-`.cache`. `TMUXDE_REPO_SCAN_EXCLUDE` adds comma separated folder names, and a
-`!name` entry scans a default folder again, for example
+Nested repository discovery and file search skip dependency, build and cache
+folders. Defaults cover common ones such as `node_modules`, `.venv`, `target`,
+`Pods` and `.cache`. `TMUXDE_REPO_SCAN_EXCLUDE` adds comma separated folder
+names, and a `!name` entry scans a default folder again, for example
 `TMUXDE_REPO_SCAN_EXCLUDE=vendor,deps,!target`. `TMUXDE_REPO_SCAN_DEPTH` sets
 how many folder levels discovery reads, 1 to 32, default 6. The server reads
 both for its local machine too.
