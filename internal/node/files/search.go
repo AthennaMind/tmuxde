@@ -58,11 +58,14 @@ func keepSearchMatch(matches []searchMatch, match searchMatch, limit int) ([]sea
 
 // Search reads names only. Root confines filesystem reads even if a directory
 // is replaced with a symlink during traversal. Policy is checked for each path.
-func Search(ctx context.Context, guard SearchGuard, path, query string) (SearchResult, error) {
-	return search(ctx, guard, path, query, searchEntryLimit, searchResultLimit)
+// It never enters .git, nor a folder whose name is in skip. The repository
+// service passes the folders nested repository discovery skips, so both leave
+// out the same dependency, build and cache folders.
+func Search(ctx context.Context, guard SearchGuard, path, query string, skip map[string]bool) (SearchResult, error) {
+	return search(ctx, guard, path, query, skip, searchEntryLimit, searchResultLimit)
 }
 
-func search(ctx context.Context, guard SearchGuard, path, query string, entryLimit, resultLimit int) (SearchResult, error) {
+func search(ctx context.Context, guard SearchGuard, path, query string, skip map[string]bool, entryLimit, resultLimit int) (SearchResult, error) {
 	result := SearchResult{Files: []string{}}
 	real, err := guard.Resolve(path)
 	if err != nil {
@@ -118,8 +121,7 @@ func search(ctx context.Context, guard SearchGuard, path, query string, entryLim
 				rel := filepath.Join(dir, name)
 				full := filepath.Join(real, rel)
 				if entry.IsDir() {
-					switch name {
-					case ".git", "node_modules", ".cache", ".venv", "__pycache__":
+					if name == ".git" || skip[name] {
 						continue
 					}
 					resolved, err := guard.Resolve(full)

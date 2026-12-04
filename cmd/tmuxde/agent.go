@@ -31,7 +31,8 @@ Environment:
   TMUXDE_TMUX_LAUNCHER   auto, systemd-run or none. Default auto.
   TMUXDE_REPO_SCAN_EXCLUDE
                          comma separated folder names nested repository
-                         discovery also skips. !name scans a default again.
+                         discovery and file search also skip. !name scans
+                         a default again.
   TMUXDE_REPO_SCAN_DEPTH folder levels discovery reads, 1 to 32. Default 6.
 `
 

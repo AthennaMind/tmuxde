@@ -50,7 +50,8 @@ const maxRepoScanDepth = 32
 // maxRepoScanExclude bounds the names TMUXDE_REPO_SCAN_EXCLUDE may add.
 const maxRepoScanExclude = 256
 
-// DefaultRepoScanExclude names folders nested repository discovery skips.
+// DefaultRepoScanExclude names folders nested repository discovery and file
+// search skip.
 // They hold dependencies, build output, caches and tool installs. They are
 // large, and the work trees inside them are not the user's projects.
 // vendor, deps, build and dist stay out. Submodules often live in the
@@ -134,8 +135,9 @@ type Config struct {
 	// IdleTimeout closes a browser connection with no inbound message for
 	// this long. Zero disables it.
 	IdleTimeout time.Duration
-	// RepoScanExclude names the folders nested repository discovery skips,
-	// sorted. DefaultRepoScanExclude with TMUXDE_REPO_SCAN_EXCLUDE applied.
+	// RepoScanExclude names the folders nested repository discovery and file
+	// search skip, sorted. DefaultRepoScanExclude with
+	// TMUXDE_REPO_SCAN_EXCLUDE applied.
 	RepoScanExclude []string
 	// RepoScanDepth is the deepest folder level discovery reads.
 	RepoScanDepth int

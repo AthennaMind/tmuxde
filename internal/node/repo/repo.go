@@ -85,8 +85,9 @@ type Options struct {
 	MaxEntries int
 	// PageSize is the number of commits in one log page. Default 100.
 	PageSize int
-	// ScanExclude names folders nested repository discovery skips. Nil
-	// skips none. The server passes the validated configuration.
+	// ScanExclude names folders nested repository discovery and filename
+	// search skip. Nil skips none. The server passes the validated
+	// configuration.
 	ScanExclude []string
 	// ScanDepth is the deepest folder level discovery reads below the
 	// requested directory. Stopping there is a limit, not a truncation.
@@ -105,7 +106,8 @@ type Service struct {
 	mutationMu sync.Mutex
 	// summarySlots bounds workspace status runs across requests.
 	summarySlots chan struct{}
-	// scanSkip is Options.ScanExclude as a set.
+	// scanSkip is Options.ScanExclude as a set, for discovery and filename
+	// search.
 	scanSkip map[string]bool
 	guard    Guard
 	opts     Options
@@ -223,7 +225,7 @@ func (s *Service) handle(ctx context.Context, cwd string, req *client.RepoReques
 		if path != "" {
 			dir = resolvePath(cwd, path)
 		}
-		result, err := files.Search(ctx, s.guard, dir, query)
+		result, err := files.Search(ctx, s.guard, dir, query, s.scanSkip)
 		if err != nil {
 			return nil, err
 		}

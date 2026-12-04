@@ -705,8 +705,9 @@ regular-file paths, each at most 4096 characters. Results prefer exact basename,
 prefix, substring, path and then ordered-character matches. Space-separated
 query terms are case-insensitive and all must match. File contents are not read.
 
-Search skips `.git`, `node_modules`, `.cache`, `.venv` and `__pycache__`
-directories. Directory symlinks are never traversed. File symlinks must resolve
+Search skips `.git` and the folders `roots` discovery skips, such as
+`node_modules`, `.venv`, `target` and `.cache`. Machines change that list with
+`TMUXDE_REPO_SCAN_EXCLUDE`. Directory symlinks are never traversed. File symlinks must resolve
 inside searched root and pass path guards. Hidden and Git-ignored files remain
 searchable unless policy denies them. Root-confined filesystem access prevents
 symlink swaps from escaping workspace.
