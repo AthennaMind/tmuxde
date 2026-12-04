@@ -26,6 +26,8 @@ Closing browser or locking UI leaves tmux running. Stopping or recreating dev co
 | `internal/protocol` | Go wire types, registries and contract tests |
 | `ui/src/protocol` | Zod schemas, fixtures and `PROTOCOL.md` |
 | `ui` | React, Vite, React Router, xterm.js and Zustand |
+| `ui/src/shared/ui/kit` | UI kit on Base UI: primitives, overlay recipe, `toast()`, README |
+| `ui/src/theme` | Design tokens (`tokens.css`), theme provider and theme setting |
 | `web` | Embeds production UI from `web/dist` |
 | `cmd/tmuxde-stt`, `internal/stt` | Optional speech binary and engine |
 | `cmd/tmuxde-stt/internal/bundle` | Command-owned model embedding and extraction |
@@ -34,11 +36,11 @@ Closing browser or locking UI leaves tmux running. Stopping or recreating dev co
 | `desktop/build/darwin` | macOS `Info.plist`, entitlements and public signing certificate |
 | `ui/src/shared/desktop.ts` | UI side of desktop bridge and app detection |
 
-UI layout: `ui/src/main.tsx` bootstraps React. `ui/src` holds `app` (router, routes, layouts and providers), `features` (one flat folder per feature with its components, stores, hooks, helpers and tests), `shared` (cross-cutting helpers), `components/ui` (shadcn primitives) and `protocol`. Features import each other directly and never import `app`. `shared`, `components/ui` and `protocol` never import features or `app`. `protocol` imports only zod. oxlint enforces these layers and kebab-case filenames. Only connection helpers and `ui/src/features/files/file-url.ts` call `fetch`.
+UI layout: `ui/src/main.tsx` bootstraps React. `ui/src` holds `app` (router, routes, layouts and providers), `features` (one flat folder per feature with its components, stores, hooks, helpers and tests), `shared` (cross-cutting helpers, with the UI kit in `shared/ui/kit`), `theme` (tokens and theme provider) and `protocol`. Features import each other directly and never import `app`. `shared` and `protocol` never import features or `app`. `theme` imports only `theme`. `protocol` imports only zod. Only `shared/ui/kit` imports `@base-ui/react`; features build UI from kit primitives and pass layout classes only, see `ui/src/shared/ui/kit/README.md`. oxlint enforces these layers. Component files use PascalCase, hooks `useX`, other modules and tests camelCase; oxlint allows only camelCase and PascalCase file names in `ui/src`. Only connection helpers and `ui/src/features/files/fileUrl.ts` call `fetch`.
 
-UI routes live in `ui/src/app/router.tsx`; remote sessions use `/m/:machineId/s/:sessionId`. Machine state and WebSocket handling live in `ui/src/features/connection`: `machine-store.ts`, `ws-client.ts` and `use-websocket.ts`. Machine switching lives in `ui/src/features/workspace/machine-workspace.tsx`.
+UI routes live in `ui/src/app/router.tsx`; remote sessions use `/m/:machineId/s/:sessionId`. Machine state and WebSocket handling live in `ui/src/features/connection`: `machineStore.ts`, `wsClient.ts` and `useWebsocket.ts`. Machine switching lives in `ui/src/features/workspace/MachineWorkspace.tsx`.
 
-Local lock code lives in `ui/src/features/lock`, mainly `lock-store.ts` and `lock-controller.ts`. Locking clears decrypted credentials and browser connections, not tmux sessions.
+Local lock code lives in `ui/src/features/lock`, mainly `lockStore.ts` and `lockController.ts`. Locking clears decrypted credentials and browser connections, not tmux sessions.
 
 Speech uses Parakeet and Silero through sherpa-onnx. Default Go checks use stub engine. Dev STT uses `sherpa`; releases also use `stt_bundle`. Shared `internal/stt` must not contain embedded model payloads.
 
@@ -106,7 +108,7 @@ Dependency changes run inside containers. Keep pnpm's five-day release delay, di
 ## Change rules
 
 - Protocol edits need Zod schemas, Go types and registries, valid/invalid fixtures, handlers and `ui/src/protocol/PROTOCOL.md` updates. Check both Go and UI contracts.
-- Update Go routing in `internal/node/local` and browser handling in `ui/src/features/connection/use-websocket.ts`; update machine forwarding when affected.
+- Update Go routing in `internal/node/local` and browser handling in `ui/src/features/connection/useWebsocket.ts`; update machine forwarding when affected.
 - File access goes through guards in `internal/node/files`. Tmux operations go through `internal/node/tmux`.
 - Keep remote file, repository and terminal operations scoped to their machine. Do not replay mutations after connection loss.
 - Preserve authentication, origin checks, credential redaction and local lock behavior. Browser tokens and agent tokens are separate.

@@ -1,0 +1,317 @@
+import { useState } from "react";
+import {
+  Columns2,
+  Rows2,
+  Plus,
+  Maximize2,
+  Move,
+  ArrowUpDown,
+  PenLine,
+  LayoutTemplate,
+  RotateCw,
+  ScrollText,
+  Radio,
+  LogOut,
+  Trash2,
+} from "lucide-react";
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Sheet,
+  TabList,
+  TabPanel,
+  Tabs,
+  TextInput,
+} from "@/shared/ui/kit";
+import { useSessionStore } from "@/features/session/sessionStore";
+import { usePaneStore } from "@/features/panes/paneStore";
+import { useUiStore } from "@/features/workspace/uiStore";
+import { useSettingsStore } from "@/features/settings/settingsStore";
+import { useConnectionStore } from "@/features/connection/connectionStore";
+import { zoomPane } from "@/features/panes/paneZoom";
+import { noteEnteredCopyMode } from "@/features/terminal/copyModeBelief";
+import { getRelayClient } from "@/features/connection/useWebsocket";
+
+type FabTab = "panes" | "windows" | "advanced";
+
+/** A destructive action parked until the user confirms it. */
+interface PendingConfirm {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  run: () => void;
+}
+
+export function TmuxFab() {
+  // Subscribe per field to avoid rerendering actions on unrelated writes.
+  const activeSessionId = useSessionStore((s) => s.activeSessionId);
+  const zoomedPaneId = usePaneStore((s) => s.zoomedPaneId);
+  const fabOpen = useUiStore((s) => s.fabOpen);
+  const setFabOpen = useUiStore((s) => s.setFabOpen);
+  const setResizeModeActive = useUiStore((s) => s.setResizeModeActive);
+  const connected = useConnectionStore((s) => s.status === "connected");
+  const [activeTab, setActiveTab] = useState<FabTab>("panes");
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  // Show whenever a session is attached (any mobile tab)
+  if (!activeSessionId) return null;
+
+  const handleSplit = (direction: "h" | "v") => {
+    getRelayClient()?.send({ type: "pane:split", direction });
+    // Auto-zoom into the new pane after split
+    if (useSettingsStore.getState().autoZoom) {
+      usePaneStore.getState().setPendingAutoZoom(true);
+    }
+    setFabOpen(false);
+  };
+
+  const handleRenameSubmit = () => {
+    const name = renameValue.trim();
+    const { activeWindowId } = usePaneStore.getState();
+    if (name && activeWindowId) {
+      getRelayClient()?.send({
+        type: "window:rename",
+        id: activeWindowId,
+        name,
+      });
+    }
+    setRenameOpen(false);
+  };
+
+  const paneActions = [
+    {
+      icon: Columns2,
+      label: "Split H",
+      action: () => handleSplit("h"),
+    },
+    {
+      icon: Rows2,
+      label: "Split V",
+      action: () => handleSplit("v"),
+    },
+    {
+      icon: Maximize2,
+      label: zoomedPaneId ? "Unzoom" : "Zoom",
+      action: () => {
+        zoomPane();
+        setFabOpen(false);
+      },
+    },
+    {
+      icon: Move,
+      label: "Resize",
+      action: () => {
+        setFabOpen(false);
+        setResizeModeActive(true);
+      },
+    },
+    {
+      icon: ArrowUpDown,
+      label: "Swap Pane",
+      action: () => {
+        const { activePaneId } = usePaneStore.getState();
+        if (activePaneId) {
+          getRelayClient()?.send({
+            type: "pane:swap",
+            id: activePaneId,
+            direction: "D",
+          });
+        }
+        setFabOpen(false);
+      },
+    },
+    {
+      icon: Trash2,
+      label: "Kill Pane",
+      variant: "destructive" as const,
+      action: () => {
+        const { activePaneId, panes } = usePaneStore.getState();
+        setFabOpen(false);
+        if (!activePaneId || panes.length < 2) return;
+        setPendingConfirm({
+          title: "Kill this pane?",
+          description:
+            "The pane and every process running in it are terminated. This cannot be undone.",
+          confirmLabel: "Kill Pane",
+          run: () => getRelayClient()?.send({ type: "pane:kill", id: activePaneId }),
+        });
+      },
+    },
+  ];
+
+  const windowActions = [
+    {
+      icon: Plus,
+      label: "New Window",
+      action: () => {
+        getRelayClient()?.send({ type: "window:create" });
+        setFabOpen(false);
+      },
+    },
+    {
+      icon: Trash2,
+      label: "Kill Window",
+      variant: "destructive" as const,
+      action: () => {
+        const { activeWindowId, windows } = usePaneStore.getState();
+        setFabOpen(false);
+        if (!activeWindowId) return;
+        const name = windows.find((w) => w.id === activeWindowId)?.name;
+        setPendingConfirm({
+          title: name ? `Kill window "${name}"?` : "Kill this window?",
+          description:
+            "The window, all of its panes and every process in them are terminated. This cannot be undone.",
+          confirmLabel: "Kill Window",
+          run: () => getRelayClient()?.send({ type: "window:kill", id: activeWindowId }),
+        });
+      },
+    },
+    {
+      icon: PenLine,
+      label: "Rename Win",
+      action: () => {
+        const { activeWindowId, windows } = usePaneStore.getState();
+        setFabOpen(false);
+        if (!activeWindowId) return;
+        setRenameValue(windows.find((w) => w.id === activeWindowId)?.name ?? "");
+        setRenameOpen(true);
+      },
+    },
+    {
+      icon: LayoutTemplate,
+      label: "Layout",
+      action: () => {
+        getRelayClient()?.send({ type: "window:layout", preset: "tiled" });
+        setFabOpen(false);
+      },
+    },
+    {
+      icon: RotateCw,
+      label: "Rotate",
+      action: () => {
+        getRelayClient()?.send({ type: "layout:rotate" });
+        setFabOpen(false);
+      },
+    },
+  ];
+
+  const advancedActions = [
+    {
+      icon: ScrollText,
+      label: "Copy Mode",
+      action: () => {
+        getRelayClient()?.send({ type: "tmux:copy-mode" });
+        // Recorded so the next tap on the terminal knows to leave copy mode.
+        // Without this the pane really is in copy mode while the client thinks
+        // it isn't, and every keystroke afterwards is eaten as a copy-mode
+        // command with no visible reason.
+        noteEnteredCopyMode(useSessionStore.getState().activeSessionId);
+        setFabOpen(false);
+      },
+    },
+    {
+      icon: Radio,
+      label: "Send Prefix",
+      action: () => {
+        getRelayClient()?.send({ type: "tmux:prefix" });
+        setFabOpen(false);
+      },
+    },
+    {
+      icon: LogOut,
+      label: "Detach",
+      action: () => {
+        getRelayClient()?.send({ type: "session:detach" });
+        setFabOpen(false);
+      },
+    },
+  ];
+
+  const tabs: { id: FabTab; label: string }[] = [
+    { id: "panes", label: "Panes" },
+    { id: "windows", label: "Windows" },
+    { id: "advanced", label: "Advanced" },
+  ];
+
+  const currentActions =
+    activeTab === "panes" ? paneActions : activeTab === "windows" ? windowActions : advancedActions;
+
+  return (
+    <>
+      {/* Action sheet with tabs */}
+      <Sheet open={fabOpen} onOpenChange={setFabOpen}>
+        <DialogHeader>
+          <DialogTitle>Tmux Actions</DialogTitle>
+        </DialogHeader>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col gap-3">
+          <TabList
+            aria-label="Action groups"
+            items={tabs.map((tab) => ({ value: tab.id, label: tab.label }))}
+          />
+          <TabPanel value={activeTab} className="grid grid-cols-2 gap-2">
+            {currentActions.map((item) => (
+              <Button
+                key={item.label}
+                variant={"variant" in item ? "danger" : "secondary"}
+                size="md"
+                icon={item.icon}
+                justify="start"
+                wrap
+                disabled={!connected}
+                onClick={item.action}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </TabPanel>
+        </Tabs>
+      </Sheet>
+
+      {/* Kill pane / kill window sit next to harmless actions, so they confirm
+          first — same contract as killing a session from the session list. */}
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingConfirm(null);
+        }}
+        title={pendingConfirm?.title}
+        description={pendingConfirm?.description}
+        confirmLabel={pendingConfirm?.confirmLabel}
+        tone="danger"
+        onConfirm={() => pendingConfirm?.run()}
+      />
+
+      <Dialog open={renameOpen} onOpenChange={setRenameOpen} size="sm">
+        <DialogHeader>
+          <DialogTitle>Rename window</DialogTitle>
+        </DialogHeader>
+        <TextInput
+          value={renameValue}
+          onChange={(e) => setRenameValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") handleRenameSubmit();
+          }}
+          placeholder="Window name"
+          aria-label="Window name"
+          autoFocus
+        />
+        <DialogFooter>
+          <Button onClick={() => setRenameOpen(false)}>Cancel</Button>
+          <Button
+            variant="primary"
+            onClick={handleRenameSubmit}
+            disabled={!connected || !renameValue.trim()}
+          >
+            Rename
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    </>
+  );
+}

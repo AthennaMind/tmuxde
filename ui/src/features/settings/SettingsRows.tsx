@@ -1,0 +1,153 @@
+import { useId } from "react";
+import { Switch, cx } from "@/shared/ui/kit";
+
+/**
+ * Focus indicator for raw controls on this page.
+ *
+ * An outline, not a ring. Rings are box shadows, and forced colors mode
+ * drops box shadows, so a ring based indicator vanishes there.
+ */
+export const settingsFocus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+/** Same indicator on a wrapping label, for visually hidden native inputs. */
+export const settingsLabelFocus =
+  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
+
+/** The card that groups the rows of a section, edged like a panel. */
+export const settingsCard =
+  "divide-y divide-line-subtle rounded-panel border border-line bg-surface-raised";
+
+/** Name of one setting, in the chrome face like the sidebar. */
+export const settingsName = "block font-chrome text-ui-md font-medium text-text";
+
+/** Help text under a name or a heading. Sans, since it reads as prose. */
+export const settingsHint = "text-ui-sm leading-5 text-text-muted text-pretty";
+
+export function SettingsSection({
+  title,
+  description,
+  action,
+  children,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  /**
+   * Section wide controls beside the heading, such as Reset. They wrap under
+   * the text when the row is too narrow for both.
+   */
+  action?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="space-y-2.5">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56 space-y-1">
+          <h2 id={headingId} className="text-ui-lg text-balance">
+            {title}
+          </h2>
+          {description && <p className={settingsHint}>{description}</p>}
+        </div>
+        {action}
+      </div>
+      {children && <div className={settingsCard}>{children}</div>}
+    </section>
+  );
+}
+
+export interface RowIds {
+  /** For the one control a `<label>` names: input or switch. */
+  controlId: string;
+  labelId: string;
+  /** Undefined without a hint, so `aria-describedby` points at nothing real. */
+  hintId: string | undefined;
+}
+
+/**
+ * One setting: name and hint on the leading side, control on the trailing.
+ *
+ * The control wraps under the text once the row is too narrow for both, so
+ * there is no breakpoint to keep in step with the sidebar width.
+ */
+export function SettingsRow({
+  label,
+  hint,
+  stacked,
+  textLabel,
+  children,
+}: {
+  label: string;
+  hint?: React.ReactNode;
+  /** Control under the text at full width. For grids and chip lists. */
+  stacked?: boolean;
+  /**
+   * Name as plain text, not a `<label>`. For groups (radios, a stepper),
+   * which point at it, and for buttons, which keep their own visible name.
+   */
+  textLabel?: boolean;
+  children?: (ids: RowIds) => React.ReactNode;
+}) {
+  const base = useId();
+  const ids: RowIds = {
+    controlId: `${base}control`,
+    labelId: `${base}label`,
+    hintId: hint ? `${base}hint` : undefined,
+  };
+  const name = settingsName;
+  return (
+    <div
+      className={cx(
+        "flex gap-x-6 gap-y-2.5 px-4 py-3",
+        stacked ? "flex-col" : "flex-wrap items-center justify-between",
+      )}
+    >
+      <div className={cx("min-w-0 space-y-0.5", !stacked && "flex-1 basis-56")}>
+        {textLabel ? (
+          <span id={ids.labelId} className={name}>
+            {label}
+          </span>
+        ) : (
+          <label id={ids.labelId} htmlFor={ids.controlId} className={name}>
+            {label}
+          </label>
+        )}
+        {hint && (
+          <p id={ids.hintId} className={settingsHint}>
+            {hint}
+          </p>
+        )}
+      </div>
+      {children && (
+        <div className={stacked ? "min-w-0" : "max-w-full shrink-0"}>{children(ids)}</div>
+      )}
+    </div>
+  );
+}
+
+/** A setting that is on or off. The label names the on state. */
+export function SwitchRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: React.ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <SettingsRow label={label} hint={hint}>
+      {(ids) => (
+        <Switch
+          id={ids.controlId}
+          aria-labelledby={ids.labelId}
+          aria-describedby={ids.hintId}
+          checked={checked}
+          onCheckedChange={onChange}
+        />
+      )}
+    </SettingsRow>
+  );
+}

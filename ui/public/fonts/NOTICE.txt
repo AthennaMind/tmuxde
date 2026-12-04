@@ -9,7 +9,7 @@ Icon authors and individual licenses: https://github.com/ryanoasis/nerd-fonts/tr
 
 Served locally by tmuxde. No external font service is used.
 
-IBM Plex Sans, IBM Plex Mono, and Martian Mono are bundled locally.
+IBM Plex Sans and IBM Plex Mono are bundled locally.
 Latin WOFF2 assets copied from upstream mtmux web build.
 Font sources: https://github.com/google/fonts/tree/main/ofl
 See accompanying LICENSE files for each font family.

@@ -1,0 +1,172 @@
+import { useEffect, useState } from "react";
+import { RepositoryFileIcon } from "@/features/files/RepositoryFileIcon";
+import { useQuickOpenQuery } from "./useQuickOpenQuery";
+import { useRelayClient } from "@/features/connection/useWebsocket";
+import { isMobileViewport } from "@/shared/mobileQuery";
+import { CommandGroup, CommandItem, CommandList } from "@/shared/ui/kit";
+import { filesDisabled, useConnectionStore } from "@/features/connection/connectionStore";
+import { useMachineStore } from "@/features/connection/machineStore";
+import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
+import { usePaneStore } from "@/features/panes/paneStore";
+import { relativeFile, useQuickOpenStore } from "@/features/files/quickOpenStore";
+import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
+import { useUiStore } from "@/features/workspace/uiStore";
+import { ContextLine, PaletteEmpty, PaletteFooter } from "./PalettePrimitives";
+import { usePalette } from "./paletteContext";
+
+/** Workspace context resets the queries. The typed query lives above. */
+export function FilesMode() {
+  const machine = useMachineStore((s) => s.activeMachine);
+  const pane = usePaneStore((s) => s.activePaneId);
+  const folder = usePaneStore((s) => s.panes.find((p) => p.id === s.activePaneId)?.path);
+  const attached = useSessionTreeStore((s) => s.attachedSession);
+  const attachCount = useSessionTreeStore((s) => s.attachCount);
+  const scope = JSON.stringify([machine, pane, folder, attached, attachCount]);
+  return (
+    <FilesModeContent key={scope} machine={machine} pane={pane} attached={attached !== null} />
+  );
+}
+
+function FilesModeContent({
+  machine,
+  pane,
+  attached,
+}: {
+  machine: string;
+  pane: string | null;
+  attached: boolean;
+}) {
+  const { query, finish, setBusy } = usePalette();
+  const client = useRelayClient();
+  const connection = useConnectionStore((s) => s.status);
+  const supported = useConnectionStore((s) => s.features.has("repo:search"));
+  const disabled = useConnectionStore((s) => filesDisabled(s.capabilities));
+  const machineName = useMachineStore(
+    (s) => s.machines.find((m) => m.id === machine)?.name ?? machine,
+  );
+  const recent = useQuickOpenStore((s) => s.recent);
+  const [refresh, setRefresh] = useState(0);
+  const unavailable = disabled
+    ? "File access is off for this connection."
+    : connection !== "connected" || !client
+      ? "Reconnect to search files."
+      : !supported
+        ? "Update TmuxDE on this machine to search files."
+        : !pane || !attached
+          ? "Select a terminal session to search its workspace."
+          : null;
+  const context = useQuickOpenQuery(
+    client,
+    !unavailable && pane ? { id: pane, action: "context" } : null,
+    refresh,
+  );
+  const root =
+    context.result?.kind === "context" ? (context.result.root ?? context.result.path) : undefined;
+  const term = query.trim();
+  const search = useQuickOpenQuery(
+    client,
+    root && pane && term && !unavailable
+      ? { id: pane, action: "search", path: root, query: term }
+      : null,
+    refresh,
+    180,
+  );
+  const result = search.result?.kind === "search" ? search.result : undefined;
+  const searchRoot = result?.path ?? root;
+  const paths = unavailable
+    ? []
+    : term
+      ? (result?.files ?? [])
+      : root
+        ? recent
+            .filter((file) => file.machineId === machine)
+            .map((file) => relativeFile(root, file.path))
+            .filter((path): path is string => path !== null)
+            .slice(0, 12)
+        : [];
+  const busy = !unavailable && (context.loading || search.loading);
+  const error = context.error ?? search.error;
+  const message =
+    unavailable ??
+    error ??
+    (busy && !paths.length
+      ? root
+        ? "Searching…"
+        : "Finding workspace…"
+      : paths.length
+        ? ""
+        : term
+          ? result?.truncated
+            ? "No matches in scanned files. Narrow the search."
+            : `No files match “${term}”.`
+          : "Type to find a file. Files you open appear here.");
+  const count = paths.length
+    ? `${paths.length} ${term ? (paths.length === 1 ? "match" : "matches") : "recent"}${result?.truncated ? " · partial" : ""}`
+    : "";
+
+  useEffect(() => {
+    setBusy(busy);
+    return () => setBusy(false);
+  }, [busy, setBusy]);
+
+  const openFile = (relative: string) => {
+    if (!pane || !searchRoot || unavailable || busy) return;
+    const path = `${searchRoot === "/" ? "" : searchRoot}/${relative}`;
+    if (relativeFile(searchRoot, path) === null) return;
+    useMainTabsStore.getState().openFile({ paneId: pane, path, machineId: machine });
+    if (isMobileViewport()) useUiStore.getState().setMobileTab("terminal");
+    finish();
+  };
+
+  return (
+    <>
+      <CommandList aria-busy={busy} aria-label="Files">
+        {paths.length > 0 && (
+          <CommandGroup heading={term ? "Files" : "Recent"}>
+            {paths.map((path) => {
+              const slash = path.lastIndexOf("/");
+              return (
+                <CommandItem key={path} value={path} onSelect={() => openFile(path)} title={path}>
+                  <span
+                    aria-hidden
+                    className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
+                  >
+                    <RepositoryFileIcon path={path} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{path.slice(slash + 1)}</span>
+                    {slash >= 0 && (
+                      <span className="block truncate text-ui-sm text-text-muted">
+                        {path.slice(0, slash)}
+                      </span>
+                    )}
+                  </span>
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+        )}
+        {message && (
+          <PaletteEmpty
+            action={
+              error ? { label: "Try again", onClick: () => setRefresh((n) => n + 1) } : undefined
+            }
+          >
+            {message}
+          </PaletteEmpty>
+        )}
+      </CommandList>
+      <PaletteFooter
+        left={<ContextLine parts={[machineName, root, count]} />}
+        right={[
+          ["↑↓", "move"],
+          ["↵", "open"],
+          ["esc", "close"],
+        ]}
+      />
+      <div role="status" aria-live="polite" className="sr-only">
+        {message || count}
+      </div>
+    </>
+  );
+}

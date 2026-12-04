@@ -32,14 +32,14 @@ var sides = []side{
 		types:  client.Types,
 		new:    func(t string) (protocol.Message, bool) { return client.New(t) },
 		decode: func(b []byte) (protocol.Message, error) { return client.Decode(b) },
-		source: "client-messages.ts",
+		source: "clientMessages.ts",
 	},
 	{
 		name:   protocol.ServerSide,
 		types:  server.Types,
 		new:    func(t string) (protocol.Message, bool) { return server.New(t) },
 		decode: func(b []byte) (protocol.Message, error) { return server.Decode(b) },
-		source: "server-messages.ts",
+		source: "serverMessages.ts",
 	},
 }
 

@@ -71,7 +71,8 @@ docker compose up -d --build --renew-anon-volumes --wait ui
 - `ui/src/app`: router, routes, layouts and providers
 - `ui/src/features`: one flat folder per feature, tests co-located
 - `ui/src/shared`: cross-cutting helpers
-- `ui/src/components/ui`: shadcn primitives
+- `ui/src/shared/ui/kit`: UI kit on Base UI, see its README
+- `ui/src/theme`: design tokens and theme provider
 - `ui/src/protocol`: Zod wire schemas shared with Go
 
-Features import each other directly and never import `app`. `shared`, `components/ui` and `protocol` never import features or `app`. `protocol` imports only zod. `make ui-lint` enforces these rules.
+Features import each other directly and never import `app`. `shared` and `protocol` never import features or `app`. `theme` imports only `theme`. `protocol` imports only zod. Only `shared/ui/kit` imports `@base-ui/react`. `make ui-lint` enforces these rules.

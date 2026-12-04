@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ClientMessage } from "./client-messages";
-import { ServerMessage } from "./server-messages";
+import { ClientMessage } from "./clientMessages";
+import { ServerMessage } from "./serverMessages";
 import { RepoResult } from "./repository";
 
 describe("repository messages", () => {

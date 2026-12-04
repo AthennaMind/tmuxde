@@ -1,26 +1,26 @@
-import { filesDisabled, useConnectionStore } from "@/features/connection/connection-store";
-import { useMachineStore } from "@/features/connection/machine-store";
+import { filesDisabled, useConnectionStore } from "@/features/connection/connectionStore";
+import { useMachineStore } from "@/features/connection/machineStore";
 import { toggleDictation } from "@/features/dictation/dictation";
-import { lockNow } from "@/features/lock/lock-controller";
-import { disconnectDevice } from "@/features/lock/sign-out";
+import { lockNow } from "@/features/lock/lockController";
+import { disconnectDevice } from "@/features/lock/signOut";
 import { isEnrolled, isUnlocked } from "@/features/lock/unlocked";
-import type { PaletteMode } from "@/features/palette/palette-key";
+import type { PaletteMode } from "@/features/palette/paletteKey";
 import {
   confirmAfterPalette,
   togglePalette,
   usePaletteStore,
-} from "@/features/palette/palette-store";
-import { useShortcutsDialog } from "@/features/palette/shortcuts-dialog-store";
-import { useSessionStore } from "@/features/session/session-store";
-import { applyFontZoom, fontZoomSurface } from "@/features/terminal/font-zoom";
-import { getTerminalHandle } from "@/features/terminal/terminal-handle";
-import { OVERVIEW_TAB, TERMINAL_TAB, useMainTabsStore } from "@/features/workspace/main-tabs-store";
-import { useUiStore } from "@/features/workspace/ui-store";
-import { canStepView, stepView } from "@/features/workspace/view-step";
-import { activateView } from "@/features/workspace/workspace-target";
-import { isMobileViewport } from "@/shared/mobile-query";
-import { setThemeFromCommand } from "@/shared/theme-context";
-import { COMMAND_IDS, COMMAND_INFO, type CommandId, type CommandInfo } from "./command-ids";
+} from "@/features/palette/paletteStore";
+import { useShortcutsDialog } from "@/features/palette/shortcutsDialogStore";
+import { useSessionStore } from "@/features/session/sessionStore";
+import { applyFontZoom, fontZoomSurface } from "@/features/terminal/fontZoom";
+import { getTerminalHandle } from "@/features/terminal/terminalHandle";
+import { OVERVIEW_TAB, TERMINAL_TAB, useMainTabsStore } from "@/features/workspace/mainTabsStore";
+import { useUiStore } from "@/features/workspace/uiStore";
+import { canStepView, stepView } from "@/features/workspace/viewStep";
+import { activateView } from "@/features/workspace/workspaceTarget";
+import { isMobileViewport } from "@/shared/mobileQuery";
+import { setThemeFromCommand } from "@/theme/themeContext";
+import { COMMAND_IDS, COMMAND_INFO, type CommandId, type CommandInfo } from "./commandIds";
 
 /**
  * What every command id does, wired to the actions the palette and the old

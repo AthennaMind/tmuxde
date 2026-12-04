@@ -26,7 +26,7 @@ func SourceDir() (string, error) {
 	}
 	for {
 		candidate := filepath.Join(dir, "ui", "src", "protocol")
-		if _, err := os.Stat(filepath.Join(candidate, "client-messages.ts")); err == nil {
+		if _, err := os.Stat(filepath.Join(candidate, "clientMessages.ts")); err == nil {
 			return candidate, nil
 		}
 		parent := filepath.Dir(dir)

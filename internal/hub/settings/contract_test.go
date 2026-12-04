@@ -12,7 +12,7 @@ import (
 )
 
 // TestDocumentContract reads the HTTP fixtures that
-// ui/src/protocol/user-documents.test.ts parses with Zod. Go validation
+// ui/src/protocol/userDocuments.test.ts parses with Zod. Go validation
 // must accept the valid documents and reject every invalid entry, so the
 // hub and the browser agree on what a document is.
 func TestDocumentContract(t *testing.T) {
