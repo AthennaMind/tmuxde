@@ -62,7 +62,7 @@ export function DiffSelection({
     const first = Number(start.dataset.patchIndex);
     const last = Number(end.dataset.patchIndex);
     const text: string[] = [];
-    // Copy code only. Browser selections also span line numbers and gutter buttons.
+    // Copy code only. Browser selections also span line numbers.
     for (const code of root.current.querySelectorAll("code[data-patch-index]")) {
       const index = Number((code as HTMLElement).dataset.patchIndex);
       if (index < first || index > last) continue;

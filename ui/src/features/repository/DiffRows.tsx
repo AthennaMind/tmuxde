@@ -4,7 +4,6 @@ import { usePaneStore } from "@/features/panes/paneStore";
 import { DiffSelection } from "./DiffSelection";
 import { useCommentComposer } from "@/features/files/commentContext";
 import { memo, useMemo, useEffect, useRef } from "react";
-import { MessageSquarePlus, MessageSquare } from "lucide-react";
 import { cx } from "@/shared/ui/kit";
 import { lazyComponent } from "@/shared/lazyComponent";
 import { machineId } from "@/features/connection/machineContext";
@@ -123,35 +122,16 @@ function PatchRows({ path, oldPath, scope, root, jump, rows, tokens, digits }: C
       images: [],
     });
   }
-  function renderMarker(row: DiffRow) {
+  function commentsOn(row: DiffRow) {
     const matches = marked.get(rowKey(row));
-    const existing = matches?.[0];
-    if (!existing && row.kind !== "add" && row.kind !== "del")
-      return <span className="w-6 shrink-0" />;
-    const side = row.kind === "del" ? "removed" : row.kind === "add" ? "added" : "context";
-    const line = "new" in row ? row.new : "old" in row ? row.old : undefined;
-    const label = `${existing ? "Edit comment on" : "Comment on"} ${side} line ${line}`;
-    return (
-      <button
-        data-comment-ids={matches?.map((c) => c.id).join(" ")}
-        data-commented={existing ? "" : undefined}
-        type="button"
-        aria-label={label}
-        title={label}
-        className={cx(
-          "flex w-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover focus-visible:opacity-100",
-          existing ? "text-brand" : "text-text-muted opacity-50 group-hover:opacity-100",
-        )}
-        onClick={() => (existing ? open(existing) : openRange(row.index, row.index, row.text))}
-      >
-        {existing ? <MessageSquare size={14} /> : <MessageSquarePlus size={14} />}
-      </button>
-    );
+    const first = matches?.[0];
+    if (!first) return undefined;
+    return { ids: matches.map((c) => c.id).join(" "), edit: () => open(first) };
   }
   return (
     <div ref={container}>
       <DiffSelection onComment={openRange}>
-        <DiffRows rows={rows} tokens={tokens} digits={digits} marker={renderMarker} />
+        <DiffRows rows={rows} tokens={tokens} digits={digits} comments={commentsOn} />
       </DiffSelection>
     </div>
   );
@@ -184,38 +164,62 @@ export const DiffRows = memo(function DiffRows({
   rows,
   tokens,
   digits,
-  marker,
+  comments,
 }: {
   rows: DiffRow[];
   tokens: RepositorySyntaxToken[][] | undefined;
   /** Digits of the largest line number, for the gutter width. */
   digits: number;
-  marker?: (row: DiffRow) => React.ReactNode;
+  /**
+   * Set on diffs that take comments. New comments start from a text
+   * selection. A row with saved comments is marked and opens its comment on
+   * click, as in the editor.
+   */
+  comments?: (row: DiffRow) => { ids: string; edit: () => void } | undefined;
 }) {
   const gutter = { width: `calc(${digits}ch + 0.75rem)` };
-  return rows.map((row) => (
-    <div key={row.index} className={cx("group flex", ROW_COLORS[row.kind])}>
-      <span
-        aria-hidden
-        // In `ch`, so the gutter grows with the code zoom.
-        className="sticky start-0 flex shrink-0 select-none border-e bg-surface-sunken tabular-nums text-text-muted"
-      >
-        <span className="pe-2 text-end" style={gutter}>
-          {"old" in row ? row.old : ""}
+  return rows.map((row) => {
+    const saved = comments?.(row);
+    return (
+      <div key={row.index} className={cx("flex", ROW_COLORS[row.kind])}>
+        <span
+          aria-hidden
+          // In `ch`, so the gutter grows with the code zoom.
+          className="sticky start-0 flex shrink-0 select-none border-e bg-surface-sunken tabular-nums text-text-muted"
+        >
+          <span className="pe-2 text-end" style={gutter}>
+            {"old" in row ? row.old : ""}
+          </span>
+          <span className="pe-2 text-end" style={gutter}>
+            {"new" in row ? row.new : ""}
+          </span>
         </span>
-        <span className="pe-2 text-end" style={gutter}>
-          {"new" in row ? row.new : ""}
-        </span>
-      </span>
-      {marker?.(row)}
-      <code
-        data-patch-index={
-          !marker || row.kind === "hunk" || row.kind === "note" ? undefined : row.index
-        }
-        className="min-w-0 flex-1 ps-2 pe-4 group-has-[[data-commented]]:underline group-has-[[data-commented]]:decoration-dotted"
-      >
-        <RepositorySyntaxLine line={row.text} tokens={tokens?.[row.index]} />
-      </code>
-    </div>
-  ));
+        <code
+          data-patch-index={
+            !comments || row.kind === "hunk" || row.kind === "note" ? undefined : row.index
+          }
+          // Jump target from the review batch, which focuses it. Enter then
+          // opens the comment.
+          data-comment-ids={saved?.ids}
+          tabIndex={saved ? -1 : undefined}
+          title={saved ? "Edit comment" : undefined}
+          onClick={
+            saved
+              ? () => {
+                  // A drag that selects text is a new comment, not an edit.
+                  if (document.getSelection()?.isCollapsed !== false) saved.edit();
+                }
+              : undefined
+          }
+          onKeyDown={saved ? (e) => e.key === "Enter" && saved.edit() : undefined}
+          className={cx(
+            "min-w-0 flex-1 ps-2 pe-4",
+            saved && "cursor-pointer bg-brand/15 underline decoration-brand decoration-dotted",
+          )}
+        >
+          <RepositorySyntaxLine line={row.text} tokens={tokens?.[row.index]} />
+        </code>
+      </div>
+    );
+  });
 });
