@@ -10,6 +10,7 @@ import (
 var paneTypes = map[string]func() Message{
 	"terminal:input":      func() Message { return &TerminalInput{} },
 	"terminal:resize":     func() Message { return &TerminalResize{} },
+	"terminal:focus":      func() Message { return &TerminalFocus{} },
 	"pane:list":           func() Message { return &PaneList{} },
 	"pane:split":          func() Message { return &PaneSplit{} },
 	"pane:select":         func() Message { return &PaneSelect{} },
@@ -85,6 +86,19 @@ func (m *TerminalResize) Validate() error {
 		protocol.Literal("type", m.Type, "terminal:resize"),
 		protocol.Nested("size", m.Size),
 	)
+}
+
+// TerminalFocus says the user looks at this terminal again, after another
+// window, tab or app had the focus. tmux sizes a window to the client that
+// was active last, so the attached client takes the window size back.
+type TerminalFocus struct {
+	Type string `json:"type"`
+}
+
+func (*TerminalFocus) WireType() string { return "terminal:focus" }
+
+func (m *TerminalFocus) Validate() error {
+	return protocol.Literal("type", m.Type, "terminal:focus")
 }
 
 // PaneList asks for the panes of the active window.

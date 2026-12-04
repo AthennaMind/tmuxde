@@ -79,6 +79,7 @@ type Bridge interface {
 	Wait() pty.Result
 	WriteString(s string) (int, error)
 	Resize(cols, rows int) error
+	Activate() error
 	MarkDetaching()
 	Close() error
 }

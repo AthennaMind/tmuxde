@@ -359,6 +359,24 @@ func (b *Bridge) Resize(cols, rows int) error {
 	return setSize(b.master, &cpty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 }
 
+// Activate makes this tmux client the latest one, as a keystroke would.
+// With window-size latest, the tmux default, its windows take this
+// client's size again. A pty set to its current size sends no SIGWINCH,
+// so Activate sends one itself. The tmux client then reports its size, and
+// tmux marks it latest. A finished bridge is no error.
+func (b *Bridge) Activate() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.finished {
+		return nil
+	}
+	err := b.cmd.Process.Signal(syscall.SIGWINCH)
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+	return err
+}
+
 // MarkDetaching tells the bridge that its end is expected. The exit or
 // spawn error that follows is reported as Detached instead.
 func (b *Bridge) MarkDetaching() { b.detaching.Store(true) }
