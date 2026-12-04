@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { TerminalSearchResultMessage } from "@/protocol";
-import { sessionLocks } from "@/features/lock/lockStore";
 import { get as getClient, onDisconnectAll } from "@/features/connection/relayRegistry";
 import { useMachineStore } from "@/features/connection/machineStore";
 
@@ -8,7 +7,6 @@ export interface MachineSearch {
   id: string;
   name: string;
   state: "searching" | "done" | "offline" | "unsupported" | "error";
-  excluded: number;
   result?: TerminalSearchResultMessage;
   error?: string;
 }
@@ -84,7 +82,6 @@ export function searchTerminals(query: string, caseSensitive: boolean): void {
         : getClient(`inventory:${machine.id}`)?.status !== "connected"
           ? "error"
           : "searching",
-    excluded: Object.keys(sessionLocks(machine.id)).length,
     error: "Machine is reconnecting. Try again shortly.",
   }));
   useTerminalSearchStore.setState({ query, caseSensitive, requestId, machines });
@@ -100,17 +97,11 @@ export function searchTerminals(query: string, caseSensitive: boolean): void {
   }, 15_000);
   for (const machine of machines) {
     if (machine.state !== "searching") continue;
-    const excludeSessions = Object.keys(sessionLocks(machine.id));
-    if (excludeSessions.length > 1024) {
-      terminalSearchDisconnected(machine.id);
-      continue;
-    }
     getClient(`inventory:${machine.id}`)?.send({
       type: "terminal:search",
       requestId,
       query,
       caseSensitive,
-      excludeSessions,
     });
   }
 }

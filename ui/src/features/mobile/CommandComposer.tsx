@@ -19,7 +19,6 @@ import { useConnectionStore } from "@/features/connection/connectionStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { sendCommand } from "@/features/terminal/sendCommand";
-import { isEnrolled } from "@/features/lock/unlocked";
 
 /**
  * A full-height editor for commands that do not fit on one line.
@@ -271,17 +270,7 @@ function ComposerBody({
   );
 }
 
-/**
- * Why a list is empty, when "empty" can mean two different things.
- *
- * On a device with a lock enrolled, `commandStore` stops persisting history
- * entirely — the last hundred commands are as revealing as the terminal itself.
- * So on a locked device this list is empty *by design*, and saying nothing
- * would leave it reading as broken.
- */
 function emptyStateFor(tab: Tab): string {
   if (tab === "snippets") return "No snippets yet. Save one from the palette.";
-  return isEnrolled()
-    ? "History is not saved on a locked device."
-    : "Nothing yet — commands you send appear here.";
+  return "Nothing yet — commands you send appear here.";
 }

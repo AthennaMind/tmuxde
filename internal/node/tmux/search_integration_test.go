@@ -27,7 +27,7 @@ func TestIntegrationSearchHistory(t *testing.T) {
 		})
 	}
 	before := f.tmux(t, "list-panes", "-a", "-F", "#{pane_id}:#{pane_active}:#{pane_in_mode}")
-	result, err := f.c.SearchHistory(bg, "old literal [x].*", false, nil)
+	result, err := f.c.SearchHistory(bg, "old literal [x].*", false)
 	if err != nil || result.Partial || len(result.Matches) != 2 || result.SearchedPanes != 2 {
 		t.Fatalf("search = %+v, %v", result, err)
 	}
@@ -36,12 +36,12 @@ func TestIntegrationSearchHistory(t *testing.T) {
 			t.Fatalf("old history excerpt = %+v", match)
 		}
 	}
-	result, err = f.c.SearchHistory(bg, "old literal", true, nil)
+	result, err = f.c.SearchHistory(bg, "old literal", true)
 	if err != nil || len(result.Matches) != 0 {
 		t.Fatalf("case sensitive = %+v, %v", result, err)
 	}
-	result, err = f.c.SearchHistory(bg, "abcdefghijklmnopqrstuvwxyz-0123456789-END", true, []string{"second"})
-	if err != nil || len(result.Matches) != 1 || result.Matches[0].SessionName != "first" {
+	result, err = f.c.SearchHistory(bg, "abcdefghijklmnopqrstuvwxyz-0123456789-END", true)
+	if err != nil || len(result.Matches) != 2 {
 		t.Fatalf("wrapped search = %+v, %v", result, err)
 	}
 	after := f.tmux(t, "list-panes", "-a", "-F", "#{pane_id}:#{pane_active}:#{pane_in_mode}")
@@ -49,26 +49,22 @@ func TestIntegrationSearchHistory(t *testing.T) {
 		t.Fatalf("search changed pane state: %q -> %q", before, after)
 	}
 	f.tmux(t, "link-window", "-s", "=first:0", "-t", "=second:1")
-	result, err = f.c.SearchHistory(bg, "Old Literal", false, nil)
+	result, err = f.c.SearchHistory(bg, "Old Literal", false)
 	if err != nil || len(result.Matches) != 2 {
 		t.Fatalf("linked pane duplicated: %+v, %v", result, err)
 	}
-	result, err = f.c.SearchHistory(bg, "Old Literal", false, []string{"first"})
-	if err != nil || len(result.Matches) != 1 || result.Matches[0].SessionName != "second" {
-		t.Fatalf("excluded linked pane leaked: %+v, %v", result, err)
-	}
-	result, err = f.c.SearchHistory(bg, "padding", false, nil)
+	result, err = f.c.SearchHistory(bg, "padding", false)
 	if err != nil || len(result.Matches) != searchMaxMatches || !result.Partial {
 		t.Fatalf("result cap = %+v, %v", result, err)
 	}
 	small := New(Options{Socket: f.sock, MaxOutput: 1024, Logger: quiet})
-	result, err = small.SearchHistory(bg, "absent", false, nil)
+	result, err = small.SearchHistory(bg, "absent", false)
 	if err != nil || !result.Partial {
 		t.Fatalf("capture cap = %+v, %v", result, err)
 	}
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
-	_, err = f.c.SearchHistory(ctx, "Old Literal", false, nil)
+	_, err = f.c.SearchHistory(ctx, "Old Literal", false)
 	if err == nil {
 		t.Fatal("canceled search succeeded")
 	}

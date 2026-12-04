@@ -5,11 +5,7 @@ import type { MachineInfo } from "@/protocol/machines";
 const fixture = vi.hoisted(() => ({
   machines: [] as MachineInfo[],
   clients: new Map<string, { status: string; send: ReturnType<typeof vi.fn> }>(),
-  locks: {} as Record<string, Record<string, true>>,
   disconnect: () => {},
-}));
-vi.mock("@/features/lock/lockStore", () => ({
-  sessionLocks: (id: string) => fixture.locks[id] ?? {},
 }));
 vi.mock("@/features/connection/machineStore", () => ({
   useMachineStore: { getState: () => ({ machines: fixture.machines }) },
@@ -65,7 +61,6 @@ beforeEach(() => {
   resetTerminalSearch();
   fixture.machines = [machine("alpha"), machine("beta")];
   fixture.clients.clear();
-  fixture.locks = {};
   for (const item of fixture.machines)
     fixture.clients.set(`inventory:${item.id}`, { status: "connected", send: vi.fn() });
 });
@@ -75,8 +70,7 @@ afterEach(() => {
 });
 
 describe("global terminal search", () => {
-  it("uses inventory clients, excludes locked sessions and keeps identical pane IDs on different machines separate", () => {
-    fixture.locks.alpha = { private: true };
+  it("uses inventory clients and keeps identical pane IDs on different machines separate", () => {
     searchTerminals("literal [x]", false);
     const requestId = useTerminalSearchStore.getState().requestId!;
     for (const id of ["alpha", "beta"]) {
@@ -86,7 +80,6 @@ describe("global terminal search", () => {
         requestId,
         query: "literal [x]",
         caseSensitive: false,
-        excludeSessions: id === "alpha" ? ["private"] : [],
       });
       receiveTerminalSearch(id, reply(requestId, id));
     }
@@ -95,7 +88,7 @@ describe("global terminal search", () => {
     ).toEqual(["alpha", "beta"]);
   });
 
-  it("ignores stale replies, duplicate responses and replies after lock", () => {
+  it("ignores stale replies, duplicate responses and replies after sign-out", () => {
     searchTerminals("old", false);
     const old = useTerminalSearchStore.getState().requestId!;
     for (const id of ["alpha", "beta"]) receiveTerminalSearch(id, reply(old, "old"));

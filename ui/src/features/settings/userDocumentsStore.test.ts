@@ -274,7 +274,7 @@ describe("updateSettings", () => {
     await store().load("settings");
     store().updateSettings({ "terminal.cursorStyle": "bar" });
     const done = flushSettingsSave({ keepalive: true });
-    // Already sent, so a lock that drops the token next cannot stop it.
+    // Already sent, so a sign-out that drops the token next cannot stop it.
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![3]).toEqual({ keepalive: true });
     expect(await done).toBe("saved");

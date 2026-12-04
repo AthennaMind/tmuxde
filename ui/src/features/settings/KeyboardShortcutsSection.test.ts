@@ -41,7 +41,7 @@ describe("KeyboardShortcutsSection", () => {
     const markup = render(false);
     expect(markup).toContain("Keyboard shortcuts");
     expect(markup).toContain('data-settings-section="keyboard-shortcuts"');
-    for (const group of ["Palette", "Workspace", "Terminal", "Security"]) {
+    for (const group of ["Palette", "Workspace", "Terminal", "Connection"]) {
       expect(markup).toContain(`>${group}</h3>`);
     }
     // tmux keys belong to the user's tmux config.

@@ -782,7 +782,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
    *
    * Two separate ways the canvas goes stale while nobody is looking:
    *
-   *  - The lock screen puts `filter: blur(18px)` on `body`
+   *  - A hidden tab puts `filter: blur(18px)` on `body`
    *    (`globals.css`), which rasterizes the canvas through a filter
    *    layer. Coming back needs an explicit repaint; xterm has no reason to
    *    issue one, because from its side nothing changed.

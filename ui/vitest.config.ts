@@ -30,21 +30,6 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["src/**/*.test.ts"],
-          // *.idb.test.ts belongs to the idb project. Without this they would
-          // also run here, where there is no indexedDB at all.
-          exclude: ["**/node_modules/**", "src/**/*.idb.test.ts"],
-        },
-      },
-      {
-        // Tests that need IndexedDB. fake-indexeddb/auto works in the node
-        // environment, so jsdom stays out. A separate project keeps the setup
-        // file away from the fast suite. The lock tests do real PBKDF2 and
-        // are the slowest tests in the repo.
-        extends: true,
-        test: {
-          name: "idb",
-          include: ["src/**/*.idb.test.ts"],
-          setupFiles: ["fake-indexeddb/auto"],
         },
       },
     ],

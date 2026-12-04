@@ -44,7 +44,7 @@ func TestIntegrationRemoteTerminalPreview(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { remote.Close(1) })
-		if err := remote.Handle(t.Context(), 1, &client.TerminalPreview{Type: "terminal:preview", RequestID: "same-request", Targets: []protocol.PreviewTarget{{Session: "same", PaneID: "%0"}}, ExcludeSessions: []string{}, Once: true}); err != nil {
+		if err := remote.Handle(t.Context(), 1, &client.TerminalPreview{Type: "terminal:preview", RequestID: "same-request", Targets: []protocol.PreviewTarget{{Session: "same", PaneID: "%0"}}, Once: true}); err != nil {
 			t.Fatal(err)
 		}
 		reply := receive(t, sink, "terminal:preview:frame").(*server.TerminalPreviewFrame)

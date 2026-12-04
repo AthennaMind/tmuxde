@@ -1,5 +1,4 @@
 import { machineId, machineStorageKey } from "./machineContext";
-import { localToken } from "@/features/lock/unlocked";
 
 /**
  * localStorage keys, and the one-time migration off the old product name.
@@ -76,17 +75,10 @@ export function clearStored(key: string): void {
 }
 
 /**
- * The self-hosted relay token, from wherever it currently lives.
+ * The relay token from login, kept in `localStorage`.
  *
- * On a device with no lock that is `localStorage`, exactly as before. Once a
- * lock is enrolled the plaintext copy is deleted and the token is held in
- * memory by `unlocked.ts` — so this is the one function every reader should
- * call, and the reason it exists rather than three `readStored(TOKEN_KEY)`
- * calls that would each have to remember the second case.
- *
- * Synchronous on purpose: the terminal layout and `getStoredToken()` read it
- * during render and cannot await.
+ * Synchronous on purpose. The terminal layout reads it during render.
  */
 export function readSelfHostedToken(): string | null {
-  return localToken() ?? readStored(TOKEN_KEY);
+  return readStored(TOKEN_KEY);
 }

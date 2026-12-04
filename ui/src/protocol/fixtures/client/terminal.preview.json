@@ -8,14 +8,12 @@
         "paneId": "%1"
       }
     ],
-    "excludeSessions": [],
     "once": false
   },
   {
     "type": "terminal:preview",
     "requestId": "overview-1",
     "targets": [],
-    "excludeSessions": [],
     "once": false
   },
   {
@@ -27,7 +25,6 @@
         "paneId": "%1"
       }
     ],
-    "excludeSessions": [],
     "once": true
   }
 ]

@@ -5,10 +5,7 @@
       "type": "terminal:search",
       "requestId": "search-1",
       "query": "",
-      "caseSensitive": false,
-      "excludeSessions": [
-        "private"
-      ]
+      "caseSensitive": false
     }
   },
   {
@@ -17,10 +14,7 @@
       "type": "terminal:search",
       "requestId": "search-1",
       "query": "  ",
-      "caseSensitive": false,
-      "excludeSessions": [
-        "private"
-      ]
+      "caseSensitive": false
     }
   },
   {
@@ -29,10 +23,7 @@
       "type": "terminal:search",
       "requestId": "search-1",
       "query": "line\nbreak",
-      "caseSensitive": false,
-      "excludeSessions": [
-        "private"
-      ]
+      "caseSensitive": false
     }
   },
   {
@@ -41,10 +32,7 @@
       "type": "terminal:search",
       "requestId": "search-1",
       "query": "\u0000",
-      "caseSensitive": false,
-      "excludeSessions": [
-        "private"
-      ]
+      "caseSensitive": false
     }
   },
   {
@@ -53,10 +41,7 @@
       "type": "terminal:search",
       "requestId": "search-1",
       "query": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-      "caseSensitive": false,
-      "excludeSessions": [
-        "private"
-      ]
+      "caseSensitive": false
     }
   },
   {
@@ -65,20 +50,7 @@
       "type": "terminal:search",
       "requestId": "",
       "query": "build failed",
-      "caseSensitive": false,
-      "excludeSessions": [
-        "private"
-      ]
-    }
-  },
-  {
-    "field": "excludeSessions",
-    "message": {
-      "type": "terminal:search",
-      "requestId": "search-1",
-      "query": "build failed",
-      "caseSensitive": false,
-      "excludeSessions": null
+      "caseSensitive": false
     }
   },
   {
@@ -87,10 +59,7 @@
       "type": "terminal:search",
       "requestId": "search-1",
       "query": "build failed",
-      "caseSensitive": "true",
-      "excludeSessions": [
-        "private"
-      ]
+      "caseSensitive": "true"
     }
   }
 ]

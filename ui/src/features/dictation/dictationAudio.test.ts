@@ -115,7 +115,7 @@ describe("microphone lifecycle", () => {
     expect(nodes[0]!.port.onmessage).toBeNull();
   });
 
-  it.each(["hidden", "pagehide", "disconnect", "lock"])(
+  it.each(["hidden", "pagehide", "disconnect", "sign-out"])(
     "releases idle microphone on %s",
     async (event) => {
       const { track, stream } = device();
@@ -125,7 +125,7 @@ describe("microphone lifecycle", () => {
         documentEvents.visibilityState = "hidden";
         documentEvents.dispatchEvent(new Event("visibilitychange"));
       } else if (event === "pagehide") windowEvents.dispatchEvent(new Event("pagehide"));
-      else if (event === "lock") disconnectAll();
+      else if (event === "sign-out") disconnectAll();
       else useConnectionStore.setState({ status: "reconnecting" });
       expect(track.stop).toHaveBeenCalledTimes(1);
     },

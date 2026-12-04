@@ -26,7 +26,7 @@ func (n *Node) terminalSearch(ctx context.Context, c *conn, m *client.TerminalSe
 	defer cancel()
 	stop := context.AfterFunc(c.ctx, cancel)
 	defer stop()
-	result, err := n.tmux.SearchHistory(searchCtx, m.Query, m.CaseSensitive, m.ExcludeSessions)
+	result, err := n.tmux.SearchHistory(searchCtx, m.Query, m.CaseSensitive)
 	reply.Matches = orEmpty(result.Matches)
 	reply.SearchedPanes = result.SearchedPanes
 	reply.SkippedPanes = result.SkippedPanes

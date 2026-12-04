@@ -86,12 +86,12 @@ func TestHTTPSHeadersOnPagesAssetsAndErrors(t *testing.T) {
 }
 
 func TestPermissionsPolicy(t *testing.T) {
-	for _, permission := range []string{"microphone", "clipboard-read", "clipboard-write", "publickey-credentials-get", "publickey-credentials-create"} {
+	for _, permission := range []string{"microphone", "clipboard-read", "clipboard-write"} {
 		if !strings.Contains(permissionsPolicy, permission+"=(self)") {
 			t.Errorf("%s must remain limited to this origin", permission)
 		}
 	}
-	for _, permission := range []string{"camera", "geolocation", "display-capture", "payment", "usb"} {
+	for _, permission := range []string{"camera", "geolocation", "display-capture", "payment", "usb", "publickey-credentials-get", "publickey-credentials-create"} {
 		if !strings.Contains(permissionsPolicy, permission+"=()") {
 			t.Errorf("%s must remain disabled", permission)
 		}

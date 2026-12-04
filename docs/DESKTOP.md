@@ -2,7 +2,7 @@
 
 Native window for an existing TmuxDE server. It uses the system webview, WKWebView on macOS, instead of a browser. macOS 13 or newer, Apple silicon or Intel. Linux and Windows come later.
 
-The app holds no UI of its own. It opens the UI your server serves, so app and server never drift apart. Sessions, login and lock work as in a browser.
+The app holds no UI of its own. It opens the UI your server serves, so app and server never drift apart. Sessions and login work as in a browser.
 
 ## Why use it
 

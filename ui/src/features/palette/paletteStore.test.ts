@@ -38,7 +38,7 @@ it("leaves a prompt for a fresh mode and clears prompts on close", () => {
   expect(usePaletteStore.getState()).toMatchObject({ open: false, prompt: null });
 });
 
-it("closes before confirming and drops everything on lock or sign out", () => {
+it("closes before confirming and drops everything on sign out", () => {
   openPalette("commands");
   const run = vi.fn();
   confirmAfterPalette({ title: "Kill?", description: "", label: "Kill", run });

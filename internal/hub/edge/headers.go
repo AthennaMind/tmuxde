@@ -22,7 +22,7 @@ var securityHeaders = []string{
 }
 
 const permissionsPolicy = "microphone=(self), clipboard-read=(self), clipboard-write=(self), " +
-	"publickey-credentials-get=(self), publickey-credentials-create=(self), fullscreen=(self), " +
+	"fullscreen=(self), publickey-credentials-get=(), publickey-credentials-create=(), " +
 	"camera=(), geolocation=(), display-capture=(), accelerometer=(), gyroscope=(), " +
 	"magnetometer=(), midi=(), payment=(), usb=()"
 

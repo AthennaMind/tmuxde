@@ -12,7 +12,7 @@ Selected machine, session and pane define workspace context: folder, files, repo
 
 Browser login uses `AUTH_TOKEN`. Agents use separate machine credentials. Hosted broker, pairing, accounts, billing and Node relay are gone. Remote machine support is active.
 
-Closing browser or locking UI leaves tmux running. Stopping or recreating dev containers ends their tmux processes. Agent workspaces inside containers are disposable.
+Closing browser or signing out leaves tmux running. Stopping or recreating dev containers ends their tmux processes. Agent workspaces inside containers are disposable.
 
 ## Code map
 
@@ -40,7 +40,7 @@ UI layout: `ui/src/main.tsx` bootstraps React. `ui/src` holds `app` (router, rou
 
 UI routes live in `ui/src/app/router.tsx`; remote sessions use `/m/:machineId/s/:sessionId`. Machine state and WebSocket handling live in `ui/src/features/connection`: `machineStore.ts`, `wsClient.ts` and `useWebsocket.ts`. Machine switching lives in `ui/src/features/workspace/MachineWorkspace.tsx`.
 
-Local lock code lives in `ui/src/features/lock`, mainly `lockStore.ts` and `lockController.ts`. Locking clears decrypted credentials and browser connections, not tmux sessions.
+Sign out lives in `ui/src/features/connection/signOut.ts`. It clears the browser token and connections, not tmux sessions.
 
 Speech uses Parakeet and Silero through sherpa-onnx. Default Go checks use stub engine. Dev STT uses `sherpa`; releases also use `stt_bundle`. Shared `internal/stt` must not contain embedded model payloads.
 
@@ -111,7 +111,7 @@ Dependency changes run inside containers. Keep pnpm's five-day release delay, di
 - Update Go routing in `internal/node/local` and browser handling in `ui/src/features/connection/useWebsocket.ts`; update machine forwarding when affected.
 - File access goes through guards in `internal/node/files`. Tmux operations go through `internal/node/tmux`.
 - Keep remote file, repository and terminal operations scoped to their machine. Do not replay mutations after connection loss.
-- Preserve authentication, origin checks, credential redaction and local lock behavior. Browser tokens and agent tokens are separate.
+- Preserve authentication, origin checks and credential redaction. Browser tokens and agent tokens are separate.
 - Validate Go settings in `internal/config` or `internal/stt/config.go`; use Zod for TypeScript environment settings.
 - Use semantic color classes and existing `@/` imports. UI tooling stays in `ui/package.json`. UI uses oxlint for lint, oxfmt for formatting and knip for unused code. Go formatting uses gofmt.
 - Browser assets stay local. No telemetry, hosted accounts, cloud dictation or automatic public runtime requests. Desktop update checks reach GitHub only on request or after the user turns on automatic checks.

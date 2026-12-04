@@ -14,11 +14,10 @@ var terminalSearchTypes = map[string]func() Message{
 
 // TerminalSearch reads history without attaching or selecting a session.
 type TerminalSearch struct {
-	Type            string   `json:"type"`
-	RequestID       string   `json:"requestId"`
-	Query           string   `json:"query"`
-	CaseSensitive   bool     `json:"caseSensitive"`
-	ExcludeSessions []string `json:"excludeSessions"`
+	Type          string `json:"type"`
+	RequestID     string `json:"requestId"`
+	Query         string `json:"query"`
+	CaseSensitive bool   `json:"caseSensitive"`
 }
 
 func (*TerminalSearch) WireType() string { return "terminal:search" }
@@ -33,8 +32,6 @@ func (m *TerminalSearch) Validate() error {
 		protocol.LengthBetween("requestId", m.RequestID, 1, 128),
 		protocol.LengthBetween("query", m.Query, 1, 256),
 		queryErr,
-		protocol.RequiredSlice("excludeSessions", m.ExcludeSessions),
-		protocol.MaxItems("excludeSessions", m.ExcludeSessions, 1024),
 	)
 }
 

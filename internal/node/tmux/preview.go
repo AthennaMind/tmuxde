@@ -2,13 +2,12 @@ package tmux
 
 import (
 	"context"
-	"slices"
 	"tmuxde/internal/protocol"
 )
 
 // PreviewScreens reads visible screens with SGR colors. Membership is checked
-// on every pass, including linked windows in excluded sessions. No PTY is used.
-func (c *Client) PreviewScreens(ctx context.Context, targets []protocol.PreviewTarget, exclude []string) []protocol.PreviewFrame {
+// on every pass, including windows linked from hidden sessions. No PTY is used.
+func (c *Client) PreviewScreens(ctx context.Context, targets []protocol.PreviewTarget) []protocol.PreviewFrame {
 	frames := make([]protocol.PreviewFrame, 0, len(targets))
 	if len(targets) > 32 {
 		return frames
@@ -17,7 +16,7 @@ func (c *Client) PreviewScreens(ctx context.Context, targets []protocol.PreviewT
 	known := map[string]bool{}
 	blocked := map[string]bool{}
 	for _, session := range sessions {
-		known[session.Name] = !IsClone(session.Name) && !slices.Contains(exclude, session.Name)
+		known[session.Name] = !IsClone(session.Name)
 		if !known[session.Name] {
 			panes, listErr := c.ListPanes(ctx, session.Name, "")
 			if listErr != nil {

@@ -1,9 +1,7 @@
 import { filesDisabled, useConnectionStore } from "@/features/connection/connectionStore";
 import { useMachineStore } from "@/features/connection/machineStore";
 import { toggleDictation } from "@/features/dictation/dictation";
-import { lockNow } from "@/features/lock/lockController";
-import { disconnectDevice } from "@/features/lock/signOut";
-import { isEnrolled, isUnlocked } from "@/features/lock/unlocked";
+import { disconnectDevice } from "@/features/connection/signOut";
 import type { PaletteMode } from "@/features/palette/paletteKey";
 import {
   confirmAfterPalette,
@@ -173,10 +171,6 @@ const BEHAVIOUR: Record<CommandId, Behaviour> = {
     run: () => toggleDictation(),
   },
 
-  "lock.now": {
-    enabled: () => isEnrolled() && isUnlocked(),
-    run: () => lockNow("manual"),
-  },
   "session.disconnect": {
     run: () =>
       confirmAfterPalette({
@@ -184,9 +178,7 @@ const BEHAVIOUR: Record<CommandId, Behaviour> = {
         description:
           "The relay token is removed from this browser. You need it to sign in again. Your tmux sessions keep running.",
         label: "Disconnect",
-        run: () => {
-          void disconnectDevice();
-        },
+        run: disconnectDevice,
       }),
   },
 

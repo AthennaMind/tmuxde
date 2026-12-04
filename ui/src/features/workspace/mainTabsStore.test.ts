@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftKey, editDraft, openDraft, useFileDrafts } from "@/features/files/fileDrafts";
-import { setEnrolled } from "@/features/lock/unlocked";
 import { setMachineId } from "@/features/connection/machineContext";
 import { useSessionStore } from "@/features/session/sessionStore";
 import {
@@ -636,17 +635,14 @@ describe("tab order", () => {
 
 describe("tab persistence", () => {
   const local = memoryStorage();
-  const session = memoryStorage();
   const KEY = "tmuxde-main-tabs";
 
   beforeEach(() => {
     local.clear();
-    session.clear();
-    vi.stubGlobal("window", { localStorage: local, sessionStorage: session });
+    vi.stubGlobal("window", { localStorage: local });
   });
 
   afterEach(() => {
-    setEnrolled(false);
     vi.unstubAllGlobals();
   });
 
@@ -681,15 +677,6 @@ describe("tab persistence", () => {
     const s = useMainTabsStore.getState();
     expect(s.tabs.map((t) => t.id)).toEqual(["file:/a.ts"]);
     expect(s.active).toBe("file:/a.ts");
-  });
-
-  it("keeps paths out of localStorage once a lock is enrolled", () => {
-    useMainTabsStore.getState().openFile(file("/a.ts"));
-    expect(local.getItem(KEY)).not.toBeNull();
-    setEnrolled(true);
-    useMainTabsStore.getState().openFile(file("/b.ts"));
-    expect(local.getItem(KEY)).toBeNull();
-    expect(session.getItem(KEY)).toContain("/b.ts");
   });
 });
 

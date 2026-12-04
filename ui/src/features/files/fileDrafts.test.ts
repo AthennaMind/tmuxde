@@ -203,7 +203,7 @@ describe("file drafts", () => {
     expect(fake.messages.size).toBe(0);
   });
 
-  it("clears private draft contents when all connections lock or sign out", async () => {
+  it("clears private draft contents when all connections sign out", async () => {
     await loaded();
     editDraft(key, "private");
     disconnectAll();

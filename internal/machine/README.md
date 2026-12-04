@@ -133,7 +133,7 @@ reconnects to its original context before issuing requests.
 Workspace transitions unmount old consumers before replacing active socket and
 machine-scoped state. Unsaved editor changes ask before leaving. Machine sessions
 continue in tmux. An offline agent keeps its place in sidebar. Mutations are not
-replayed after connection loss. Lock and sign-out disconnect every browser socket.
+replayed after connection loss. Sign-out disconnects every browser socket.
 
 Dictation stays on central server. Machine changes cancel recording so late
 transcription cannot target another machine.

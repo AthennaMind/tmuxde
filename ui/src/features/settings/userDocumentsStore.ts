@@ -30,9 +30,9 @@ import {
  * turns `conflict` until `dismissConflict` or the next save.
  *
  * `updateSettings` waits out a pause before it saves. `flushSettingsSave`
- * ends the pause early, for a lock, a hidden page or an unmount. When no
- * other request for settings runs, it sends the PUT before it returns, so a
- * lock that drops the token right after cannot stop it.
+ * ends the pause early, for a hidden page or an unmount. When no other
+ * request for settings runs, it sends the PUT before it returns, so a
+ * sign-out that drops the token right after cannot stop it.
  */
 
 export const USER_DOCUMENTS_CACHE_KEY = "tmuxde-user-documents";

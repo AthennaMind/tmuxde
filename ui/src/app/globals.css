@@ -31,7 +31,7 @@
     padding-top: var(--window-controls-height);
   }
 
-  /* Static HTML keeps window dragging available on login, lock and error
+  /* Static HTML keeps window dragging available on login and error
      screens, including failures before React mounts. */
   .tmuxde-window-drag-region {
     display: block;
@@ -387,10 +387,9 @@
 /*
  * Blur the page while the tab is hidden.
  *
- * On by default and independent of the device lock, because the leak it closes
- * needs no attacker: iOS and Android both screenshot the app when you switch
- * away, and that screenshot is your shell. Thirty lines of CSS, no state, and
- * nothing to configure.
+ * The leak it closes needs no attacker. iOS and Android both screenshot the
+ * app when you switch away, and that screenshot is your shell. `useHiddenBlur`
+ * sets the class.
  *
  * `visibility: hidden` would be stronger but forces a full relayout of xterm on
  * every app switch; a blur filter is composited and costs nothing.

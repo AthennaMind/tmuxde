@@ -8,7 +8,7 @@ import (
 )
 
 func previewRequest(id string, once bool) *client.TerminalPreview {
-	return &client.TerminalPreview{Type: "terminal:preview", RequestID: id, Targets: []protocol.PreviewTarget{{Session: "work", PaneID: "%1"}}, ExcludeSessions: []string{}, Once: once}
+	return &client.TerminalPreview{Type: "terminal:preview", RequestID: id, Targets: []protocol.PreviewTarget{{Session: "work", PaneID: "%1"}}, Once: once}
 }
 func TestPreviewSubscription(t *testing.T) {
 	h := newHarness(t)

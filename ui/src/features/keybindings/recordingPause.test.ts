@@ -45,7 +45,9 @@ describe("pauseBindings", () => {
 
   it("keeps entries that change during the pause", () => {
     const release = pauseBindings();
-    useKeybindingsStore.getState().setUserEntries([{ key: "ctrl+alt+j", command: "lock.now" }]);
+    useKeybindingsStore
+      .getState()
+      .setUserEntries([{ key: "ctrl+alt+j", command: "dictation.toggle" }]);
     expect(useKeybindingsStore.getState().keymap.lookup.has("ctrl+alt+j")).toBe(true);
     release();
     expect(useKeybindingsStore.getState().keymap.lookup.has("ctrl+alt+j")).toBe(true);

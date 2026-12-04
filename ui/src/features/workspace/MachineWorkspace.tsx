@@ -12,8 +12,6 @@ import { useScrollStore } from "@/features/terminal/scrollStore";
 import { useMainTabsStore } from "./mainTabsStore";
 import { useCommandStore } from "@/features/terminal/commandStore";
 import { useUiStore } from "./uiStore";
-import { openWorkspace } from "./workspaceTarget";
-import { RequireUnlockDialog } from "@/features/lock/RequireUnlockDialog";
 import { cancelDictation } from "@/features/dictation/dictation";
 import { machineStorageKey, setMachineId } from "@/features/connection/machineContext";
 import { useTerminalInput } from "@/features/terminal/terminalInput";
@@ -25,20 +23,12 @@ import {
 import { noteSessionDetached } from "@/features/session/sessionTarget";
 import { resetSessionLifecycle } from "@/features/session/sessionLifecycle";
 import { resetScrollState } from "@/features/terminal/terminalScroll";
-import { registerDisconnect } from "@/features/lock/lockController";
-import { disconnectAll } from "@/features/connection/relayRegistry";
 
 /** Keep workspace chrome mounted while replacing machine-scoped consumers. */
 export function MachineWorkspace({ children }: { children: React.ReactNode }) {
   const requested = useMachineStore((s) => s.requested);
-  const unlockTarget = useMachineStore((s) => s.unlockTarget);
   const navigate = useNavigate();
   useMachines(readSelfHostedToken() ?? "");
-
-  useEffect(() => {
-    registerDisconnect(disconnectAll);
-    return () => registerDisconnect(null);
-  }, []);
 
   useEffect(() => {
     if (!requested) return;
@@ -93,17 +83,6 @@ export function MachineWorkspace({ children }: { children: React.ReactNode }) {
     <>
       {children}
       <FileDraftSync />
-      <RequireUnlockDialog
-        open={unlockTarget !== null}
-        sessionName={unlockTarget?.sessionName ?? ""}
-        onOpenChange={(open) => {
-          if (!open) useMachineStore.setState({ unlockTarget: null });
-        }}
-        onUnlocked={() => {
-          useMachineStore.setState({ unlockTarget: null });
-          if (unlockTarget) openWorkspace(unlockTarget, true);
-        }}
-      />
     </>
   );
 }

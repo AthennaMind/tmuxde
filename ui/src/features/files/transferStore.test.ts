@@ -92,7 +92,7 @@ describe("transfer lifecycle", () => {
     disconnectAll();
   });
 
-  it("lock aborts running and queued transfers and clears paths", async () => {
+  it("sign-out aborts running and queued transfers and clears paths", async () => {
     startUploads(
       [new File(["x"], "one"), new File(["x"], "two"), new File(["x"], "three")],
       "/private",

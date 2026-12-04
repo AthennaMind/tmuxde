@@ -124,7 +124,7 @@ export function onDisconnectAll(handler: () => void): () => void {
   };
 }
 
-/** Lock and sign-out close inventory sockets as well as active terminal. */
+/** Sign-out closes inventory sockets as well as active terminal. */
 export function disconnectAll(): void {
   for (const handler of disconnectHandlers) handler();
   for (const entry of entries.values()) entry.client.disconnect();

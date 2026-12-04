@@ -2,23 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ClientMessage, PreviewFrame } from "@/protocol";
 const fixture = vi.hoisted(() => ({
   clients: new Map<string, { status: string; send: ReturnType<typeof vi.fn> }>(),
-  locks: {} as Record<string, Record<string, true>>,
   disconnect: () => {},
-  keysChanged: (_machine: string) => {},
-}));
-vi.mock("@/features/lock/lockStore", () => ({
-  sessionLocks: (id: string) => fixture.locks[id] ?? {},
 }));
 vi.mock("@/features/connection/machineStore", () => ({
   useMachineStore: {
     getState: () => ({
       machines: ["alpha", "beta"].map((id) => ({ id, features: ["terminal:preview"] })),
     }),
-  },
-}));
-vi.mock("@/features/lock/unlocked", () => ({
-  subscribeKeys: (fn: (id: string) => void) => {
-    fixture.keysChanged = fn;
   },
 }));
 vi.mock("@/features/connection/relayRegistry", () => ({
@@ -62,7 +52,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   resetPreviews();
   fixture.clients.clear();
-  fixture.locks = {};
   for (const machine of ["alpha", "beta"])
     fixture.clients.set(`inventory:${machine}`, { status: "connected", send: vi.fn() });
 });
@@ -115,7 +104,7 @@ it("streams continuously and renews even after receiving a screen", () => {
     "updated screen",
   );
 });
-it("stops hidden and removed cards and clears content on device lock", () => {
+it("stops hidden and removed cards and clears content on sign-out", () => {
   watch();
   start();
   receive();
@@ -133,17 +122,13 @@ it("stops hidden and removed cards and clears content on device lock", () => {
   fixture.disconnect();
   expect(useTerminalPreviewStore.getState().frames).toEqual({});
 });
-it("clears linked screens when exclusions change, then renews after reconnect", () => {
+it("clears screens on reconnect, then renews", () => {
   watch();
   start();
   receive();
-  fixture.locks.alpha = { private: true };
-  fixture.keysChanged("alpha");
-  expect(useTerminalPreviewStore.getState().frames).toEqual({});
-  vi.advanceTimersByTime(50);
-  expect(sent().at(-1)?.excludeSessions).toEqual(["private"]);
   fixture.clients.get("inventory:alpha")!.status = "reconnecting";
   previewConnectionChanged("alpha");
+  expect(useTerminalPreviewStore.getState().frames).toEqual({});
   vi.advanceTimersByTime(50);
   const count = sent().length;
   fixture.clients.get("inventory:alpha")!.status = "connected";
@@ -151,17 +136,10 @@ it("clears linked screens when exclusions change, then renews after reconnect", 
   vi.advanceTimersByTime(50);
   expect(sent()).toHaveLength(count + 1);
 });
-it("bounds visible requests and excludes locked sessions", () => {
-  fixture.locks.alpha = { private: true };
-  watch("alpha", "%99", "private");
+it("bounds visible requests", () => {
   for (let i = 0; i < 40; i++) watch("alpha", `%${i}`);
   start();
   expect(sent().at(-1)?.targets).toHaveLength(32);
-  expect(
-    sent()
-      .at(-1)
-      ?.targets.some((target) => target.session === "private"),
-  ).toBe(false);
 });
 
 it("streams hover previews without Overview and stops when hover closes", () => {
@@ -189,7 +167,7 @@ it("closing Overview keeps hover live and receiving updates", () => {
   );
   expect(sent().at(-1)?.once).toBe(false);
 });
-it("device lock prevents a lingering hover owner from restarting its stream", () => {
+it("sign-out prevents a lingering hover owner from restarting its stream", () => {
   releases.push(watchPreview("hover", "alpha", [{ session: "work", paneId: "%1" }], true));
   syncPreviews();
   receive();

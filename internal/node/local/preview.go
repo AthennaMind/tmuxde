@@ -46,7 +46,7 @@ func (n *Node) terminalPreview(c *conn, m *client.TerminalPreview) error {
 		previous := map[string]protocol.PreviewFrame{}
 		for ctx.Err() == nil {
 			captureCtx, stop := context.WithTimeout(ctx, 2*time.Second)
-			frames := n.tmux.PreviewScreens(captureCtx, m.Targets, m.ExcludeSessions)
+			frames := n.tmux.PreviewScreens(captureCtx, m.Targets)
 			stop()
 			changed := make([]protocol.PreviewFrame, 0, len(frames))
 			for _, frame := range frames {

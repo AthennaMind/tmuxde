@@ -328,5 +328,5 @@ export function prepareDraftMove(
   };
 }
 
-// Draft contents are memory-only. Lock and sign-out erase them with sockets.
+// Draft contents are memory-only. Sign-out erases them with sockets.
 onDisconnectAll(() => useFileDrafts.setState({ drafts: {} }));

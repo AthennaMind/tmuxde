@@ -45,7 +45,7 @@ describe("manual update requests", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("does not send requests while locked", async () => {
+  it("does not send requests without a token", async () => {
     token.value = null;
     await expect(checkForUpdates()).rejects.toThrow("Sign in");
     expect(fetchMock).not.toHaveBeenCalled();

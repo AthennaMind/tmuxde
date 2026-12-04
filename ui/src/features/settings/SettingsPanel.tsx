@@ -23,7 +23,6 @@ import {
   type GestureSettings,
   type ToolbarKeyGroup,
 } from "./settingsStore";
-import { LockSettings } from "@/features/lock/LockSettings";
 import { DisconnectSection } from "./DisconnectSection";
 import { InstallAppSection } from "@/features/pwa/InstallAppSection";
 import { useDictationAvailable } from "@/features/dictation/useDictationAvailable";
@@ -114,7 +113,6 @@ export function SettingsPanel({
         {touch && <TouchSection />}
         <SettingsFilesSection />
         <UpdatesSection />
-        <LockSettings />
         <DisconnectSection />
         <InstallAppSection />
       </div>
@@ -152,7 +150,7 @@ function MicrophoneSection() {
           </p>
           <p>
             Permission is reused between recordings while app stays open. Microphone stays muted
-            between recordings and is released when app hides, locks, or disconnects.
+            between recordings and is released when app hides or disconnects.
           </p>
         </div>
       </details>
