@@ -32,43 +32,32 @@ import { KeyboardShortcutsDialog } from "@/features/palette/KeyboardShortcutsDia
 import { TerminalErrorBoundary } from "./TerminalErrorBoundary";
 import { ConnectionBanner } from "@/features/connection/ConnectionBanner";
 import { CapabilityBanner } from "@/features/connection/CapabilityBanner";
-import { LockGate } from "@/features/lock/LockGate";
 import { VisualViewportSync } from "@/features/mobile/VisualViewportSync";
 import { useMobileHistory } from "@/features/mobile/useMobileHistory";
 import { resolveRelayWsUrl } from "@/features/connection/relayUrl";
 import { Loader2 } from "lucide-react";
 import { copyFailureReason, copyText } from "@/shared/clipboard";
+import { useHiddenBlur } from "@/shared/useHiddenBlur";
 import {
   LAST_SESSION_KEY,
   readSelfHostedToken,
   readStored,
 } from "@/features/connection/storageKeys";
 
-/**
- * The gate is outside the layout body on purpose.
- *
- * While locked, the token is sealed and `readSelfHostedToken()` returns null,
- * which the auth guard below reads as "no session" and bounces to /login. Put
- * the gate inside and a locked device would land on the login page instead of
- * the lock screen. Outside, the inner component's effects never run at all
- * until the device is open.
- */
 export function TerminalLayout() {
   return (
-    <LockGate>
-      <MachineWorkspace>
-        <TerminalLayoutInner />
-      </MachineWorkspace>
-    </LockGate>
+    <MachineWorkspace>
+      <TerminalLayoutInner />
+    </MachineWorkspace>
   );
 }
 
 function TerminalLayoutInner() {
   useWorkspaceTitle();
+  useHiddenBlur();
   const navigate = useNavigate();
-  // The token from login, or the lock store after an unlock. Read once per
-  // mount: the read is synchronous, and `LockGate` mounts this anew after
-  // every unlock. Without a token the browser goes back to /login.
+  // The token from login. Read once per mount, since the read is synchronous.
+  // Without a token the browser goes back to /login.
   const [token] = useState(readSelfHostedToken);
   // Selected, and for the sharpest reason of all: `composerDraft` lives in this
   // same store and is written on every keystroke in the command composer.
@@ -97,7 +86,7 @@ function TerminalLayoutInner() {
     if (noFiles && mobileTab === "files") setMobileTab("terminal");
   }, [noFiles, mobileTab, setMobileTab]);
 
-  // Restore the last session once per mount, on load and after an unlock.
+  // Restore the last session once per mount.
   // Not whenever nothing is active: a kill or an exit clears the active
   // session on purpose, and restoring then attached the dead session again.
   useEffect(() => {
@@ -159,8 +148,7 @@ function TerminalLayoutInner() {
   useUserDocumentsSync();
 
   if (!token) {
-    // Same markup as `LockGate`'s pending branch, and for the same reason: a
-    // screen-reader user gets told what is happening, and a sighted one can
+    // A screen reader user gets told what is happening, and a sighted one can
     // tell "leaving" apart from "crashed".
     return (
       <div

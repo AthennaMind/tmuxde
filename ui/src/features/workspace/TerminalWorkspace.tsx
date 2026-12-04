@@ -80,7 +80,7 @@ export function TerminalWorkspace() {
   const activeSessionId = useSessionStore((s) => s.activeSessionId);
   const activeMachine = useMachineStore((s) => s.activeMachine);
   const createDialogOpen = useMachineStore((s) => s.createSession && s.requested === null);
-  // A lock unmounts the workspace. Drop any pending dialog on the way out.
+  // Drop any pending dialog when the workspace unmounts.
   useEffect(
     () => () => {
       setCreateDialogOpen(false);

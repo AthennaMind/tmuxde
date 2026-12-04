@@ -89,7 +89,7 @@ describe("putUserDocument", () => {
     });
   });
 
-  it("sends before it returns, so a lock right after cannot take the token", async () => {
+  it("sends before it returns, so a sign-out right after cannot take the token", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204, headers: { ETag: '"new"' } }));
     const pending = putUserDocument("settings", "{}", '"old"');
     token.value = null;

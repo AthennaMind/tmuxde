@@ -79,7 +79,7 @@ describe("checkUserDocument", () => {
     const accepted = checkUserDocument(
       "keybindings",
       JSON.stringify([
-        { key: "ctrl+k", command: "lock.now", args: 3 },
+        { key: "ctrl+k", command: "dictation.toggle", args: 3 },
         { key: "mod+ctrl+j", command: "views.close", args: null },
       ]),
     );
@@ -87,7 +87,7 @@ describe("checkUserDocument", () => {
     // The hub refuses this one, so the whole file is not saved.
     const refused = checkUserDocument(
       "keybindings",
-      JSON.stringify([{ key: "ctrl+plus", command: "lock.now" }]),
+      JSON.stringify([{ key: "ctrl+plus", command: "dictation.toggle" }]),
     );
     expect(refused.valid).toBe(false);
     expect(refused.issues[0]?.message).not.toMatch(/ignored/);

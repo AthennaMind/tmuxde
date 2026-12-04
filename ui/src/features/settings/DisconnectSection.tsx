@@ -1,25 +1,23 @@
 import { useState } from "react";
 import { Button, ConfirmDialog, toast } from "@/shared/ui/kit";
-import { disconnectDevice } from "@/features/lock/signOut";
+import { disconnectDevice } from "@/features/connection/signOut";
 import { SettingsRow, SettingsSection } from "./SettingsRows";
 
 /**
  * Sign this browser out of the machine.
  *
- * `disconnectDevice()` existed with nothing calling it, so the only way to
- * drop the token was "Erase this device", which needs a PIN first. A token
- * is all it takes to sign in again, but it may sit on a machine the user is
- * not at, so the button asks once.
+ * A token is all it takes to sign in again, but it may sit on a machine the
+ * user is not at, so the button asks once.
  */
 export function DisconnectSection() {
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  async function disconnect() {
+  function disconnect() {
     setLeaving(true);
     try {
       // Navigates to /login when done.
-      await disconnectDevice();
+      disconnectDevice();
     } catch (err) {
       setLeaving(false);
       toast.error((err as Error).message || "Could not disconnect");
@@ -51,7 +49,7 @@ export function DisconnectSection() {
         busy={leaving}
         // Stay open while it runs. The page navigates away after.
         closeOnConfirm={false}
-        onConfirm={() => void disconnect()}
+        onConfirm={disconnect}
       />
     </SettingsSection>
   );

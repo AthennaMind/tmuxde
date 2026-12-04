@@ -127,7 +127,7 @@ active pane folder change and keeps last context and listings until the
 next answer lands, so switching panes no longer blanks or reloads.
 ```
 
-**Breaking changes** add `!` after type or scope and a `BREAKING CHANGE:` footer. Use them when users must act: Docker project, network or volume renames, relay env var renames, storage key changes that force sign in or lock re-enrollment, protocol messages old clients cannot read.
+**Breaking changes** add `!` after type or scope and a `BREAKING CHANGE:` footer. Use them when users must act: Docker project, network or volume renames, relay env var renames, storage key changes that force sign in, protocol messages old clients cannot read.
 
 ```
 refactor!: rename project to tmuxde

@@ -16,7 +16,7 @@
   { "key": "ctrl+shift+=", "command": "terminal.zoomIn" },
   { "key": "ctrl+-", "command": "terminal.zoomOut" },
   { "key": "ctrl+0", "command": "terminal.zoomReset" },
-  { "key": "ctrl+shift+l", "mac": "cmd+shift+l", "command": "lock.now" },
+  { "key": "ctrl+shift+l", "mac": "cmd+shift+l", "command": "session.disconnect" },
   { "key": "escape", "command": "views.close", "args": null },
   { "key": "ctrl+\\", "command": "terminal.prefix", "args": [1, "two", true] },
   { "key": "alt+`", "command": "tmux.previousWindow", "args": "text" },

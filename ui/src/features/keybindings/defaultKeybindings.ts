@@ -28,7 +28,6 @@ export const DEFAULT_KEYBINDINGS: readonly DefaultKeybindingEntry[] = [
   { key: "ctrl+-", mac: "cmd+-", command: "terminal.zoomOut", scope: "global" },
   { key: "ctrl+0", mac: "cmd+0", command: "terminal.zoomReset", scope: "global" },
   { key: "ctrl+shift+space", command: "dictation.toggle", scope: "global" },
-  { key: "ctrl+shift+l", mac: "cmd+shift+l", command: "lock.now", scope: "global" },
   { key: "shift+/", command: "shortcuts.open", scope: "app" },
   { key: "mod+alt+z", command: "zen.toggle", scope: "global" },
   { key: "alt+pageup", mac: "cmd+alt+[", command: "views.previous", scope: "global" },

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import type { TerminalSearchMatch } from "@/protocol";
-import { isSessionLocked } from "@/features/lock/lockStore";
 import { openMachineSession } from "@/features/workspace/workspaceTarget";
 import { useMachineStore } from "@/features/connection/machineStore";
 import { useTerminalSearchStore, type MachineSearch } from "./terminalSearchStore";
@@ -130,7 +129,6 @@ function machineNote(machine: MachineSearch, matches: number): string {
         matches ? `${matches} in ${panes} ${panes === 1 ? "pane" : "panes"}` : "No matches",
       ];
       if (machine.result?.partial) parts.push("partial");
-      if (machine.excluded > 0) parts.push(`${machine.excluded} locked`);
       return parts.join(" · ");
     }
   }
@@ -149,7 +147,6 @@ function MachineResults({
 }) {
   const groups = new Map<string, TerminalSearchMatch[]>();
   for (const match of machine.result?.matches ?? []) {
-    if (isSessionLocked(machine.id, match.sessionName)) continue;
     const group = groups.get(match.paneId) ?? [];
     group.push(match);
     groups.set(match.paneId, group);

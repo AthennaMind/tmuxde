@@ -10,7 +10,6 @@ import {
   FolderOpen,
   LayoutGrid,
   Loader2,
-  Lock,
   Maximize2,
   Minimize2,
   Monitor,
@@ -27,7 +26,6 @@ import {
 import type { ClientMessage, PaneInfo, SessionInfo, WindowInfo } from "@/protocol";
 import { Button, ConfirmDialog, cx } from "@/shared/ui/kit";
 import { getRelayClient, useRelaySubscription } from "@/features/connection/useWebsocket";
-import { isSessionLocked } from "@/features/lock/lockStore";
 import { zoomPane } from "@/features/panes/paneZoom";
 import { get as getClient } from "@/features/connection/relayRegistry";
 import { useMachineStore } from "@/features/connection/machineStore";
@@ -475,8 +473,6 @@ export function SessionTree({
     const windows: WindowInfo[] = ownLive.length ? ownLive : (d?.windows ?? []);
     // The listed count only moves with the next session list.
     const windowCount = ownLive.length || session.windows;
-    const serverId = machine.id;
-    const locked = !!serverId && isSessionLocked(serverId, name);
 
     const sessionMenu: TreeAction[] = [
       ...(isActive
@@ -549,7 +545,6 @@ export function SessionTree({
       remove: readOnly ? undefined : sessionMenu.at(-1)?.onSelect,
       meta: (
         <>
-          {locked && <Lock className="h-3 w-3" aria-label="Requires unlock" />}
           {!isActive && session.attached && (
             <Monitor className="h-3 w-3" aria-label="Open in another client" />
           )}
@@ -725,10 +720,7 @@ export function SessionTree({
         prefix: String(w.index),
         label: presentation.label,
         secondary,
-        peek:
-          !locked && !multi && sole
-            ? { pane: sole, machineId: machine.id, session: name }
-            : undefined,
+        peek: !multi && sole ? { pane: sole, machineId: machine.id, session: name } : undefined,
         title: [
           `${w.index}: ${w.name}`,
           presentation.processes,
@@ -995,7 +987,7 @@ export function SessionTree({
             paneDrag?.windowId === w.id && paneDrag.target?.kind === "swap"
               ? paneDrag.target.paneId
               : null,
-          preview: !locked ? { machineId: machine.id, session: name } : undefined,
+          preview: { machineId: machine.id, session: name },
           menu: paneMenu,
         },
       });

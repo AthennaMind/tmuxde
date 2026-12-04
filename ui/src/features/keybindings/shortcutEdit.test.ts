@@ -108,10 +108,10 @@ describe("applyShortcutChange", () => {
     const first = applyShortcutChange(
       "[]",
       {
-        command: "lock.now",
+        command: "dictation.toggle",
         chord: chord("ctrl+alt+l"),
         scope: "global",
-        replacing: primaryBinding(keymapOf("[]", "other"), "lock.now"),
+        replacing: primaryBinding(keymapOf("[]", "other"), "dictation.toggle"),
       },
       "other",
     );
@@ -119,10 +119,10 @@ describe("applyShortcutChange", () => {
     const back = applyShortcutChange(
       first.text,
       {
-        command: "lock.now",
-        chord: chord("ctrl+shift+l"),
+        command: "dictation.toggle",
+        chord: chord("ctrl+shift+space"),
         scope: "global",
-        replacing: primaryBinding(keymapOf(first.text, "other"), "lock.now"),
+        replacing: primaryBinding(keymapOf(first.text, "other"), "dictation.toggle"),
       },
       "other",
     );
@@ -163,7 +163,7 @@ describe("applyShortcutChange", () => {
       expect(
         applyShortcutChange(
           text,
-          { command: "lock.now", chord: chord("ctrl+l"), scope: "global" },
+          { command: "dictation.toggle", chord: chord("ctrl+l"), scope: "global" },
           "other",
         ),
       ).toEqual({ ok: false, error: BROKEN_DOCUMENT });
@@ -174,7 +174,7 @@ describe("applyShortcutChange", () => {
     const full = JSON.stringify(
       Array.from({ length: 512 }, (_, i) => ({
         key: `ctrl+f${(i % 12) + 1}`,
-        command: "lock.now",
+        command: "dictation.toggle",
       })),
     );
     const result = applyShortcutChange(
@@ -197,11 +197,11 @@ describe("removeShortcut", () => {
   it("drops the entry that added the shortcut", () => {
     const text = JSON.stringify([
       { key: "ctrl+alt+n", command: "views.closeAll", scope: "global" },
-      { key: "ctrl+alt+l", command: "lock.now" },
+      { key: "ctrl+alt+l", command: "dictation.toggle" },
     ]);
     const result = removePrimary(text, "views.closeAll");
     if (!result.ok) throw new Error(result.error);
-    expect(edited(result.text)).toEqual([{ key: "ctrl+alt+l", command: "lock.now" }]);
+    expect(edited(result.text)).toEqual([{ key: "ctrl+alt+l", command: "dictation.toggle" }]);
     expect(keymapOf(result.text, "other").bindingsFor("views.closeAll")).toEqual([]);
   });
 
@@ -255,10 +255,10 @@ describe("removeShortcut", () => {
   });
 
   it("refuses a document that is not a JSON array", () => {
-    const binding = primaryBinding(keymapOf("[]", "other"), "lock.now");
-    if (!binding) throw new Error("lock.now has no default");
+    const binding = primaryBinding(keymapOf("[]", "other"), "dictation.toggle");
+    if (!binding) throw new Error("dictation.toggle has no default");
     for (const text of ["{", "{}", "1"]) {
-      expect(removeShortcut(text, { command: "lock.now", binding }, "other")).toEqual({
+      expect(removeShortcut(text, { command: "dictation.toggle", binding }, "other")).toEqual({
         ok: false,
         error: BROKEN_DOCUMENT,
       });
@@ -270,12 +270,12 @@ describe("resetCommandEntries and changedCommands", () => {
   const text = JSON.stringify([
     { key: "ctrl+b", command: "-sidebar.toggle" },
     { key: "ctrl+shift+b", command: "sidebar.toggle" },
-    { key: "ctrl+alt+l", command: "lock.now" },
+    { key: "ctrl+alt+l", command: "dictation.toggle" },
     "not an entry",
   ]);
 
   it("lists commands with entries, removals included", () => {
-    expect([...changedCommands(text)].sort()).toEqual(["lock.now", "sidebar.toggle"]);
+    expect([...changedCommands(text)].sort()).toEqual(["dictation.toggle", "sidebar.toggle"]);
     expect(changedCommands("{").size).toBe(0);
     expect(entryCount(text)).toBe(4);
     expect(entryCount("{}")).toBeNull();
@@ -284,21 +284,21 @@ describe("resetCommandEntries and changedCommands", () => {
   it("drops only that command's entries", () => {
     const result = resetCommandEntries(text, "sidebar.toggle");
     expect(result.ok && edited(result.text)).toEqual([
-      { key: "ctrl+alt+l", command: "lock.now" },
+      { key: "ctrl+alt+l", command: "dictation.toggle" },
       "not an entry",
     ]);
-    expect(resetCommandEntries("{", "lock.now").ok).toBe(false);
+    expect(resetCommandEntries("{", "dictation.toggle").ok).toBe(false);
   });
 });
 
 describe("recorder checks", () => {
   it("names other commands on the chord where scopes overlap", () => {
     const keymap = keymapOf("[]", "other");
-    expect(shortcutConflicts(keymap, chord("ctrl+k"), "global", "lock.now")).toEqual([
+    expect(shortcutConflicts(keymap, chord("ctrl+k"), "global", "dictation.toggle")).toEqual([
       "palette.commands",
     ]);
     // Ctrl+B runs the sidebar outside the terminal only.
-    expect(shortcutConflicts(keymap, chord("ctrl+b"), "terminal", "lock.now")).toEqual([]);
+    expect(shortcutConflicts(keymap, chord("ctrl+b"), "terminal", "dictation.toggle")).toEqual([]);
     expect(shortcutConflicts(keymap, chord("ctrl+b"), "app", "sidebar.toggle")).toEqual([]);
   });
 

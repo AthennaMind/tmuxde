@@ -378,7 +378,7 @@ func TestIntegrationRemoteTerminalSearch(t *testing.T) {
 		}
 		t.Cleanup(func() { remote.Close(1) })
 		if err := remote.Handle(t.Context(), 1, &client.TerminalSearch{
-			Type: "terminal:search", RequestID: "same-request", Query: "search-marker-", ExcludeSessions: []string{},
+			Type: "terminal:search", RequestID: "same-request", Query: "search-marker-",
 		}); err != nil {
 			t.Fatal(err)
 		}

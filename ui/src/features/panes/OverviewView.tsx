@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Lock, Plus, PlugZap, SquareTerminal } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Loader2, Plus, PlugZap, SquareTerminal } from "lucide-react";
 import type { ClientMessage } from "@/protocol";
 import { Button, cx } from "@/shared/ui/kit";
 import { LivePreview } from "./LivePreview";
 import { PreviewControls } from "./PreviewControls";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
-import { subscribeKeys } from "@/features/lock/unlocked";
-import { isSessionLocked } from "@/features/lock/lockStore";
 import { isMobileViewport } from "@/shared/mobileQuery";
 import { openMachineSession, openWorkspace } from "@/features/workspace/workspaceTarget";
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
@@ -98,8 +96,6 @@ export function OverviewView({ className }: { className?: string }) {
   const live = useLiveState();
   const readOnly = useConnectionStore((s) => isReadOnly(s.capabilities));
   const [previewSize, setPreviewSize] = useState("20rem");
-  const [, refreshLocks] = useState(0);
-  useEffect(() => subscribeKeys(() => refreshLocks((value) => value + 1)), []);
   const all = useMemo(
     () => machines.map((machine) => buildMachine(machine, inventory[machine.id], live)),
     [machines, inventory, live],
@@ -150,11 +146,7 @@ export function OverviewView({ className }: { className?: string }) {
           >
             {panes.map((view) => (
               <li key={view.key} className="min-w-0">
-                <PaneCard
-                  view={view}
-                  locked={isSessionLocked(view.machine.machine.id, view.session.session.name)}
-                  onOpen={() => openPane(view)}
-                />
+                <PaneCard view={view} onOpen={() => openPane(view)} />
               </li>
             ))}
           </ul>
@@ -194,20 +186,12 @@ export function OverviewView({ className }: { className?: string }) {
   );
 }
 
-function PaneCard({
-  view,
-  locked,
-  onOpen,
-}: {
-  view: OverviewPane;
-  locked: boolean;
-  onOpen: () => void;
-}) {
+function PaneCard({ view, onOpen }: { view: OverviewPane; onOpen: () => void }) {
   const { machine, session, window, pane } = view;
   const selected = window.showing && window.focusId === pane.id;
   const title = paneCellText(pane).label;
   const location = `${machine.machine.name} / ${session.session.name} / ${window.window.index}: ${window.window.name} / Pane ${pane.index}`;
-  const name = `${paneCellName(pane)}, ${location}${locked ? ", requires unlock" : ""}`;
+  const name = `${paneCellName(pane)}, ${location}`;
   return (
     <button
       type="button"
@@ -224,13 +208,11 @@ function PaneCard({
           session={session.session.name}
           paneId={pane.id}
           supported={machine.machine.features.includes("terminal:preview")}
-          locked={locked}
           connected={machine.connected}
         />
       </div>
       <span className="mt-3 flex min-w-0 items-center gap-2 text-sm leading-5 text-text">
         <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-        {locked && <Lock aria-hidden className="size-3.5 shrink-0 text-text-muted" />}
         {selected && <span className="shrink-0 text-xs text-text-muted">Selected</span>}
       </span>
       <span className="mt-0.5 block truncate text-xs leading-5 text-text-muted">{location}</span>

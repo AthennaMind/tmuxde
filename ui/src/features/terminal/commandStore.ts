@@ -1,7 +1,6 @@
 import { machineId, machineStorageKey } from "@/features/connection/machineContext";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { isEnrolled } from "@/features/lock/unlocked";
 
 const LEGACY_KEY = "ccremote-commands";
 
@@ -47,19 +46,7 @@ export const useCommandStore = create<CommandStore>()(
     }),
     {
       name: machineStorageKey("tmuxde-commands"),
-      /**
-       * Stop writing to `localStorage` once a device lock is enrolled.
-       *
-       * The last hundred commands you ran are as revealing as the terminal
-       * itself — hostnames, paths, the occasional secret pasted into a shell —
-       * and `localStorage` is readable by any script on the origin and survives
-       * a lock. Encrypting them would mean the command palette could not paint
-       * until the device was open, for something that is a convenience; not
-       * persisting them is the honest trade.
-       *
-       * A device with no lock keeps exactly today's behaviour.
-       */
-      storage: guardedStorage(),
+      storage: commandStorage(),
       partialize: (state) => ({
         history: state.history,
         snippets: state.snippets,
@@ -68,7 +55,7 @@ export const useCommandStore = create<CommandStore>()(
   ),
 );
 
-function guardedStorage() {
+function commandStorage() {
   return createJSONStorage(() => {
     if (typeof window === "undefined") return memoryStorage();
     return {
@@ -78,14 +65,7 @@ function guardedStorage() {
         // rename; nothing writes it back, so it ages out on its own.
         window.localStorage.getItem(key) ??
         (machineId() === "local" ? window.localStorage.getItem(LEGACY_KEY) : null),
-      setItem: (key: string, value: string) => {
-        if (isEnrolled()) {
-          // Also clear what an earlier, unlocked session already wrote.
-          window.localStorage.removeItem(key);
-          return;
-        }
-        window.localStorage.setItem(key, value);
-      },
+      setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
       removeItem: (key: string) => window.localStorage.removeItem(key),
     };
   });

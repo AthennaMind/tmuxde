@@ -35,7 +35,6 @@ interface MachineStore {
   requested: WorkspaceTarget | null;
   pendingAction: (WorkspaceTarget & { expires: number }) | null;
   createSession: boolean;
-  unlockTarget: WorkspaceTarget | null;
   /** The pane whose next contents go to the clipboard, until `expires`. */
   capture: { machineId: string; paneId: string; expires: number } | null;
   terminals: TerminalTab[];
@@ -57,7 +56,6 @@ export const useMachineStore = create<MachineStore>()(
       requested: null,
       pendingAction: null,
       createSession: false,
-      unlockTarget: null,
       capture: null,
       terminals: [],
       update: (id, patch) =>

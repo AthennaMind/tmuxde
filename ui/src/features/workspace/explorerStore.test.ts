@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setEnrolled } from "@/features/lock/unlocked";
 import { explorerTreeKey, MAX_EXPLORER_WORKDIRS, useExplorerStore } from "./explorerStore";
 import type { RepoResult } from "@/protocol";
 
@@ -36,16 +35,12 @@ function memoryStorage(): Storage {
 }
 
 let local: Storage;
-let session: Storage;
 beforeEach(() => {
-  setEnrolled(false);
   local = memoryStorage();
-  session = memoryStorage();
-  vi.stubGlobal("window", { localStorage: local, sessionStorage: session });
+  vi.stubGlobal("window", { localStorage: local });
   useExplorerStore.setState({ folders: {} });
 });
 afterEach(() => {
-  setEnrolled(false);
   vi.unstubAllGlobals();
   useExplorerStore.setState({ folders: {} });
 });
@@ -306,13 +301,10 @@ describe("explorer folder state", () => {
     },
   );
 
-  it("uses lock-aware storage and removes old local copy on next write", async () => {
+  it("keeps folder state in localStorage across a reload", async () => {
     useExplorerStore.getState().updateFolders(fileKey(), () => new Set(["/repo/src"]));
-    expect(local.getItem(STORAGE_KEY)).not.toBeNull();
-    setEnrolled(true);
     useExplorerStore.getState().updateFolders(fileKey("beta"), () => new Set(["/repo/beta"]));
-    expect(local.getItem(STORAGE_KEY)).toBeNull();
-    expect(session.getItem(STORAGE_KEY)).not.toBeNull();
+    expect(local.getItem(STORAGE_KEY)).not.toBeNull();
     await useExplorerStore.persist.rehydrate();
     expect(useExplorerStore.getState().folders[fileKey()]).toEqual(["/repo/src"]);
     expect(useExplorerStore.getState().folders[fileKey("beta")]).toEqual(["/repo/beta"]);
@@ -331,9 +323,6 @@ describe("explorer folder state", () => {
   it("keeps in-memory folder state when browser blocks storage access", () => {
     vi.stubGlobal("window", {
       get localStorage() {
-        throw new Error("SecurityError");
-      },
-      get sessionStorage() {
         throw new Error("SecurityError");
       },
     });

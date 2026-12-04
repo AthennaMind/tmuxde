@@ -3,7 +3,6 @@ import { machineId } from "@/features/connection/machineContext";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { useSessionStore } from "@/features/session/sessionStore";
-import { isEnrolled } from "@/features/lock/unlocked";
 
 export type ChangeScope = "staged" | "unstaged" | "untracked";
 
@@ -356,22 +355,13 @@ export function moveTabInOrder(
 }
 
 /**
- * Pick where open tabs live.
- *
- * `localStorage` on a device with no lock, so tabs come back after a reload or
- * a restart. Once a lock is enrolled, paths stay out of `localStorage` for the
- * reason `commandStore` gives. They go to `sessionStorage` instead. That still
- * survives a reload, ends with the browser tab, and is cleared by an erase.
- *
- * Read both: the store hydrates before the lock record says whether a lock is
- * enrolled, and a write always clears the other copy.
+ * Open tabs live in `localStorage`, so they come back after a reload or a
+ * restart.
  */
-function storages(): { keep: Storage; drop: Storage } | null {
+function storage(): Storage | null {
   if (typeof window === "undefined") return null;
   try {
-    return isEnrolled()
-      ? { keep: window.sessionStorage, drop: window.localStorage }
-      : { keep: window.localStorage, drop: window.sessionStorage };
+    return window.localStorage;
   } catch {
     // Storage blocked by the browser. Tabs last until the page goes.
     return null;
@@ -379,21 +369,9 @@ function storages(): { keep: Storage; drop: Storage } | null {
 }
 
 export const tabStorage: StateStorage = {
-  getItem: (key) => {
-    const s = storages();
-    return s ? (s.keep.getItem(key) ?? s.drop.getItem(key)) : null;
-  },
-  setItem: (key, value) => {
-    const s = storages();
-    if (!s) return;
-    s.drop.removeItem(key);
-    s.keep.setItem(key, value);
-  },
-  removeItem: (key) => {
-    const s = storages();
-    s?.keep.removeItem(key);
-    s?.drop.removeItem(key);
-  },
+  getItem: (key) => storage()?.getItem(key) ?? null,
+  setItem: (key, value) => storage()?.setItem(key, value),
+  removeItem: (key) => storage()?.removeItem(key),
 };
 
 export const useMainTabsStore = create<MainTabsStore>()(

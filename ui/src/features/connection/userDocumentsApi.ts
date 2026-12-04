@@ -46,7 +46,7 @@ const KEEPALIVE_MAX_BYTES = 64 * 1024;
  * Replace a document. `etag` goes into `If-Match`. `*` overwrites any copy.
  *
  * The token is read and the request sent before this returns. A caller that
- * runs it right before a lock still sends with the token.
+ * runs it right before sign-out or unload still sends with the token.
  */
 export function putUserDocument(
   name: UserDocumentName,
@@ -70,7 +70,7 @@ async function request(
   },
 ): Promise<UserDocumentResult> {
   // Everything up to `fetch` runs before the first await. Keep it so, or a
-  // save started on lock reads the token after it is gone.
+  // save started on sign-out reads the token after it is gone.
   const base = resolveRelayHttpBase();
   if (!base) return { kind: "network", message: "Server address unavailable" };
   const token = readSelfHostedToken();

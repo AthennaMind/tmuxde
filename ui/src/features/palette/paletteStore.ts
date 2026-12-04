@@ -58,5 +58,5 @@ export function confirmAfterPalette(confirm: PaletteConfirm): void {
   usePaletteStore.setState({ open: false, prompt: null, confirm });
 }
 
-// Lock or sign out closes every palette step, including pending confirmations.
+// Sign out closes every palette step, including pending confirmations.
 onDisconnectAll(() => usePaletteStore.setState({ open: false, prompt: null, confirm: null }));

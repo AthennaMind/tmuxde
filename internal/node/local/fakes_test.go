@@ -869,11 +869,11 @@ func wantError(t *testing.T, msg server.Message, code, text string) {
 
 var errBoom = errors.New("boom")
 
-func (f *fakeTmux) SearchHistory(_ context.Context, query string, sensitive bool, exclude []string) (tmux.SearchResult, error) {
-	return tmux.SearchResult{}, f.record("SearchHistory", query, fmt.Sprint(sensitive), strings.Join(exclude, ","))
+func (f *fakeTmux) SearchHistory(_ context.Context, query string, sensitive bool) (tmux.SearchResult, error) {
+	return tmux.SearchResult{}, f.record("SearchHistory", query, fmt.Sprint(sensitive))
 }
 
-func (f *fakeTmux) PreviewScreens(_ context.Context, targets []protocol.PreviewTarget, _ []string) []protocol.PreviewFrame {
+func (f *fakeTmux) PreviewScreens(_ context.Context, targets []protocol.PreviewTarget) []protocol.PreviewFrame {
 	_ = f.record("PreviewScreens")
 	frames := make([]protocol.PreviewFrame, 0, len(targets))
 	for _, target := range targets {

@@ -1,8 +1,6 @@
 import { create } from "zustand";
 import type { PreviewFrame, PreviewTarget, TerminalPreviewFrameMessage } from "@/protocol";
-import { sessionLocks } from "@/features/lock/lockStore";
 import { get as getClient, onDisconnectAll } from "@/features/connection/relayRegistry";
-import { subscribeKeys } from "@/features/lock/unlocked";
 import { useMachineStore } from "@/features/connection/machineStore";
 
 export const previewKey = (machine: string, pane: string) => JSON.stringify([machine, pane]);
@@ -86,7 +84,6 @@ function stop(machine: string): void {
       type: "terminal:preview",
       requestId: crypto.randomUUID(),
       targets: [],
-      excludeSessions: [],
       once: false,
     });
 }
@@ -110,24 +107,23 @@ export function syncPreviews(renew = false): void {
   const watching: Record<string, boolean> = {};
   const keep = new Set<string>();
   for (const [machine, targets] of wanted) {
-    const excluded = Object.keys(sessionLocks(machine)).sort();
     const client = getClient(`inventory:${machine}`);
     const supported = useMachineStore
       .getState()
       .machines.find((m) => m.id === machine)
       ?.features.includes("terminal:preview");
-    if (!supported || client?.status !== "connected" || excluded.length > 1024) {
+    if (!supported || client?.status !== "connected") {
       stop(machine);
       continue;
     }
     for (const target of targets) watching[previewKey(machine, target.paneId)] = false;
-    const allowed = targets.filter((target) => !excluded.includes(target.session)).slice(0, 32);
+    const allowed = targets.slice(0, 32);
     for (const target of allowed) {
       const key = previewKey(machine, target.paneId);
       watching[key] = true;
       keep.add(key);
     }
-    const signature = JSON.stringify([allowed, excluded]);
+    const signature = JSON.stringify(allowed);
     const previous = requests.get(machine);
     if (previous?.signature === signature && !renew) continue;
     if (!allowed.length) {
@@ -144,7 +140,6 @@ export function syncPreviews(renew = false): void {
       type: "terminal:preview",
       requestId: id,
       targets: allowed,
-      excludeSessions: excluded,
       once: false,
     });
   }
@@ -182,10 +177,4 @@ export function resetPreviews(): void {
   for (const machine of requests.keys()) stop(machine);
   useTerminalPreviewStore.setState({ frames: {}, watching: {} });
 }
-subscribeKeys((machine) => {
-  // A newly locked session can share panes with another session. Discard all
-  // frames on this machine before requesting the server's exclusion check.
-  stop(machine);
-  previewConnectionChanged(machine);
-});
 onDisconnectAll(resetPreviews);

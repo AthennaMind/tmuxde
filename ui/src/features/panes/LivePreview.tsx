@@ -8,14 +8,12 @@ export function LivePreview({
   session,
   paneId,
   supported,
-  locked,
   connected,
 }: {
   machineId: string;
   session: string;
   paneId: string;
   supported: boolean;
-  locked: boolean;
   connected: boolean;
 }) {
   const owner = useId();
@@ -30,24 +28,22 @@ export function LivePreview({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    if (!visible || locked || !supported || !connected) return;
+    if (!visible || !supported || !connected) return;
     return watchPreview(owner, machineId, [{ session, paneId }]);
-  }, [visible, locked, supported, connected, owner, machineId, session, paneId]);
-  const message = locked
-    ? "Unlock to view"
-    : !connected
-      ? "Reconnecting…"
-      : !supported
-        ? "Update machine to enable previews"
-        : frame?.unavailable
-          ? "Preview unavailable"
-          : !frame
-            ? !visible
-              ? "Preview loads when visible"
-              : watching === false
-                ? "Preview limit reached. Use larger cards."
-                : "Loading preview…"
-            : undefined;
+  }, [visible, supported, connected, owner, machineId, session, paneId]);
+  const message = !connected
+    ? "Reconnecting…"
+    : !supported
+      ? "Update machine to enable previews"
+      : frame?.unavailable
+        ? "Preview unavailable"
+        : !frame
+          ? !visible
+            ? "Preview loads when visible"
+            : watching === false
+              ? "Preview limit reached. Use larger cards."
+              : "Loading preview…"
+          : undefined;
   return (
     <div
       ref={root}

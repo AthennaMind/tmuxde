@@ -3,7 +3,6 @@ import { toast } from "@/shared/ui/kit";
 import { USER_DOCUMENT_NAMES, type ConnectionState, type UserDocumentName } from "@/protocol";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 import { readSelfHostedToken } from "@/features/connection/storageKeys";
-import { onBeforeLock } from "@/features/lock/lockController";
 import { applyKeybindingsText } from "@/features/keybindings/keybindingsStore";
 import { startSettingsBridge } from "./settingsBridge";
 import {
@@ -35,13 +34,11 @@ import {
  * both documents on mount and when the browser comes back online, since the
  * hub serves them with no machine online. It loads again each time the socket
  * connects, which catches broadcasts missed while offline. It runs the legacy
- * migration once and shows toasts for conflicts and failed saves. `LockGate`
- * unmounts the layout while locked, so nothing loads then.
+ * migration once and shows toasts for conflicts and failed saves.
  *
  * A settings change waits out a pause before it saves. The pause ends early
- * when the page hides, when the layout unmounts and right before a lock, while
- * the token is still held. Otherwise a reload or a lock would lose the change
- * and the server copy would later bring the old value back.
+ * when the page hides and when the layout unmounts. Otherwise a reload would
+ * lose the change and the server copy would later bring the old value back.
  */
 
 /** Load both documents when the socket has just connected and a token is held. */
@@ -172,7 +169,6 @@ export function initUserDocuments(): void {
   registerKeybindingsSink((text) => {
     applyKeybindingsText(text);
   });
-  onBeforeLock(() => void flushSettingsSave());
 }
 
 async function migrateOnce(): Promise<void> {

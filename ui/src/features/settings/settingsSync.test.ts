@@ -14,8 +14,6 @@ import {
 } from "./settingsSync";
 import { useSettingsStore } from "./settingsStore";
 import { getThemeSetting } from "@/theme/themeSetting";
-import { lockNow } from "@/features/lock/lockController";
-import { isUnlocked, setEnrolled, setMasterKey } from "@/features/lock/unlocked";
 import {
   CONFLICT_MESSAGE,
   USER_DOCUMENTS_CACHE_KEY,
@@ -351,35 +349,6 @@ describe("boot", () => {
     } finally {
       vi.stubGlobal("window", undefined);
       vi.stubGlobal("document", undefined);
-    }
-  });
-
-  it("saves a waiting change before a lock drops the token", async () => {
-    const server = {
-      settings: { text: "{}", etag: '"s4"' },
-      keybindings: { text: "[]", etag: '"k4"' },
-    };
-    get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
-    const unlockedAtPut: boolean[] = [];
-    put.mockImplementation(async (name, text) => {
-      unlockedAtPut.push(isUnlocked());
-      server[name] = { text, etag: '"s5"' };
-      return { kind: "ok", text, etag: '"s5"' };
-    });
-    await useUserDocumentsStore.getState().load("settings");
-    setEnrolled(true);
-    setMasterKey(new Uint8Array(32).fill(1));
-    try {
-      useUserDocumentsStore.getState().updateSettings({ "terminal.cursorBlink": false });
-      lockNow("manual");
-      expect(isUnlocked()).toBe(false);
-      expect(put).toHaveBeenCalledTimes(1);
-      expect(unlockedAtPut).toEqual([true]);
-      await settle();
-      expect(JSON.parse(server.settings.text)).toEqual({ "terminal.cursorBlink": false });
-      expect(useUserDocumentsStore.getState().documents.settings.etag).toBe('"s5"');
-    } finally {
-      setEnrolled(false);
     }
   });
 });

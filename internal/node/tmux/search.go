@@ -3,7 +3,6 @@ package tmux
 import (
 	"context"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -24,9 +23,9 @@ type SearchResult struct {
 }
 
 // SearchHistory captures existing history without changing tmux state.
-// Linked panes are searched once. Hidden and excluded sessions are skipped.
+// Linked panes are searched once. Hidden sessions are skipped.
 // Plain capture joins soft wraps and includes history before the visible screen.
-func (c *Client) SearchHistory(ctx context.Context, query string, caseSensitive bool, exclude []string) (SearchResult, error) {
+func (c *Client) SearchHistory(ctx context.Context, query string, caseSensitive bool) (SearchResult, error) {
 	result := SearchResult{Matches: []protocol.TerminalSearchMatch{}}
 	pattern := regexp.QuoteMeta(query)
 	if !caseSensitive {
@@ -41,27 +40,13 @@ func (c *Client) SearchHistory(ctx context.Context, query string, caseSensitive 
 		return result, err
 	}
 	seen := map[string]bool{}
-	// A locked session can share a window with another session. Exclude its
-	// panes everywhere so a link cannot reveal the same history under a new name.
-	for _, session := range sessions {
-		if !slices.Contains(exclude, session.Name) {
-			continue
-		}
-		panes, err := c.ListPanes(ctx, session.Name, "")
-		if err != nil {
-			return result, err
-		}
-		for _, pane := range panes {
-			seen[pane.ID] = true
-		}
-	}
 	bytesRead := 0
 	for _, session := range sessions {
 		if ctx.Err() != nil {
 			result.Partial = true
 			return result, nil
 		}
-		if IsClone(session.Name) || slices.Contains(exclude, session.Name) {
+		if IsClone(session.Name) {
 			continue
 		}
 		panes, err := c.ListPanes(ctx, session.Name, "")

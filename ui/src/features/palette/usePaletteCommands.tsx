@@ -19,7 +19,6 @@ import {
   LayoutGrid,
   LayoutList,
   LayoutTemplate,
-  Lock,
   LogOut,
   Maximize2,
   Mic,
@@ -70,7 +69,6 @@ import { shortcutLabel } from "@/features/keybindings/shortcutLabel";
 import { sendCommand } from "@/features/terminal/sendCommand";
 import { runInSession } from "@/features/session/sessionTarget";
 import { DEFAULT_TERMINAL_THEME, terminalThemes } from "@/features/terminal/terminalThemes";
-import { isEnrolled, isUnlocked } from "@/features/lock/unlocked";
 import { activateView, openMachineSession } from "@/features/workspace/workspaceTarget";
 import { useCommandStore } from "@/features/terminal/commandStore";
 import {
@@ -1020,28 +1018,18 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
     })),
   );
 
-  // Lock and sign out.
-  const security: PaletteItem[] = [];
-  if (isEnrolled() && isUnlocked()) {
-    security.push({
-      id: "lock",
-      label: "Lock now",
-      keywords: ["pin", "secure", "screen"],
-      icon: <Lock />,
-      shortcut: hint("lock.now"),
-      run: invoke("lock.now"),
-    });
-  }
-  security.push({
-    id: "disconnect",
-    label: "Disconnect this browser…",
-    keywords: ["sign out", "log out", "token"],
-    icon: <Unplug />,
-    shortcut: hint("session.disconnect"),
-    // The confirmation closes the palette itself.
-    run: () => runCommand("session.disconnect"),
-  });
-  add("security", "Security", security);
+  // Sign out.
+  add("connection", "Connection", [
+    {
+      id: "disconnect",
+      label: "Disconnect this browser…",
+      keywords: ["sign out", "log out", "token"],
+      icon: <Unplug />,
+      shortcut: hint("session.disconnect"),
+      // The confirmation closes the palette itself.
+      run: () => runCommand("session.disconnect"),
+    },
+  ]);
 
   // Saved and recent shell commands.
   if (canType) {

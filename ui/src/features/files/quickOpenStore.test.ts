@@ -30,7 +30,7 @@ it("keeps identical paths on different machines and promotes reopened files", ()
   expect(useQuickOpenStore.getState().recent).toHaveLength(2);
 });
 
-it("bounds history and clears paths on lock or sign out", () => {
+it("bounds history and clears paths on sign out", () => {
   for (let n = 0; n < 75; n++)
     useQuickOpenStore.getState().remember({ machineId: "alpha", path: `/root/${n}.ts` });
   expect(useQuickOpenStore.getState().recent).toHaveLength(60);

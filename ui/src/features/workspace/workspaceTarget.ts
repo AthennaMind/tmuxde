@@ -5,8 +5,6 @@ import { TERMINAL_TAB, isMachineTab, useMainTabsStore } from "./mainTabsStore";
 import { useUiStore } from "./uiStore";
 import { machineId } from "@/features/connection/machineContext";
 import { runInSession } from "@/features/session/sessionTarget";
-import { isSessionLocked } from "@/features/lock/lockStore";
-import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
 
 /** A tab carries its origin. Picking a terminal never rewrites other tabs. */
 export function openMachineSession(
@@ -22,19 +20,7 @@ export function openMachineSession(
   });
 }
 
-export function openWorkspace(target: WorkspaceTarget, unlocked = false): boolean {
-  const alreadyAttached =
-    target.machineId === machineId() &&
-    useSessionTreeStore.getState().attachedSession === target.sessionName;
-  if (
-    !unlocked &&
-    target.sessionName &&
-    !alreadyAttached &&
-    isSessionLocked(target.machineId, target.sessionName)
-  ) {
-    useMachineStore.setState({ unlockTarget: target });
-    return false;
-  }
+export function openWorkspace(target: WorkspaceTarget): boolean {
   if (
     target.messages.length &&
     target.machineId !== machineId() &&

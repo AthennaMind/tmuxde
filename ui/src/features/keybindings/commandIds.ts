@@ -14,7 +14,7 @@ export const COMMAND_GROUPS = [
   { id: "workspace", title: "Workspace" },
   { id: "terminal", title: "Terminal" },
   { id: "dictation", title: "Dictation" },
-  { id: "security", title: "Security" },
+  { id: "connection", title: "Connection" },
   { id: "appearance", title: "Appearance" },
 ] as const;
 
@@ -55,8 +55,7 @@ export const COMMAND_INFO = {
 
   "dictation.toggle": { title: "Start or stop dictation", group: "dictation", toggle: true },
 
-  "lock.now": { title: "Lock now", group: "security", toggle: true },
-  "session.disconnect": { title: "Disconnect this browser", group: "security", toggle: true },
+  "session.disconnect": { title: "Disconnect this browser", group: "connection", toggle: true },
 
   "theme.light": { title: "Light theme", group: "appearance" },
   "theme.dark": { title: "Dark theme", group: "appearance" },

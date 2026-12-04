@@ -8,7 +8,7 @@ import { useMainTabsStore } from "./mainTabsStore";
 import { useUiStore } from "./uiStore";
 import { workspaceTitle } from "./workspaceTitle";
 
-/** Mount inside lock gate so locking clears workspace names from title. */
+/** Show the active workspace in the document title. */
 export function useWorkspaceTitle(): void {
   const tab = useMainTabsStore((s) => s.tabs.find((item) => item.id === s.active));
   const session = useSessionStore((s) => s.activeSessionId);

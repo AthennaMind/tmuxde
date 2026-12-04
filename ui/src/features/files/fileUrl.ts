@@ -20,7 +20,7 @@ export class FilesUnavailableError extends Error {
 
 /**
  * Read the credential for server HTTP requests (client side only). The token
- * from login, from localStorage or, with a lock, from memory.
+ * from login, kept in localStorage.
  */
 export function getStoredToken(): string {
   if (typeof window === "undefined") return "";

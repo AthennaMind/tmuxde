@@ -5,7 +5,7 @@ let stream: MediaStream | null = null;
 let generation = 0;
 let cleanup: (() => void) | null = null;
 
-/** Release retained access on lock, sign-out, disconnect, or page exit. */
+/** Release retained access on sign-out, disconnect, or page exit. */
 export function releaseMicrophone(): void {
   generation += 1;
   cleanup?.();
@@ -55,7 +55,7 @@ export async function acquireMicrophone(signal: AbortSignal) {
           autoGainControl: true,
         },
       }));
-    // Permission can arrive after Cancel, lock, or another recording starts.
+    // Permission can arrive after Cancel, sign-out, or another recording starts.
     if (signal.aborted || current !== generation) {
       for (const track of acquired.getTracks()) track.stop();
       throw new DOMException("Microphone request cancelled", "AbortError");
