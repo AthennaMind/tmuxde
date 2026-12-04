@@ -365,7 +365,7 @@ type fakeBridge struct {
 	// reader stopped reading would.
 	blockWrites bool
 	writing     chan struct{}
-	// failWith makes WriteString and Resize fail with it.
+	// failWith makes WriteString, Resize and Activate fail with it.
 	failWith error
 
 	readyOnce, stopOnce, writingOnce sync.Once
@@ -377,6 +377,7 @@ type fakeBridge struct {
 	mu        sync.Mutex
 	writes    []string
 	resizes   []protocol.TerminalSize
+	activates int
 	detaching bool
 	// events lists MarkDetaching and Close in call order.
 	events []string
@@ -433,6 +434,22 @@ func (b *fakeBridge) Resize(cols, rows int) error {
 	defer b.mu.Unlock()
 	b.resizes = append(b.resizes, protocol.TerminalSize{Cols: cols, Rows: rows})
 	return nil
+}
+
+func (b *fakeBridge) Activate() error {
+	if b.failWith != nil {
+		return b.failWith
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.activates++
+	return nil
+}
+
+func (b *fakeBridge) activations() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.activates
 }
 
 func (b *fakeBridge) MarkDetaching() {

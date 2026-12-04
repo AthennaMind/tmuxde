@@ -253,6 +253,65 @@ describe("reconnect", () => {
   });
 });
 
+describe("zombie detection", () => {
+  const pong = (socket: FakeSocket) => {
+    const ping = socket
+      .parsed()
+      .filter((m) => m.type === "ping")
+      .at(-1);
+    if (ping?.type !== "ping") throw new Error("no ping sent");
+    socket.deliver({ type: "pong", timestamp: ping.timestamp });
+  };
+
+  it("keeps an answered socket when a hidden tab runs the timer late", () => {
+    const client = makeClient();
+    client.connect();
+    const socket = latest();
+    socket.authenticate();
+
+    for (let minute = 0; minute < 3; minute++) {
+      // Hidden tabs wake timers about once a minute. The clock moves on
+      // without the interval firing in between.
+      vi.setSystemTime(Date.now() + 60_000);
+      vi.advanceTimersByTime(10_000);
+      pong(socket);
+    }
+
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(socket.closed).toBe(false);
+    expect(client.status).toBe("connected");
+  });
+
+  it("drops a socket whose pings go unanswered", () => {
+    const client = makeClient();
+    client.connect();
+    const socket = latest();
+    socket.authenticate();
+
+    vi.advanceTimersByTime(30_000);
+    expect(socket.typesSent().filter((t) => t === "ping")).toHaveLength(3);
+    expect(socket.closed).toBe(false);
+
+    vi.advanceTimersByTime(10_000);
+    expect(socket.closed).toBe(true);
+    expect(client.status).toBe("reconnecting");
+  });
+
+  it("starts the clock again after a pong", () => {
+    const client = makeClient();
+    client.connect();
+    const socket = latest();
+    socket.authenticate();
+
+    vi.advanceTimersByTime(20_000);
+    pong(socket);
+    vi.advanceTimersByTime(30_000);
+    expect(socket.closed).toBe(false);
+    vi.advanceTimersByTime(10_000);
+    expect(socket.closed).toBe(true);
+  });
+});
+
 describe("transfer sockets", () => {
   it("never reconnects after connection loss", () => {
     const client = new RelayClient({

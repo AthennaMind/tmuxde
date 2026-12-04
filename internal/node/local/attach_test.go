@@ -275,6 +275,45 @@ func TestTerminalResize(t *testing.T) {
 	})
 }
 
+// TestTerminalFocus: every focus activates the attached tmux client, even
+// at an unchanged size, because another client may have taken the window
+// size since. Without an attach a focus does nothing and says nothing.
+func TestTerminalFocus(t *testing.T) {
+	focus := &client.TerminalFocus{Type: "terminal:focus"}
+
+	t.Run("activates the attached client each time", func(t *testing.T) {
+		h := newHarness(t)
+		sink := h.open(1)
+		b := h.attachReady(1, sink, "work", &protocol.TerminalSize{Cols: 80, Rows: 24})
+		sink.reset()
+
+		h.must(1, focus)
+		h.must(1, focus)
+
+		if got := b.activations(); got != 2 {
+			t.Fatalf("activations = %d, want 2", got)
+		}
+		if _, resizes, _ := b.snapshot(); len(resizes) != 0 {
+			t.Fatalf("resizes = %v, want none", resizes)
+		}
+		if got := sink.all(); len(got) != 0 {
+			t.Fatalf("got %v", typesOf(got))
+		}
+	})
+
+	t.Run("ignores a focus with nothing attached", func(t *testing.T) {
+		h := newHarness(t)
+		sink := h.open(1)
+		h.setAttached(1, "work")
+
+		h.must(1, focus)
+
+		if got := sink.all(); len(got) != 0 {
+			t.Fatalf("got %v", typesOf(got))
+		}
+	})
+}
+
 // TestStaleReadyIsDropped checks the Go guard the relay lacked: a ready
 // that fires for an attach that was already replaced sends no ack.
 func TestStaleReadyIsDropped(t *testing.T) {
@@ -648,6 +687,7 @@ func TestPtyGoneUnderAWrite(t *testing.T) {
 			for _, msg := range []client.Message{
 				&client.TerminalInput{Type: "terminal:input", Data: "x"},
 				&client.TerminalResize{Type: "terminal:resize", Size: protocol.TerminalSize{Cols: 90, Rows: 30}},
+				&client.TerminalFocus{Type: "terminal:focus"},
 			} {
 				err := h.handle(1, msg)
 				if tt.want == "" && err != nil {

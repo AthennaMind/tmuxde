@@ -125,6 +125,9 @@ func (d *desktop) openWindow(overlay bool, url string) *application.WebviewWindo
 	d.mu.Unlock()
 	opts.URL = url
 	w := d.app.Window.NewWithOptions(opts)
+	if overlay {
+		centerWindowButtons(w)
+	}
 	w.OnWindowEvent(events.Common.WindowDidResize, func(*application.WindowEvent) {
 		width, height := w.Size()
 		d.mu.Lock()

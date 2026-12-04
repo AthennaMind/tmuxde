@@ -267,6 +267,8 @@ func (n *Node) route(ctx context.Context, c *conn, msg client.Message) error {
 		return n.write(ctx, c, m.Data, true)
 	case *client.TerminalResize:
 		return n.resize(ctx, c, m)
+	case *client.TerminalFocus:
+		return n.focus(c)
 	case *client.CommandSend:
 		return n.write(ctx, c, m.Command+inputEnter, true)
 	case *client.CommandInterrupt:

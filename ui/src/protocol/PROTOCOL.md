@@ -45,8 +45,21 @@ corrupt its state machine. Optional, so older clients stay compatible.
 | --- | --- | --- |
 | `terminal:input` | `data: string` | Keystrokes to the PTY |
 | `terminal:resize` | `size: { cols, rows }` | Resize the terminal |
+| `terminal:focus` | None | Terminal is in front again. Requires `terminal:focus` in machine features |
 
 `cols` is 1 to 1000, `rows` 1 to 500.
+
+tmux sizes a window to the client that was active last, the `latest` value of
+its `window-size` option. Another browser, device or reconnecting tab attached
+to the same session can take the window size away. `terminal:focus` gives it
+back: the node sends `SIGWINCH` to the connection's tmux client, which reports
+its unchanged size and becomes the latest client. A same-size
+`terminal:resize` cannot do this, since the node drops repeats and the kernel
+sends no signal for an unchanged size. The browser sends it when its window
+gains focus or its tab becomes visible, only while a session is attached.
+Without an attach the node ignores it and replies nothing. Older agents end
+their stream on an unknown type, so the browser checks the selected machine's
+features first.
 
 ### Panes
 

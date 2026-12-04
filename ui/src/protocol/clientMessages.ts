@@ -47,6 +47,16 @@ export const TerminalResizeMessage = z.object({
   size: TerminalSizeSchema,
 });
 
+/**
+ * The terminal is in front again after another window, tab or app. tmux sizes
+ * a window to the client that was active last, so the node makes this
+ * connection's tmux client the latest one. Requires `terminal:focus` in the
+ * machine features.
+ */
+export const TerminalFocusMessage = z.object({
+  type: z.literal("terminal:focus"),
+});
+
 export const SessionListMessage = z.object({
   type: z.literal("session:list"),
 });
@@ -454,6 +464,7 @@ const ClientMessageUnion = z.discriminatedUnion("type", [
   PingMessage,
   TerminalInputMessage,
   TerminalResizeMessage,
+  TerminalFocusMessage,
   SessionListMessage,
   SessionCreateMessage,
   SessionAttachMessage,
@@ -534,6 +545,7 @@ export type AuthMessage = z.infer<typeof AuthMessage>;
 export type PingMessage = z.infer<typeof PingMessage>;
 export type TerminalInputMessage = z.infer<typeof TerminalInputMessage>;
 export type TerminalResizeMessage = z.infer<typeof TerminalResizeMessage>;
+export type TerminalFocusMessage = z.infer<typeof TerminalFocusMessage>;
 export type SessionListMessage = z.infer<typeof SessionListMessage>;
 export type SessionCreateMessage = z.infer<typeof SessionCreateMessage>;
 export type SessionAttachMessage = z.infer<typeof SessionAttachMessage>;

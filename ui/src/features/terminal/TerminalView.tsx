@@ -36,9 +36,11 @@ import { useAlertStore } from "@/shared/alertStore";
 import {
   filesDisabled,
   isReadOnly,
+  supportsFocus,
   useConnectionStore,
 } from "@/features/connection/connectionStore";
 import { getRelayClient, useRelaySubscription } from "@/features/connection/useWebsocket";
+import { watchTerminalFocus } from "./terminalFocus";
 import {
   IDLE,
   attachedName,
@@ -818,6 +820,27 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       query?.removeEventListener("change", onDprChange);
     };
   }, [redraw]);
+
+  /*
+   * Take the tmux window size back when this terminal comes to the front.
+   *
+   * tmux sizes a window to the client that was active last. Another browser,
+   * device or reconnecting tab on the same session takes the size, and this
+   * terminal then shows that size, clipped on the right with blank rows
+   * below, until the user types. `terminal:focus` makes this connection's
+   * tmux client the latest one again. Only while attached, so it never
+   * races the attach, and never queued for a reconnect: the attach that
+   * follows a reconnect takes the size by itself.
+   */
+  useEffect(
+    () =>
+      watchTerminalFocus(() => {
+        if (!shouldWriteOutput(attachStateRef.current)) return;
+        if (!supportsFocus(useConnectionStore.getState().features)) return;
+        getRelayClient()?.send({ type: "terminal:focus" });
+      }),
+    [],
+  );
 
   // Apply terminal option changes. Writes are coalesced into a single frame:
   // each write can trigger a WebGL character-atlas rebuild, and pinch-to-zoom

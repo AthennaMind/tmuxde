@@ -247,9 +247,23 @@ func (n *Node) resize(ctx context.Context, c *conn, m *client.TerminalResize) er
 	return nil
 }
 
-// ptyFailed sorts a failed pty write or resize. A pty that ended under the
-// call is no news: the pump reports the end as session:exited, and
-// node-pty swallowed the same error. Anything else is a handler error.
+// focus makes the attached tmux client the latest one, so tmux gives the
+// window its size back. A focus without an attach is no error: the
+// browser sends it when it comes to the front, which can race an attach.
+func (n *Node) focus(c *conn) error {
+	b := c.bridge()
+	if b == nil {
+		return nil
+	}
+	if err := b.Activate(); err != nil {
+		return n.ptyFailed(c, err, "focus terminal")
+	}
+	return nil
+}
+
+// ptyFailed sorts a failed pty write, resize or focus. A pty that ended
+// under the call is no news: the pump reports the end as session:exited,
+// and node-pty swallowed the same error. Anything else is a handler error.
 // While the connection closes the error goes back as is, and the hub
 // drops it.
 func (n *Node) ptyFailed(c *conn, err error, what string) error {

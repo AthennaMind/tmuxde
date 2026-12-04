@@ -193,6 +193,45 @@ func TestIntegrationResizeReachesTmux(t *testing.T) {
 	}
 }
 
+// TestIntegrationActivateTakesWindowSizeBack: with window-size latest, a
+// second client of another size takes the window. Activate on the first
+// gives it back without a size change, and is quiet once the bridge ends.
+func TestIntegrationActivateTakesWindowSizeBack(t *testing.T) {
+	srv := newTmux(t, "main")
+	srv.run("set-option", "-g", "window-size", "latest")
+	size := func(want string) func() (bool, string) {
+		return func() (bool, string) {
+			got, err := srv.try("display-message", "-p", "-t", "main", "#{window_width}x#{window_height}")
+			return err == nil && got == want, got
+		}
+	}
+	first := srv.attach(t, context.Background(), "main", Options{Cols: 100, Rows: 30})
+	if !first.AwaitReady() {
+		t.Fatalf("first not ready: %+v", first.Wait())
+	}
+	drain(first)
+	waitFor(t, "first size", 5*time.Second, size("100x30"))
+
+	second := srv.attach(t, context.Background(), "main", Options{Cols: 120, Rows: 40})
+	if !second.AwaitReady() {
+		t.Fatalf("second not ready: %+v", second.Wait())
+	}
+	drain(second)
+	waitFor(t, "second size", 5*time.Second, size("120x40"))
+
+	if err := first.Activate(); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+	waitFor(t, "first size again", 5*time.Second, size("100x30"))
+
+	if err := first.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if err := first.Activate(); err != nil {
+		t.Fatalf("activate after close: %v", err)
+	}
+}
+
 func TestIntegrationNonASCIIThroughTmux(t *testing.T) {
 	srv := newTmux(t, "main")
 	// Two byte reads split every multibyte character tmux sends.

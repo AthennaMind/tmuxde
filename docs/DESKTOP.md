@@ -59,7 +59,7 @@ A new certificate makes installed apps reject updates signed with it. Ship one r
 
 ## Title bar and settings
 
-The macOS title bar is hidden by default. Tabs share the top row with the window buttons, and empty space in that row moves the window. A double click there zooms it.
+The macOS title bar is hidden by default. Tabs share the top row with the window buttons, and empty space in that row moves the window. A double click there zooms it. The app moves the window buttons to the middle of that row, as browsers do beside their tabs. Full screen keeps the standard macOS layout.
 
 Turn the native title bar back on in TmuxDE Settings, under Desktop app, or with View, then Show Title Bar. The window reopens to apply it, and sessions keep running. The same Settings section shows the server, a Change server button, update controls and the app version.
 

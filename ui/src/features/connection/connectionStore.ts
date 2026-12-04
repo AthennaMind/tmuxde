@@ -75,3 +75,11 @@ export function filesDisabled(capabilities: Capabilities | null): boolean {
 export function supportsStep(features: Features): boolean {
   return features.has("window:step") && features.has("pane:step");
 }
+
+/**
+ * True when the machine takes `terminal:focus`. An older agent ends its whole
+ * stream on an unknown message type, so the browser must ask first.
+ */
+export function supportsFocus(features: Features): boolean {
+  return features.has("terminal:focus");
+}

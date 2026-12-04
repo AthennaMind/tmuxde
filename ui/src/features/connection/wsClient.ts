@@ -28,6 +28,9 @@ interface RelayClientOptions {
 const MIN_RECONNECT_DELAY = 1000;
 const MAX_RECONNECT_DELAY = 30000;
 const MAX_PENDING_MESSAGES = 50;
+const PING_INTERVAL = 10_000;
+/** A ping without a pong for this long marks the socket dead. */
+const ZOMBIE_TIMEOUT = 25_000;
 
 /** Only context-free reads may wait for a connection. Mutations are dropped. */
 const QUEUE_WHEN_DISCONNECTED: ReadonlySet<ClientMessage["type"]> = new Set([
@@ -55,8 +58,13 @@ export class RelayClient {
   private _status: "connecting" | "connected" | "reconnecting" | "disconnected" = "disconnected";
   private _latency: number | null = null;
   private _reconnectCount = 0;
-  // #15: Track last pong for zombie connection detection
-  private lastPongAt = 0;
+  /**
+   * When the oldest unanswered ping went out, or null when every ping has
+   * its pong. Zombie detection times this, not the time since the last
+   * pong: a hidden tab runs the ping timer once a minute, so the last pong
+   * is always a minute old there while the socket is fine.
+   */
+  private pingSentAt: number | null = null;
   // #12: Queue messages while disconnected
   private pendingMessages: ClientMessage[] = [];
   /** True between connect() and either auth:success or a close. */
@@ -166,7 +174,7 @@ export class RelayClient {
 
     if (msg.type === "pong") {
       this._latency = Date.now() - msg.timestamp;
-      this.lastPongAt = Date.now();
+      this.pingSentAt = null;
     }
 
     for (const handler of this.messageHandlers) {
@@ -276,10 +284,14 @@ export class RelayClient {
     // Idempotent — a duplicate auth:success on one socket would otherwise leak
     // an interval.
     this.stopPing();
-    this.lastPongAt = Date.now();
+    this.pingSentAt = null;
     this.pingTimer = setInterval(() => {
-      // #15: Zombie detection — if missed 2+ pongs (>25s), force reconnect
-      if (this.lastPongAt && Date.now() - this.lastPongAt > 25000) {
+      const now = Date.now();
+      // Zombie detection. A ping unanswered for more than 25s means a dead
+      // socket. A late timer alone proves nothing: reconnecting a hidden tab
+      // every minute re-attached its tmux client, and tmux then resized the
+      // window to that client while the user watched another one.
+      if (this.pingSentAt !== null && now - this.pingSentAt > ZOMBIE_TIMEOUT) {
         this.dropConnection();
         return;
       }
@@ -288,8 +300,9 @@ export class RelayClient {
         this.dropConnection();
         return;
       }
-      this.send({ type: "ping", timestamp: Date.now() });
-    }, 10000);
+      this.pingSentAt ??= now;
+      this.send({ type: "ping", timestamp: now });
+    }, PING_INTERVAL);
   }
 
   /**

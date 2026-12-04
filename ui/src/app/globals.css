@@ -66,9 +66,11 @@
 
 /* The desktop app on macOS without its native title bar. Same layout as the
    overlay above: tabs share the top row with the window buttons on the left.
-   WebKit has no app-region, so src/shared/desktop.ts starts window drags. */
+   WebKit has no app-region, so src/shared/desktop.ts starts window drags.
+   The app centers its window buttons in a 44px square at the left of this
+   row, see desktop/buttons_darwin.go. Keep the height in sync. */
 :root[data-desktop-titlebar="overlay"] {
-  --desktop-controls-width: 76px;
+  --desktop-controls-width: 84px;
   --window-controls-height: 2.75rem;
 }
 
