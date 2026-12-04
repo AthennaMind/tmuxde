@@ -658,7 +658,7 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
             <span role="status">
               {selection.paths.size ? `${selection.paths.size} selected · ` : ""}
             </span>
-            {moves.moving ? "Moving… · " : ""}Follows active pane ·{" "}
+            {moves.moving ? "Moving… · " : ""}
             {shortenPath(context?.path ?? "")}
           </p>
         </>
