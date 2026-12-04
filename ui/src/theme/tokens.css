@@ -95,8 +95,9 @@
 }
 
 /* --------------------------------------------------------------------------
-   Layer 1b: dark scheme — the canonical tmuxde look, taken verbatim from the
-   site so the two are the same colours and not merely similar ones.
+   Layer 1b: dark scheme, the canonical tmuxde look. Surfaces are near
+   black. Lines and secondary text are neutral greys at the site's
+   lightness, so no olive tint sits between the black and the green brand.
    -------------------------------------------------------------------------- */
 .dark {
   --surface-base: oklch(0.1479 0.0027 145.44);
@@ -104,17 +105,17 @@
   --surface-panel: oklch(0.1791 0.0051 145.36);
   --surface-sunken: oklch(0.138 0.003 145.41);
   --surface-inverse: oklch(0.961 0.0083 91.48);
-  --surface-hover: oklch(0.26 0.008 145);
+  --surface-hover: oklch(0.26 0 0);
 
-  --line-subtle: oklch(0.2286 0.0128 135.12);
-  --line: oklch(0.2687 0.0178 131.28);
-  --line-strong: oklch(0.3207 0.0265 132.02);
+  --line-subtle: oklch(0.2286 0 0);
+  --line: oklch(0.2687 0 0);
+  --line-strong: oklch(0.3207 0 0);
 
   --text-strong: oklch(0.961 0.0083 91.48);
   --text: oklch(0.9278 0.0125 91.52);
-  --text-muted: oklch(0.7436 0.0288 120.69);
-  --text-subtle: oklch(0.6974 0.0309 122.21);
-  --text-faint: oklch(0.5949 0.0307 123.03);
+  --text-muted: oklch(0.7436 0 0);
+  --text-subtle: oklch(0.6974 0 0);
+  --text-faint: oklch(0.5949 0 0);
   --text-inverse: oklch(0.1479 0.0027 145.44);
 
   --brand: oklch(0.8627 0.1721 132.3);
@@ -138,7 +139,7 @@
   --term-prompt: var(--brand);
   --term-path: oklch(0.8052 0.0821 205.56);
   --term-value: oklch(0.8627 0.1721 132.3);
-  --term-comment: oklch(0.5949 0.0307 123.03);
+  --term-comment: oklch(0.5949 0 0);
   --term-keyword: oklch(0.746 0.1148 299.32);
   --term-flag: oklch(0.8052 0.0821 205.56);
   --term-added: oklch(0.8627 0.1721 132.3);

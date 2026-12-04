@@ -60,7 +60,7 @@ export const terminalThemes: Record<string, TerminalTheme> = {
     cursorAccent: "#0a0b0a", // --brand-contrast
     selectionBackground: "#a6e96b", // --brand
     selectionForeground: "#0a0b0a", // --brand-contrast
-    black: "#23281f", // --line
+    black: "#262626", // --line
     red: "#f07171", // --signal-failed
     green: "#a6e96b", // --signal-done
     yellow: "#f0b65c", // --signal-blocked
@@ -68,7 +68,7 @@ export const terminalThemes: Record<string, TerminalTheme> = {
     magenta: "#b79ceb", // --signal-agent
     cyan: "#7ccfd9", // --signal-stalled
     white: "#eae7de", // --text
-    brightBlack: "#9aa18c", // --text-subtle
+    brightBlack: "#9d9d9d", // --text-subtle
     brightRed: "#fc9794", // oklch(0.78 0.122 21.96)
     brightGreen: "#bcf287", // --brand-hover
     brightYellow: "#fdd083", // oklch(0.88 0.108 80)
