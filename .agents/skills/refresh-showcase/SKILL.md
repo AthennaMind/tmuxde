@@ -1,11 +1,11 @@
 ---
 name: refresh-showcase
-description: Re-record the docs/SHOWCASE.md clips on the dev stack after a UI change or a new feature, review them, publish them to AthennaMind/tmuxde-assets and update the document.
+description: Re-record the docs/SHOWCASE.md clips on the dev stack after a UI change or a new feature, review them, publish them to tmuxde/ in AthennaMind/assets and update the document.
 ---
 
 # Refresh showcase
 
-Use this when the UI changed in a visible way, a new feature needs a clip, or a clip in `docs/SHOWCASE.md` no longer matches the product. The document links to media in the public `AthennaMind/tmuxde-assets` repository. Media never enters this repository.
+Use this when the UI changed in a visible way, a new feature needs a clip, or a clip in `docs/SHOWCASE.md` no longer matches the product. The document links to media in the public `AthennaMind/assets` repository, under `tmuxde/`. Media never enters this repository.
 
 ## Layout
 

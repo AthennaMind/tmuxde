@@ -60,10 +60,10 @@ Dev Alpha and Dev Beta are agents in their own containers with their own tmux se
 
 Sessions, the terminal with its key toolbar, and the repository browser on a 390x844 screen.
 
-[overview]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/overview.gif
-[cwd]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/cwd.gif
-[peek]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/peek.gif
-[git]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/git.gif
-[palette]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/palette.gif
-[remote]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/remote.gif
-[phone]: https://raw.githubusercontent.com/AthennaMind/tmuxde-assets/main/showcase/phone.png
+[overview]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/overview.gif
+[cwd]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/cwd.gif
+[peek]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/peek.gif
+[git]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/git.gif
+[palette]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/palette.gif
+[remote]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/remote.gif
+[phone]: https://raw.githubusercontent.com/AthennaMind/assets/main/tmuxde/phone.png
