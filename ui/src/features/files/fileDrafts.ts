@@ -1,3 +1,4 @@
+import { needsSaveSocket, onSaveSocket } from "./saveSocket";
 import { create } from "zustand";
 import type { FileDocument } from "@/protocol";
 import type { RepositoryClient } from "@/features/repository/repositoryRequest";
@@ -202,12 +203,16 @@ export async function saveDraft(
     operation: id,
   }));
   try {
-    const result = await fileEditRequest(client, {
-      type: "file:edit:save",
+    const request = {
+      type: "file:edit:save" as const,
       path: draft.path,
       content: draft.content,
       revision: base.revision,
-    });
+    };
+    // A big save on the terminal socket would hold up typing behind it.
+    const result = needsSaveSocket(draft.content)
+      ? await onSaveSocket((own) => fileEditRequest(own, request))
+      : await fileEditRequest(client, request);
     update(key, (current) => {
       if (current.operation !== id) return current;
       if (result.status === "error") {

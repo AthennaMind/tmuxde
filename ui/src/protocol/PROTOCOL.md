@@ -151,7 +151,7 @@ app handles scrolling, so shell history rail stays hidden during TUI use.
 | `file:list` | `path` | List a directory |
 | `file:read` | `path` | Read a file (truncated above 100 KB) |
 | `file:stat` | `path` | File metadata |
-| `file:write` | `path`, `content` | Overwrite a file (max 1 MB) |
+| `file:write` | `path`, `content` | Overwrite a file (max 1 MB). The browser sends a save of 64 KiB or more, `file:edit:save` included, on a socket of its own, so the frame never sits ahead of terminal input |
 | `file:create` | `path`, `content?` | Create a file |
 | `file:mkdir` | `path` | Create a directory |
 | `file:delete` | `path` | Delete a file or directory |
