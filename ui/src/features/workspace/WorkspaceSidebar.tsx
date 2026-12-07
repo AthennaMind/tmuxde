@@ -84,6 +84,31 @@ function useSidebarPrefs() {
   }, []);
 }
 
+/** Root CSS variable that holds where the sidebar ends, in pixels. */
+const SIDEBAR_END = "--sidebar-end";
+
+/**
+ * Publishes the sidebar's trailing edge on the root element. Title bar tabs
+ * in the desktop app and installed windows start there, see globals.css. The
+ * observer follows resizes and collapse, and unmount clears the value.
+ */
+function useSidebarEnd(ref: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement.style;
+    const update = () =>
+      root.setProperty(SIDEBAR_END, `${Math.round(element.getBoundingClientRect().right)}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    update();
+    return () => {
+      observer.disconnect();
+      root.removeProperty(SIDEBAR_END);
+    };
+  }, [ref]);
+}
+
 /**
  * Desktop sidebar: an icon rail and one panel.
  *
@@ -93,6 +118,8 @@ function useSidebarPrefs() {
  */
 export function WorkspaceSidebar({ onCreateSession }: { onCreateSession: () => void }) {
   useSidebarPrefs();
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSidebarEnd(rootRef);
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const view = useUiStore((s) => s.sidebarView);
   const toggleView = useUiStore((s) => s.toggleSidebarView);
@@ -114,7 +141,7 @@ export function WorkspaceSidebar({ onCreateSession }: { onCreateSession: () => v
   const open = (v: SidebarView) => !collapsed && view === v;
 
   return (
-    <div className="flex shrink-0 font-chrome">
+    <div ref={rootRef} className="flex shrink-0 font-chrome">
       <nav
         aria-label="Sidebar"
         className="flex w-12 shrink-0 flex-col items-center gap-1 border-e bg-surface-sunken py-1.5"

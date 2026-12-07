@@ -10,7 +10,9 @@
    ========================================================================== */
 
 /* Installed desktop windows share title bar space with open tabs. Browser
-   geometry keeps tabs clear of native controls on either side. */
+   geometry keeps tabs clear of native controls on either side. Tabs start
+   where the sidebar ends, or after the window controls when those reach
+   further. WorkspaceSidebar sets --sidebar-end and follows its resizes. */
 :root {
   --window-controls-height: 0px;
   --app-height: calc(100dvh - var(--window-controls-height));
@@ -46,11 +48,17 @@
   }
 
   .tmuxde-main-tabs {
+    --main-tabs-start: max(env(titlebar-area-x, 0px), var(--sidebar-end, 0px));
     position: fixed;
     top: env(titlebar-area-y, 0px);
-    left: env(titlebar-area-x, 0px);
+    left: var(--main-tabs-start);
     /* Leave 48px of window drag space even when tabs overflow. */
-    width: max(0px, calc(env(titlebar-area-width, 100vw) - 48px));
+    width: max(
+      0px,
+      calc(
+        env(titlebar-area-x, 0px) + env(titlebar-area-width, 100vw) - var(--main-tabs-start) - 48px
+      )
+    );
     height: max(2.75rem, env(titlebar-area-height, 0px));
     z-index: var(--z-titlebar);
     -webkit-app-region: drag;
@@ -89,11 +97,12 @@
 }
 
 :root[data-desktop-titlebar="overlay"] .tmuxde-main-tabs {
+  --main-tabs-start: max(var(--desktop-controls-width), var(--sidebar-end, 0px));
   position: fixed;
   top: 0;
-  left: var(--desktop-controls-width);
+  left: var(--main-tabs-start);
   /* Leave 48px of window drag space even when tabs overflow. */
-  width: max(0px, calc(100vw - var(--desktop-controls-width) - 48px));
+  width: max(0px, calc(100vw - var(--main-tabs-start) - 48px));
   height: var(--window-controls-height);
   z-index: var(--z-titlebar);
 }
