@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -59,6 +60,9 @@ type fakeTmux struct {
 		desired       *bool
 	}
 	captureOpts []tmux.CaptureOptions
+	// searchHold, when set, makes SearchHistory wait for it or for its
+	// context.
+	searchHold chan struct{}
 }
 
 func newFakeTmux() *fakeTmux {
@@ -524,6 +528,21 @@ type fakeSink struct {
 	msgs    []server.Message
 	changed chan struct{}
 	gate    func(server.Message) <-chan struct{}
+	drops   int
+}
+
+// Drop records that the node asked to close the connection, as the
+// sealed endpoint's sink would close the socket.
+func (s *fakeSink) Drop() {
+	s.mu.Lock()
+	s.drops++
+	s.mu.Unlock()
+}
+
+func (s *fakeSink) wasDropped() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.drops > 0
 }
 
 func newFakeSink(t *testing.T) *fakeSink {
@@ -771,17 +790,23 @@ func (h *harness) open(id node.ConnID) *fakeSink {
 	return s
 }
 
-// handle runs msg and waits for the repository reads it started, so a
-// test sees their answers in the sink.
+// handle runs msg and waits for the lane tasks, reads and broadcasts it
+// started, so a test sees their answers in the sinks.
 func (h *harness) handle(id node.ConnID, msg client.Message) error {
 	err := h.n.Handle(context.Background(), id, msg)
+	h.settle()
+	return err
+}
+
+// settle waits until no connection has a lane task, read or broadcast
+// left to run.
+func (h *harness) settle() {
 	h.n.mu.Lock()
-	c := h.n.conns[id]
+	list := slices.Collect(maps.Values(h.n.conns))
 	h.n.mu.Unlock()
-	if c != nil {
+	for _, c := range list {
 		c.reads.Wait()
 	}
-	return err
 }
 
 // must runs msg and fails on an error return.
@@ -869,8 +894,19 @@ func wantError(t *testing.T, msg server.Message, code, text string) {
 
 var errBoom = errors.New("boom")
 
-func (f *fakeTmux) SearchHistory(_ context.Context, query string, sensitive bool) (tmux.SearchResult, error) {
-	return tmux.SearchResult{}, f.record("SearchHistory", query, fmt.Sprint(sensitive))
+func (f *fakeTmux) SearchHistory(ctx context.Context, query string, sensitive bool) (tmux.SearchResult, error) {
+	err := f.record("SearchHistory", query, fmt.Sprint(sensitive))
+	f.mu.Lock()
+	hold := f.searchHold
+	f.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return tmux.SearchResult{Partial: true}, ctx.Err()
+		}
+	}
+	return tmux.SearchResult{}, err
 }
 
 func (f *fakeTmux) PreviewScreens(_ context.Context, targets []protocol.PreviewTarget) []protocol.PreviewFrame {

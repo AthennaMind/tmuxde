@@ -1,0 +1,131 @@
+[
+  {
+    "field": "requestId",
+    "message": {
+      "type": "hub:result",
+      "requestId": "",
+      "ok": false,
+      "error": { "code": "BUSY", "message": "Too many requests" }
+    }
+  },
+  {
+    "field": "result",
+    "message": { "type": "hub:result", "requestId": "hub-1", "ok": true }
+  },
+  {
+    "field": "error",
+    "message": { "type": "hub:result", "requestId": "hub-1", "ok": false }
+  },
+  {
+    "field": "error.code",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": false,
+      "error": { "code": "", "message": "No code" }
+    }
+  },
+  {
+    "field": "result.op",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "machines:delete" }
+    }
+  },
+  {
+    "field": "result.machines",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "machines:list", "machines": {} }
+    }
+  },
+  {
+    "field": "result.etag",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "document:get", "name": "settings", "text": "{}" }
+    }
+  },
+  {
+    "field": "result.text",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": {
+        "op": "document:get",
+        "name": "settings",
+        "etag": "\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\""
+      }
+    }
+  },
+  {
+    "field": "result.name",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "document:put", "name": "theme", "etag": "\"x\"" }
+    }
+  },
+  {
+    "field": "result.status",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "updates:status" }
+    }
+  },
+  {
+    "field": "result.job",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "updates:job", "job": [] }
+    }
+  },
+  {
+    "field": "result.ticket",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "file:ticket", "ticket": "a+b/c=", "expires": 1796694198000 }
+    }
+  },
+  {
+    "field": "result.ticket",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "file:ticket", "expires": 1796694198000 }
+    }
+  },
+  {
+    "field": "result.expires",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "file:ticket", "ticket": "AAAA" }
+    }
+  },
+  {
+    "field": "result.expires",
+    "message": {
+      "type": "hub:result",
+      "requestId": "hub-1",
+      "ok": true,
+      "result": { "op": "file:ticket", "ticket": "AAAA", "expires": 0 }
+    }
+  }
+]

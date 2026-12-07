@@ -97,7 +97,8 @@ type Config struct {
 	Listen Listen
 	// DisableLocal permits a hub without tmux or filesystem access.
 	DisableLocal bool
-	// AuthToken is the shared secret browsers send in the auth message.
+	// AuthToken is the shared secret browsers prove in the hub handshake on
+	// channel H. The hub key psk_hub comes from it. It never travels.
 	AuthToken string
 	// AllowedPaths are the roots that file and repository access may reach.
 	AllowedPaths []string

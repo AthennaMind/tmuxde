@@ -1,0 +1,18 @@
+[
+  {
+    "type": "file:opened",
+    "path": "/home/dev/projects/tmuxde/docs/demo.mp4",
+    "fileId": "9f86d081884c7d659a2feaa0c55ad015",
+    "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "size": 1048577,
+    "chunkSize": 65536
+  },
+  {
+    "type": "file:opened",
+    "path": "/home/dev/empty.txt",
+    "fileId": "00000000000000000000000000000000",
+    "key": "q2+/7wABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGho=",
+    "size": 0,
+    "chunkSize": 65536
+  }
+]

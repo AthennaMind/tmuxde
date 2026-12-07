@@ -178,9 +178,9 @@ func TestHandleMountsBeforeTheWebApp(t *testing.T) {
 		body         string
 	}{
 		{"GET", "/_relay", 200, "relay"},
-		{"GET", "/_relay?token=x", 200, "relay"},
-		{"GET", "/file?path=/x", 200, "file"},
-		{"HEAD", "/file?path=/x", 200, "file"},
+		{"GET", "/_relay?machine=hub", 200, "relay"},
+		{"GET", "/file?machine=local", 200, "file"},
+		{"HEAD", "/file?machine=local", 200, "file"},
 		// The relay answered 404 to anything but GET on /file.
 		{"POST", "/file", 404, "Not found"},
 		{"GET", "/_relay/x", 404, "Not found"},

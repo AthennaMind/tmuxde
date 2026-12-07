@@ -34,7 +34,6 @@ import {
   sessionNotFoundText,
 } from "@/features/session/sessionLifecycle";
 import { receiveTerminalSearch } from "@/features/palette/terminalSearchStore";
-import { useUserDocumentsStore } from "@/features/settings/userDocumentsStore";
 
 /**
  * Sessions whose end was already reported, for ten seconds.
@@ -139,12 +138,6 @@ export function useWebSocket(url: string, token: string): void {
           // Don't send session:attach here. TerminalView re-attaches from its
           // status-dependent effect, which guarantees exactly one attach per
           // connection — a second one would kill and respawn the PTY.
-          break;
-        case "auth:failure":
-          // The token is no longer valid. Drop it and go to the login page.
-          // A full navigation, so every store starts empty there.
-          clearStored(TOKEN_KEY);
-          window.location.href = "/login";
           break;
         case "server:info":
           connectionStore.setServerInfo("", msg.hostname, msg.defaultPath);
@@ -314,9 +307,8 @@ export function useWebSocket(url: string, token: string): void {
           handleDictationMessage(msg);
           break;
         case "settings:changed":
-          // The hub saved a user document, from this browser or another one.
-          // The store reloads it unless the etag is already known.
-          void useUserDocumentsStore.getState().noteChanged(msg.name, msg.etag);
+          // The hub socket applies it, see settingsSync. Machine sockets
+          // get the broadcast too and leave it alone, so it applies once.
           break;
         case "error":
           /*
@@ -363,7 +355,15 @@ export function useWebSocket(url: string, token: string): void {
         new RelayClient({
           url,
           token,
+          machineId: serverId,
           onMessage: handleMessage,
+          onStop: (reason) => {
+            if (reason !== "auth") return;
+            // The token is no longer valid. Drop it and go to the login page.
+            // A full navigation, so every store starts empty there.
+            clearStored(TOKEN_KEY);
+            window.location.href = "/login";
+          },
           onMessageDropped: (count) => {
             useAlertStore
               .getState()

@@ -1,9 +1,15 @@
-import { userDocumentPath, type UserDocumentName } from "@/protocol";
-import { resolveRelayHttpBase } from "./relayUrl";
-import { readSelfHostedToken } from "./storageKeys";
+import { USER_DOCUMENT_MAX_BYTES, type HubResultFor, type UserDocumentName } from "@/protocol";
+import {
+  HUB_SIGNED_OUT,
+  HubRequestError,
+  hubRequest,
+  type HubRequestFor,
+  type HubRequestOptions,
+} from "./hubSocket";
 
 /**
- * Client for the hub's user documents, `GET` and `PUT /user/{name}`.
+ * Client for the hub's user documents, the `document:get` and
+ * `document:put` hub requests on the hub socket.
  *
  * The hub keeps `settings.json` and `keybindings.json` beside its machine
  * registry and serves them to every browser. Both calls return a result
@@ -12,41 +18,39 @@ import { readSelfHostedToken } from "./storageKeys";
 
 export type UserDocumentResult =
   | { kind: "ok"; text: string; etag: string }
-  /** 412. The `If-Match` etag is stale. */
+  /** `STALE`. The `ifMatch` etag is stale. */
   | { kind: "conflict" }
-  /** 400 with the server's reason, or a request the server cannot take. */
+  /** `INVALID_DOCUMENT` with the server's reason, or a request the server cannot take. */
   | { kind: "invalid"; message: string }
   | { kind: "unauthorized" }
   | { kind: "notFound" }
-  /** 413. Over the hub's body limit. */
+  /** `TOO_LARGE`. Over the hub's size limit. */
   | { kind: "tooLarge" }
-  /** No answer, or an answer this client does not expect. */
-  | { kind: "network"; message: string; status?: number };
+  /** No answer, a lost connection, or a failure on the hub. `code` names it. */
+  | { kind: "network"; message: string; code?: string };
 
 export function getUserDocument(
   name: UserDocumentName,
   signal?: AbortSignal,
 ): Promise<UserDocumentResult> {
-  return request(name, { method: "GET", signal });
+  return settle({ op: "document:get", name }, { signal }, (result) => ({
+    kind: "ok",
+    text: result.text,
+    etag: result.etag,
+  }));
 }
 
 export interface PutOptions {
   signal?: AbortSignal;
-  /** Let the request outlive the page, for a save on page hide. */
-  keepalive?: boolean;
 }
 
 /**
- * Browsers cap the body of keepalive requests at 64 KiB. A larger document
- * goes out as a plain request, which an unload may cancel.
- */
-const KEEPALIVE_MAX_BYTES = 64 * 1024;
-
-/**
- * Replace a document. `etag` goes into `If-Match`. `*` overwrites any copy.
+ * Replace a document. `etag` goes into `ifMatch`. `*` overwrites any copy.
  *
- * The token is read and the request sent before this returns. A caller that
- * runs it right before sign-out or unload still sends with the token.
+ * While the hub socket is connected the request is handed to it before
+ * this returns, so a save started right before sign-out or page hide still
+ * goes out. A save that the socket lost before the answer resolves as
+ * `network` and is never sent again.
  */
 export function putUserDocument(
   name: UserDocumentName,
@@ -54,90 +58,45 @@ export function putUserDocument(
   etag: string,
   options: PutOptions = {},
 ): Promise<UserDocumentResult> {
-  const keepalive =
-    options.keepalive === true && new TextEncoder().encode(text).length <= KEEPALIVE_MAX_BYTES;
-  return request(name, { method: "PUT", body: text, etag, signal: options.signal, keepalive });
+  if (new TextEncoder().encode(text).length > USER_DOCUMENT_MAX_BYTES) {
+    return Promise.resolve({ kind: "tooLarge" });
+  }
+  return settle(
+    { op: "document:put", name, ifMatch: etag, text },
+    { signal: options.signal },
+    (result) => ({ kind: "ok", text, etag: result.etag }),
+  );
 }
 
-async function request(
-  name: UserDocumentName,
-  options: {
-    method: "GET" | "PUT";
-    body?: string;
-    etag?: string;
-    signal?: AbortSignal;
-    keepalive?: boolean;
-  },
+async function settle<O extends "document:get" | "document:put">(
+  request: HubRequestFor<O>,
+  options: HubRequestOptions,
+  ok: (result: HubResultFor<O>) => UserDocumentResult,
 ): Promise<UserDocumentResult> {
-  // Everything up to `fetch` runs before the first await. Keep it so, or a
-  // save started on sign-out reads the token after it is gone.
-  const base = resolveRelayHttpBase();
-  if (!base) return { kind: "network", message: "Server address unavailable" };
-  const token = readSelfHostedToken();
-  if (!token) return { kind: "unauthorized" };
-
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
-  if (options.method === "PUT") {
-    headers["Content-Type"] = "application/json";
-    headers["If-Match"] = options.etag ?? "*";
-  }
-
-  let response: Response;
   try {
-    // oxlint-disable-next-line no-restricted-globals -- sanctioned user settings request, token stays in the header.
-    response = await fetch(`${base}${userDocumentPath(name)}`, {
-      method: options.method,
-      headers,
-      body: options.body,
-      cache: "no-store",
-      signal: options.signal,
-      ...(options.keepalive ? { keepalive: true } : {}),
-    });
+    return ok(await hubRequest(request, options));
   } catch (error) {
-    return { kind: "network", message: errorMessage(error) };
+    return failure(error);
   }
+}
 
-  if (response.ok) {
-    const etag = response.headers.get("ETag");
-    if (!etag) return { kind: "network", message: "Response had no ETag", status: response.status };
-    if (options.method === "PUT") return { kind: "ok", text: options.body ?? "", etag };
-    try {
-      return { kind: "ok", text: await response.text(), etag };
-    } catch (error) {
-      return { kind: "network", message: errorMessage(error), status: response.status };
-    }
+function failure(error: unknown): UserDocumentResult {
+  if (!(error instanceof HubRequestError)) {
+    return { kind: "network", message: error instanceof Error ? error.message : "Request failed" };
   }
-
-  switch (response.status) {
-    case 400:
-      return { kind: "invalid", message: (await bodyText(response)) || "Invalid document" };
-    case 401:
-      return { kind: "unauthorized" };
-    case 404:
-      return { kind: "notFound" };
-    case 412:
+  switch (error.code) {
+    case "STALE":
       return { kind: "conflict" };
-    case 413:
+    case "INVALID_DOCUMENT":
+    case "INVALID_REQUEST":
+      return { kind: "invalid", message: error.message || "Invalid document" };
+    case "TOO_LARGE":
       return { kind: "tooLarge" };
-    case 428:
-      return { kind: "invalid", message: "If-Match header required" };
+    case "NOT_FOUND":
+      return { kind: "notFound" };
+    case HUB_SIGNED_OUT:
+      return { kind: "unauthorized" };
     default:
-      return {
-        kind: "network",
-        message: `Request failed (${response.status})`,
-        status: response.status,
-      };
+      return { kind: "network", message: error.message, code: error.code };
   }
-}
-
-async function bodyText(response: Response): Promise<string> {
-  try {
-    return (await response.text()).trim();
-  } catch {
-    return "";
-  }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : "Network error";
 }

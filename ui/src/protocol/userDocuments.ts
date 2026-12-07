@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 /**
- * User documents on the hub, served by GET and PUT /user/{name}. The hub
- * stores the text as sent and validates it with the same rules as these
- * schemas, in internal/hub/settings. Both hold overrides only.
+ * User documents on the hub, read and saved with the `document:get` and
+ * `document:put` hub requests on channel H. The hub stores the text as sent
+ * and validates it with the same rules as these schemas, in
+ * internal/hub/settings. Both hold overrides only.
  */
 export const USER_DOCUMENT_NAMES = ["settings", "keybindings"] as const;
 export const UserDocumentName = z.enum(USER_DOCUMENT_NAMES);
@@ -15,14 +16,11 @@ export const USER_DOCUMENT_EMPTY: Record<UserDocumentName, string> = {
   keybindings: "[]",
 };
 
-/** Largest body PUT accepts, in bytes. Larger is 413. */
+/** Largest text `document:put` accepts, in UTF-8 bytes. Larger answers `TOO_LARGE`. */
 export const USER_DOCUMENT_MAX_BYTES = 256 * 1024;
 
 /** Most keys in settings and most entries in keybindings. */
 export const USER_DOCUMENT_MAX_ENTRIES = 512;
-
-/** Path of a document on the hub. */
-export const userDocumentPath = (name: UserDocumentName) => `/user/${name}`;
 
 /** Two or more dotted camelCase parts, such as `terminal.fontSize`. */
 export const SETTINGS_KEY_PATTERN = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveRelayHttpBase, resolveRelayWsUrl } from "./relayUrl";
+import { relayMachineId, resolveRelayHttpBase, resolveRelayWsUrl } from "./relayUrl";
 
 const mock = vi.hoisted(() => ({
   relay: undefined as string | undefined,
@@ -57,5 +57,11 @@ describe("server URL", () => {
   it("maps a plain ws server to http", () => {
     mock.relay = "ws://127.0.0.1:24200/_relay";
     expect(resolveRelayHttpBase()).toBe("http://127.0.0.1:24200");
+  });
+  it("reads the machine of a socket URL back", () => {
+    expect(relayMachineId(resolveRelayWsUrl("alpha"))).toBe("alpha");
+    expect(relayMachineId(resolveRelayWsUrl("hub"))).toBe("hub");
+    expect(relayMachineId(resolveRelayWsUrl("local"))).toBe("local");
+    expect(relayMachineId("not a url")).toBe("local");
   });
 });

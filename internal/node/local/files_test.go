@@ -368,25 +368,20 @@ func TestFileReplies(t *testing.T) {
 		t.Fatalf("file:stat = %+v", st)
 	}
 
-	// Unexpected failures in list, read and stat return the short text for
-	// the hub's HANDLER_ERROR. Nothing is sent.
+	// Unexpected failures in list, read and stat answer HANDLER_ERROR with
+	// the short text, as the sealed endpoint answered the error Handle
+	// returned before file messages ran on a lane.
 	missing := fh.path("missing")
 	for _, msg := range []client.Message{
 		&client.FileList{Type: "file:list", Path: missing},
 		&client.FileRead{Type: "file:read", Path: missing},
 		&client.FileStat{Type: "file:stat", Path: missing},
 	} {
-		err := fh.handle(1, msg)
-		if err == nil || err.Error() != "No such file or directory" || !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("%s missing = %v", msg.WireType(), err)
-		}
+		fh.must(1, msg)
+		wantError(t, only[server.Message](t, sink), CodeHandlerError, "No such file or directory")
 	}
-	if err := fh.handle(1, &client.FileRead{Type: "file:read", Path: fh.path("dir")}); err == nil || err.Error() != "Not a file" {
-		t.Fatalf("read of a directory = %v", err)
-	}
-	if got := sink.all(); len(got) != 0 {
-		t.Fatalf("failures sent %v", typesOf(got))
-	}
+	fh.must(1, &client.FileRead{Type: "file:read", Path: fh.path("dir")})
+	wantError(t, only[server.Message](t, sink), CodeHandlerError, "Not a file")
 
 	fh.must(1, &client.FileWrite{Type: "file:write", Path: fh.path("b.txt"), Content: "written \u00e9"})
 	w := only[*server.FileWriteResult](t, sink)
@@ -863,9 +858,10 @@ func TestRepoReadsLeaveTheQueue(t *testing.T) {
 	handle(&client.RepoRequest{RequestID: "slow", Action: "status"})
 	handle(&client.RepoRequest{RequestID: "quick", Action: "context"})
 	sink.waitFor(answered("quick"))
-	// A mutation answers before Handle returns, slow read or not.
+	// A mutation answers while the slow read still runs.
 	handle(&client.RepoRequest{RequestID: "write", Action: "stage", File: ptr("a"), Scope: ptr("unstaged")})
-	if msgs := sink.all(); !answered("write")(msgs) || answered("slow")(msgs) {
+	sink.waitFor(answered("write"))
+	if msgs := sink.all(); answered("slow")(msgs) {
 		t.Fatalf("sink = %v, want the stage answer before the slow read", typesOf(msgs))
 	}
 	handle(&client.RepoRequest{RequestID: "held", Action: "status"})

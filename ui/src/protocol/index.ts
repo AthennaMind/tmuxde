@@ -5,6 +5,7 @@ export * from "./codec";
 export * from "./repository";
 export * from "./terminalSearch";
 export * from "./userDocuments";
+export * from "./hub";
 
 export * from "./terminalPreview";
 export { TerminalPreviewFrameMessage } from "./serverMessages";

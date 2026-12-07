@@ -2,6 +2,7 @@ import type { ConnectionState, PaneInfo, SessionInfo, WindowInfo } from "@/proto
 import type { MachineInfo } from "@/protocol/machines";
 import type { MachineSessions } from "@/features/connection/machineStore";
 import type { SessionDetails } from "@/features/session/sessionTreeStore";
+import { type MachineTrust, machineTrust } from "@/features/e2ee/machineTrust";
 import { processPresentation, windowPresentation } from "@/features/session/sessionPresentation";
 import { shortenPath, timeAgo } from "@/shared/tmuxLabels";
 
@@ -55,12 +56,39 @@ export interface OverviewSession {
 }
 
 /**
+ * Trust states stop every socket to a machine until it is paired again.
+ *
+ * - `unpaired`: no pinned key here, or the machine knows no device.
+ * - `unknown-device`: the machine does not know this browser.
+ * - `key-changed`: the machine did not prove the pinned key.
+ * - `device-key`: this browser's stored device key is damaged.
+ * - `unsupported`: this browser cannot encrypt.
+ */
+export type TrustState =
+  | "unpaired"
+  | "unknown-device"
+  | "key-changed"
+  | "device-key"
+  | "unsupported";
+
+/**
  * - `ready`: sessions listed.
  * - `loading`: connected or connecting, no list yet.
  * - `unreachable`: the hub knows the machine, the socket to it is down.
  * - `offline`: the machine is not connected to the hub.
+ * - a trust state, see `TrustState`.
  */
-export type MachineState = "ready" | "loading" | "unreachable" | "offline";
+export type MachineState = "ready" | "loading" | "unreachable" | "offline" | TrustState;
+
+export function isTrustState(state: MachineState): state is TrustState {
+  return (
+    state === "unpaired" ||
+    state === "unknown-device" ||
+    state === "key-changed" ||
+    state === "device-key" ||
+    state === "unsupported"
+  );
+}
 
 export interface OverviewMachine {
   machine: MachineInfo;
@@ -77,14 +105,19 @@ export interface OverviewMachine {
  * State of a machine from what the hub and its socket said. `reported` is
  * false right after the machine list lands, before any socket answered:
  * that is loading, not a machine that cannot be reached.
+ *
+ * A trust state wins over a listing. Sessions listed before a device was
+ * revoked are stale, and no socket opens until the machine is paired.
  */
 export function machineState(
   online: boolean,
   loaded: boolean,
   reported: boolean,
   status: ConnectionState,
+  trust: MachineTrust = "unknown",
 ): MachineState {
   if (!online) return "offline";
+  if (trust !== "unknown" && trust !== "paired") return trust;
   if (loaded) return "ready";
   return reported && (status === "disconnected" || status === "reconnecting")
     ? "unreachable"
@@ -105,6 +138,16 @@ export function machineStatusLabel(state: MachineState, connected: boolean): str
       return "Unreachable";
     case "offline":
       return "Offline";
+    case "unpaired":
+      return "Not paired";
+    case "unknown-device":
+      return "Not recognized";
+    case "key-changed":
+      return "Key changed";
+    case "device-key":
+      return "Device key damaged";
+    case "unsupported":
+      return "Unsupported";
   }
 }
 
@@ -187,11 +230,16 @@ export function windowFocus(
   };
 }
 
-/** One machine as the overview shows it, before the filter. */
+/**
+ * One machine as the overview shows it, before the filter. `trust` defaults
+ * to the trust store. A socket that stops for trust changes its status too,
+ * so callers that memoize on status see the new trust.
+ */
 export function buildMachine(
   machine: MachineInfo,
   inventory: MachineSessions | undefined,
   live: LiveState | null,
+  trust: MachineTrust = machineTrust(machine.id),
 ): OverviewMachine {
   const selected = live?.machineId === machine.id ? live : null;
   const sessions = inventory?.sessions ?? selected?.sessions ?? [];
@@ -204,7 +252,7 @@ export function buildMachine(
   const attachedDetails = attached ? selected?.details[attached] : undefined;
   if (attached && attachedDetails) details[attached] = attachedDetails;
 
-  const state = machineState(machine.online, loaded, !!inventory || !!selected, status);
+  const state = machineState(machine.online, loaded, !!inventory || !!selected, status, trust);
 
   return {
     machine,

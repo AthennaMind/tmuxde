@@ -205,6 +205,50 @@ export function getFileViewMode(path: string): FileViewMode {
   return PREVIEW_MODES[ext] ?? (BINARY_EXTENSIONS[ext] ? "binary" : "text");
 }
 
+/**
+ * Content types of the formats the preview shows, as the server used to
+ * send them. A blob keeps its type, and a frame saves an untyped PDF
+ * instead of showing it, so the type matters. The hub serves only sealed
+ * bytes now, and the browser names the type from the file name.
+ */
+const MIME_TYPES: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+  webp: "image/webp",
+  avif: "image/avif",
+  apng: "image/apng",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  ogv: "video/ogg",
+  mkv: "video/x-matroska",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  weba: "audio/webm",
+  flac: "audio/flac",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  pdf: "application/pdf",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  woff: "font/woff",
+  woff2: "font/woff2",
+};
+
+/** Content type for a file name. Unknown extensions are an octet stream. */
+export function fileMimeType(path: string): string {
+  return MIME_TYPES[fileExtension(path)] ?? "application/octet-stream";
+}
+
 export function getFileCategory(path: string): string | null {
   return BINARY_EXTENSIONS[fileExtension(path)] ?? null;
 }
@@ -214,7 +258,8 @@ const MIB = 1024 * 1024;
 /**
  * Most bytes a preview fetches on its own. Images and fonts arrive as one
  * blob before they show, so a bigger one waits for a click. Video, audio
- * and PDF stream from the server and have no limit. Zero means none.
+ * and PDF stream through the service worker and have no limit here. Zero
+ * means none.
  */
 export function previewLimit(mode: FileViewMode): number {
   return mode === "image" || mode === "font" ? 10 * MIB : 0;

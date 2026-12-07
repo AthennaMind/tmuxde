@@ -1,0 +1,124 @@
+[
+  {
+    "field": "requestId",
+    "message": { "type": "hub:request", "requestId": "", "op": "machines:list" }
+  },
+  {
+    "field": "op",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "machines:delete" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "document:get" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "document:get", "name": "theme" }
+  },
+  {
+    "field": "ifMatch",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "document:put",
+      "name": "settings",
+      "text": "{}"
+    }
+  },
+  {
+    "field": "ifMatch",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "document:put",
+      "name": "settings",
+      "ifMatch": "",
+      "text": "{}"
+    }
+  },
+  {
+    "field": "text",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "document:put",
+      "name": "settings",
+      "ifMatch": "*"
+    }
+  },
+  {
+    "field": "id",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "updates:start",
+      "id": "../request",
+      "snapshot": "snapshot",
+      "targets": ["server"]
+    }
+  },
+  {
+    "field": "snapshot",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "updates:start",
+      "id": "request",
+      "snapshot": "",
+      "targets": ["server"]
+    }
+  },
+  {
+    "field": "targets",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "updates:start",
+      "id": "request",
+      "snapshot": "snapshot",
+      "targets": []
+    }
+  },
+  {
+    "field": "targets",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "updates:start",
+      "id": "request",
+      "snapshot": "snapshot",
+      "targets": ["server", "server"]
+    }
+  },
+  {
+    "field": "targets[0]",
+    "message": {
+      "type": "hub:request",
+      "requestId": "hub-1",
+      "op": "updates:start",
+      "id": "request",
+      "snapshot": "snapshot",
+      "targets": ["../speech"]
+    }
+  },
+  {
+    "field": "id",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "updates:job" }
+  },
+  {
+    "field": "id",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "updates:cancel", "id": "a b" }
+  },
+  {
+    "field": "machine",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket" }
+  },
+  {
+    "field": "machine",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "../local" }
+  },
+  {
+    "field": "machine",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "" }
+  }
+]

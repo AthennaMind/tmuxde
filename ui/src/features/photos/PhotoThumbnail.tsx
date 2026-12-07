@@ -13,7 +13,7 @@ export function PhotoThumbnail({ path, className }: { path: string; className?: 
       title={loading ? "Loading photo" : url ? "Uploaded photo" : "Preview unavailable"}
     >
       {url ? (
-        // Blob URLs come from authenticated requests and expire on unmount.
+        // Blob URLs hold bytes opened in this page and expire on unmount.
         <img src={url} alt="Uploaded photo" className="h-full w-full object-cover" />
       ) : (
         <ImageOff className="h-4 w-4 text-text-muted" aria-hidden />

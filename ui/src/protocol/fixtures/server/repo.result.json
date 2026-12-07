@@ -356,5 +356,10 @@
       "matches": [],
       "truncated": true
     }
+  },
+  {
+    "type": "repo:result",
+    "requestId": "search-superseded",
+    "result": { "kind": "error", "message": "Request canceled" }
   }
 ]

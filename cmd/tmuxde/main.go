@@ -3,10 +3,11 @@
 //
 // serve runs standalone mode: one hub and one local node in this process.
 // The hub edge answers /health and the old code entry redirects, the
-// WebSocket server takes /_relay, GET /file serves downloads through the
-// node's path guards, GET and PUT /user/settings and /user/keybindings
-// serve the user documents, and everything else goes to the web dev
-// server when one is set, or else to the web build embedded in the binary.
+// WebSocket server takes /_relay, GET /file serves sealed file chunks by
+// file ID, and everything else goes to the web dev server when
+// one is set, or else to the web build embedded in the binary. Machine
+// inventory, user documents and updates are hub requests on /_relay,
+// sealed on channel H.
 // The local node drives host tmux, files and repositories.
 // With STT_SOCKET set the hub forwards dictation to the speech service on
 // that socket and offers it to browsers while its health check passes.
@@ -42,7 +43,9 @@ import (
 	"tmuxde/internal/machine"
 	"tmuxde/internal/node"
 	"tmuxde/internal/node/local"
+	"tmuxde/internal/node/sealed"
 	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/trust"
 	"tmuxde/internal/update"
 	"tmuxde/internal/update/ready"
 	"tmuxde/web"
@@ -56,7 +59,10 @@ const usage = `Usage: tmuxde <command>
 Commands:
   serve     run the server. Configured by environment variables.
   agent     connect this machine to a central server.
-  machine   add, list, rotate or revoke machine credentials.
+  machine   add, list, rotate or revoke machine credentials, or rotate
+            the hub key.
+  pair      print a code that pairs a device with this machine.
+  devices   list, rename or revoke paired devices.
   version   print the version.
 `
 
@@ -79,8 +85,8 @@ Environment:
                       web build embedded in the binary.
   STT_SOCKET          unix socket of the speech service. Unset turns
                       dictation off.
-  TMUXDE_CONFIG_DIR   state directory, holds access.log, settings.json
-                      and keybindings.json.
+  TMUXDE_CONFIG_DIR   state directory, holds access.log, settings.json,
+                      keybindings.json, the node key and paired devices.
                       Default ~/.config/tmuxde.
   IDLE_TIMEOUT_MINUTES
                       minutes before an idle browser connection closes.
@@ -118,6 +124,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runAgent(args[1:], stderr)
 	case "machine":
 		return runMachine(args[1:], stdout, stderr)
+	case "pair":
+		return runPair(args[1:], stdout, stderr)
+	case "devices":
+		return runDevices(args[1:], stdout, stderr)
 	case "version":
 		return buildinfo.Command("tmuxde", version, args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":
@@ -198,7 +208,7 @@ func runApp(ctx context.Context, cfg config.Config, logger *slog.Logger, started
 	}
 	defer a.machines.Close()
 	defer a.updater.Close()
-	if err := a.startNode(ctx); err != nil {
+	if err := a.startNode(ctx, logger); err != nil {
 		if ctx.Err() != nil {
 			// A signal during the check. tmux -V was cut short, it did
 			// not fail.
@@ -292,27 +302,45 @@ type app struct {
 	handler   http.Handler
 	relay     *ws.Server
 	node      *local.Node
+	sealed    *sealed.Endpoint
 	machines  *machine.Hub
 	dictation *dictation.Bridge
 	updater   *update.Manager
 }
 
 // newApp builds the local node, the dictation bridge and the hub edge. It
-// mounts the WebSocket server on /_relay and the download handler on /file
-// in front of the node, and the user documents on /user. site is the web
+// mounts the WebSocket server on /_relay, with the hub request operations,
+// and the sealed download handler on /file. site is the web
 // build, see webHandler. Nothing runs yet. The node starts with Node.Start,
 // the speech service probe with Bridge.StartProbe.
 func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Time) (*app, error) {
 	var n *local.Node
-	machines := machine.NewHub(cfg.ConfigDir, cfg.AuthToken)
+	var endpoint *sealed.Endpoint
+	store, err := trust.New(cfg.ConfigDir)
+	if err != nil {
+		return nil, fmt.Errorf("trust store: %w", err)
+	}
+	// Agents pin the hub key from their credential. A damaged key file
+	// stops the start, since no agent could connect. The key is read once
+	// here: tmuxde machine hub-key rotate takes effect after a restart.
+	hubKey, err := store.HubKey()
+	if err != nil {
+		return nil, fmt.Errorf("hub key: %w", err)
+	}
+	logger.Info("hub key", "fingerprint", hubKey.PublicKey().DisplayFingerprint())
+	machines := machine.NewHub(cfg.ConfigDir, hubKey)
+	machines.Logger = logger
 	if !cfg.DisableLocal {
 		n = local.New(nodeConfig(cfg), logger)
-		machines.Local = n
-		machines.LocalFiles = n
+		// Browsers reach the local node only through channel N, with a
+		// device paired in the config dir, as they reach an agent.
 		hostname, _ := os.Hostname()
+		name := localName(cfg.MachineName, hostname)
+		endpoint = sealed.New(n, store, sealed.WithName(name), sealed.WithLogger(logger))
+		machines.Local = endpoint
 		machines.LocalInfo = machine.Info{
 			ID:          "local",
-			Name:        localName(cfg.MachineName, hostname),
+			Name:        name,
 			Online:      true,
 			Hostname:    hostname,
 			Platform:    runtime.GOOS,
@@ -321,13 +349,40 @@ func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Tim
 			Features:    ws.Features(false),
 		}
 	}
+	// User documents live beside machines.json. Each save is announced to
+	// every authenticated browser socket on every machine.
+	var relay *ws.Server
+	documents := &settings.Requests{
+		Store: &settings.Store{Dir: cfg.ConfigDir},
+		Notify: func(name, etag string) {
+			relay.Conns().Broadcast(&server.SettingsChanged{Type: "settings:changed", Name: name, ETag: etag}, nil)
+		},
+		Logger: logger,
+	}
+	updater, err := newUpdater(cfg, machines)
+	if err != nil {
+		return nil, fmt.Errorf("updates: %w", err)
+	}
+	// GET /file serves sealed chunks by file ID. A browser opens the file
+	// on N first. The node checks the path there, so the hub never learns
+	// it. The same handler mints the tickets on channel H.
+	files := filehttp.New(filehttp.Options{
+		Resolve: func(id string) (node.SealedFiles, error) {
+			_, sealedFiles, _, _, err := machines.Resolve(id)
+			return sealedFiles, err
+		},
+		Logger: logger,
+	})
 	// An empty socket gives a bridge that answers every start with
 	// UNAVAILABLE and is never offered.
 	dict := dictation.New(dictation.Options{SocketPath: cfg.STTSocket, Logger: logger})
-	relay, err := ws.New(ws.Options{
+	relay, err = ws.New(ws.Options{
 		Token:       cfg.AuthToken,
 		Origins:     cfg.CORSOrigins,
 		DefaultPath: ws.DefaultPath(cfg.AllowedPaths, cfg.Home),
+		// Browsers reach the hub's own data only through hub requests on
+		// channel H. No HTTP route takes AUTH_TOKEN.
+		Ops: hubOps(machines, documents, &updates.Requests{Manager: updater}, files),
 		Resolve: func(id string) (ws.Target, error) {
 			// Login authenticates against the hub even when all agents are offline.
 			if id == "hub" {
@@ -368,45 +423,21 @@ func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Tim
 	e.Handle(ws.Path, relay)
 	e.Handle(machine.AgentPath, machines)
 	e.Handle(machine.StreamPath, machines)
-	e.Handle(machine.MachinesPath, machines)
-	// The hub checks the token. The node checks the path and opens the
-	// file. The same handler mints the tickets media elements load with.
-	files := filehttp.New(filehttp.Options{
-		Token: cfg.AuthToken,
-		Resolve: func(id string) (node.FileOpener, error) {
-			_, opener, _, _, err := machines.Resolve(id)
-			return opener, err
-		},
-		Logger: logger,
-	})
 	e.Handle(filehttp.Path, files)
-	e.Handle(filehttp.TicketPath, files)
-	// User documents live beside machines.json. Each save is announced to
-	// every authenticated browser socket on every machine.
-	documents := settings.New(settings.Options{
-		Token: cfg.AuthToken,
-		Store: &settings.Store{Dir: cfg.ConfigDir},
-		Notify: func(name, etag string) {
-			relay.Conns().Broadcast(&server.SettingsChanged{Type: "settings:changed", Name: name, ETag: etag}, nil)
-		},
-		Logger: logger,
-	})
-	e.Handle(settings.SettingsPath, documents)
-	e.Handle(settings.KeybindingsPath, documents)
-	updater, err := newUpdater(cfg, machines)
-	if err != nil {
-		return nil, fmt.Errorf("updates: %w", err)
-	}
-	updateHandler := &updates.Handler{Token: cfg.AuthToken, Origins: cfg.CORSOrigins, Manager: updater}
-	e.Handle("/updates", updateHandler)
-	e.Handle("/updates/", updateHandler)
-	return &app{handler: e, relay: relay, node: n, machines: machines, dictation: dict, updater: updater}, nil
+	return &app{handler: e, relay: relay, node: n, sealed: endpoint, machines: machines, dictation: dict, updater: updater}, nil
 }
 
-func (a *app) startNode(ctx context.Context) error {
+// startNode loads the node key, so a damaged key file stops the start,
+// then starts the local node.
+func (a *app) startNode(ctx context.Context, logger *slog.Logger) error {
 	if a.node == nil {
 		return nil
 	}
+	key, err := a.sealed.PublicKey()
+	if err != nil {
+		return fmt.Errorf("node key: %w", err)
+	}
+	logger.Info("node key", "fingerprint", key.DisplayFingerprint())
 	return a.node.Start(ctx)
 }
 

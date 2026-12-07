@@ -5,9 +5,6 @@ package e2e
 import (
 	"encoding/base64"
 	"encoding/json"
-	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -538,70 +535,5 @@ func TestIntegrationRepository(t *testing.T) {
 	detached := repoResult[*protocol.RepoError](t, a, map[string]any{"requestId": "detached", "id": paneID, "action": "context"})
 	if detached.Message != "No session attached" {
 		t.Fatalf("detached = %+v", detached)
-	}
-}
-
-// TestIntegrationFileDownload fetches files through GET /file on the same server
-// as the WebSocket.
-func TestIntegrationFileDownload(t *testing.T) {
-	t.Parallel()
-	s := newStack(t, false)
-	data := []byte("\x89PNG\r\n\x1a\n0123456789")
-	img := filepath.Join(s.home, "pic.png")
-	mustWrite(t, img, string(data), 0o644)
-	mustMkdir(t, filepath.Join(s.home, ".ssh"))
-	mustWrite(t, filepath.Join(s.home, ".ssh", "id_rsa"), "KEY", 0o600)
-	outside := t.TempDir()
-	mustWrite(t, filepath.Join(outside, "x.png"), "OUT", 0o644)
-
-	httpClient := &http.Client{Transport: &http.Transport{}, Timeout: waitLimit}
-	t.Cleanup(httpClient.CloseIdleConnections)
-	get := func(path, auth, rng string) (int, http.Header, string) {
-		t.Helper()
-		req, err := http.NewRequest(http.MethodGet, s.base+"/file?path="+url.QueryEscape(path), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if auth != "" {
-			req.Header.Set("Authorization", "Bearer "+auth)
-		}
-		if rng != "" {
-			req.Header.Set("Range", rng)
-		}
-		resp, err := httpClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp.StatusCode, resp.Header, string(body)
-	}
-
-	code, hdr, body := get(img, token, "")
-	if code != http.StatusOK || body != string(data) || hdr.Get("Content-Type") != "image/png" || hdr.Get("Accept-Ranges") != "bytes" {
-		t.Fatalf("GET = %d %q %v", code, body, hdr)
-	}
-	code, hdr, body = get(img, token, "bytes=2-5")
-	if code != http.StatusPartialContent || body != string(data[2:6]) || hdr.Get("Content-Range") != "bytes 2-5/18" {
-		t.Fatalf("range = %d %q %q", code, body, hdr.Get("Content-Range"))
-	}
-	for _, tt := range []struct {
-		name, path, auth string
-		code             int
-		body             string
-	}{
-		{"bad token", img, "wrong-token-0123456789", http.StatusUnauthorized, "Unauthorized"},
-		{"no token", img, "", http.StatusUnauthorized, "Unauthorized"},
-		{"credential dir", filepath.Join(s.home, ".ssh", "id_rsa"), token, http.StatusForbidden, "Access denied"},
-		{"outside", filepath.Join(outside, "x.png"), token, http.StatusForbidden, "Access denied"},
-		{"directory", s.home, token, http.StatusNotFound, "Not a file"},
-		{"missing", filepath.Join(s.home, "absent.png"), token, http.StatusNotFound, "File not found"},
-	} {
-		if code, _, body := get(tt.path, tt.auth, ""); code != tt.code || body != tt.body {
-			t.Errorf("%s: GET = %d %q, want %d %q", tt.name, code, body, tt.code, tt.body)
-		}
 	}
 }

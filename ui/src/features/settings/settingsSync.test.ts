@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/shared/ui/kit";
 import { getUserDocument, putUserDocument } from "@/features/connection/userDocumentsApi";
-import { useConnectionStore } from "@/features/connection/connectionStore";
+import type { ConnectionState, ServerMessage } from "@/protocol";
 import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
 import {
   documentToast,
@@ -70,6 +70,35 @@ vi.mock("@/features/connection/userDocumentsApi", () => ({
   getUserDocument: vi.fn(),
   putUserDocument: vi.fn(),
 }));
+
+/** A stand in for the hub socket: its status and its messages. */
+const hub = vi.hoisted(() => ({
+  status: "disconnected" as ConnectionState,
+  statusHandlers: new Set<(status: ConnectionState) => void>(),
+  messageHandlers: new Set<(message: ServerMessage) => void>(),
+}));
+
+vi.mock("@/features/connection/hubSocket", () => ({
+  ensureHubSocket: vi.fn(() => ({})),
+  hubStatus: () => hub.status,
+  onHubStatus: (handler: (status: ConnectionState) => void) => {
+    hub.statusHandlers.add(handler);
+    return () => hub.statusHandlers.delete(handler);
+  },
+  onHubMessage: (handler: (message: ServerMessage) => void) => {
+    hub.messageHandlers.add(handler);
+    return () => hub.messageHandlers.delete(handler);
+  },
+}));
+
+function setHubStatus(status: ConnectionState): void {
+  hub.status = status;
+  for (const handler of hub.statusHandlers) handler(status);
+}
+
+function hubMessage(message: ServerMessage): void {
+  for (const handler of hub.messageHandlers) handler(message);
+}
 
 vi.mock("@/features/connection/storageKeys", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/connection/storageKeys")>()),
@@ -224,7 +253,7 @@ describe("boot", () => {
     expect(getThemeSetting()).toBe("light");
   });
 
-  it("loads both documents on mount and on connect, and moves legacy values once", async () => {
+  it("loads both documents when the hub socket connects, and moves legacy values once", async () => {
     const server = {
       settings: { text: "{}", etag: '"s0"' },
       keybindings: { text: "[]", etag: '"k2"' },
@@ -235,10 +264,13 @@ describe("boot", () => {
       return { kind: "ok", text, etag: '"s1"' };
     });
 
-    // The hub serves the documents with no machine online, so the mount
-    // loads them before any socket connects.
-    useConnectionStore.setState({ status: "connecting" });
+    // The hub socket serves the documents with no machine online. Nothing
+    // loads before it connects.
+    setHubStatus("connecting");
     const stop = startUserDocumentsSync();
+    await settle();
+    expect(get).not.toHaveBeenCalled();
+    setHubStatus("connected");
     await vi.waitFor(() => expect(storage.getItem(LEGACY_SETTINGS_KEY)).toBeNull());
 
     expect(get.mock.calls.map(([name]) => name).sort()).toEqual(["keybindings", "settings"]);
@@ -254,22 +286,49 @@ describe("boot", () => {
     const cache = JSON.parse(storage.getItem(USER_DOCUMENTS_CACHE_KEY)!);
     expect(cache.settings.etag).toBe('"s1"');
 
-    // A connect loads again, to catch broadcasts missed so far. So does a
-    // reconnect. The migration does not run twice.
-    useConnectionStore.setState({ status: "connected" });
+    // A reconnect loads again, to catch broadcasts missed meanwhile. The
+    // migration does not run twice.
+    setHubStatus("reconnecting");
+    setHubStatus("connected");
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
-    useConnectionStore.setState({ status: "reconnecting" });
-    useConnectionStore.setState({ status: "connected" });
-    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(6));
     await settle();
     expect(put).toHaveBeenCalledTimes(1);
     stop();
 
     // Unmounted, a connect loads nothing.
-    useConnectionStore.setState({ status: "disconnected" });
-    useConnectionStore.setState({ status: "connected" });
+    setHubStatus("disconnected");
+    setHubStatus("connected");
     await settle();
-    expect(get).toHaveBeenCalledTimes(6);
+    expect(get).toHaveBeenCalledTimes(4);
+  });
+
+  it("loads at mount when the hub socket is connected, and applies broadcasts", async () => {
+    const server = {
+      settings: { text: "{}", etag: '"b0"' },
+      keybindings: { text: "[]", etag: '"bk0"' },
+    };
+    get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
+    setHubStatus("connected");
+    const stop = startUserDocumentsSync();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await settle();
+
+    // A known etag reloads nothing. A new one reloads that document.
+    hubMessage({ type: "settings:changed", name: "settings", etag: '"b0"' });
+    await settle();
+    expect(get).toHaveBeenCalledTimes(2);
+    server.settings = { text: '{"files.wrapLines": false}', etag: '"b1"' };
+    hubMessage({ type: "settings:changed", name: "settings", etag: '"b1"' });
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    expect(get.mock.calls[2]![0]).toBe("settings");
+    await settle();
+    expect(useUserDocumentsStore.getState().documents.settings.etag).toBe('"b1"');
+    stop();
+
+    // Unmounted, a broadcast changes nothing.
+    hubMessage({ type: "settings:changed", name: "settings", etag: '"b2"' });
+    await settle();
+    expect(get).toHaveBeenCalledTimes(3);
   });
 
   it("shows toasts for a conflict and for a refused save while mounted", async () => {
@@ -278,7 +337,7 @@ describe("boot", () => {
       keybindings: { text: "[]", etag: '"k2"' },
     };
     get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
-    useConnectionStore.setState({ status: "connected" });
+    setHubStatus("connected");
     const stop = startUserDocumentsSync();
     await settle();
 
@@ -299,7 +358,7 @@ describe("boot", () => {
     stop();
   });
 
-  it("loads when the browser comes online and saves a waiting change on hide", async () => {
+  it("loads on a hub reconnect and saves a waiting change on hide", async () => {
     const server = {
       settings: { text: "{}", etag: '"s3"' },
       keybindings: { text: "[]", etag: '"k3"' },
@@ -314,19 +373,20 @@ describe("boot", () => {
     vi.stubGlobal("window", page);
     vi.stubGlobal("document", view);
     try {
-      useConnectionStore.setState({ status: "disconnected" });
+      setHubStatus("disconnected");
       const stop = startUserDocumentsSync();
+      setHubStatus("connected");
       await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-      page.dispatchEvent(new Event("online"));
+      setHubStatus("reconnecting");
+      setHubStatus("connected");
       await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
       await settle();
 
       const { updateSettings } = useUserDocumentsStore.getState();
       updateSettings({ "terminal.cursorStyle": "bar" });
       page.dispatchEvent(new Event("pagehide"));
-      // Sent at once and allowed to outlive the page.
+      // Handed to the hub socket at once, before the page goes.
       expect(put).toHaveBeenCalledTimes(1);
-      expect(put.mock.calls[0]?.[3]).toEqual({ keepalive: true });
       await settle();
 
       updateSettings({ "terminal.cursorStyle": "underline" });
@@ -343,7 +403,8 @@ describe("boot", () => {
       expect(put).toHaveBeenCalledTimes(3);
       expect(JSON.parse(put.mock.calls[2]![1])).toEqual({ "terminal.cursorStyle": "block" });
       await settle();
-      page.dispatchEvent(new Event("online"));
+      setHubStatus("reconnecting");
+      setHubStatus("connected");
       await settle();
       expect(get).toHaveBeenCalledTimes(4);
     } finally {

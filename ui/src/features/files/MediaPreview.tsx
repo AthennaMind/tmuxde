@@ -15,6 +15,7 @@ import { Notice } from "@/shared/Notice";
 import { Badge, Button, cx } from "@/shared/ui/kit";
 import { filesAvailable } from "./fileUrl";
 import { formatFileSize, getFileCategory, previewLimit, type FileViewMode } from "./fileUtils";
+import { MEDIA_TOO_LARGE_TEXT } from "./sealedMedia";
 import { startDownload } from "./transferStore";
 import { useFileObjectUrl } from "./useFileObjectUrl";
 import { useFileStreamUrl } from "./useFileStreamUrl";
@@ -59,9 +60,10 @@ interface MediaPreviewProps {
  * A file the browser shows by itself: image, video, audio, PDF or font.
  * Anything else gets a card with its size and a download button.
  *
- * Images and fonts arrive as a blob fetched with the bearer header. Video,
- * audio and PDF load straight from `/file` with a ticket, so a long video
- * plays and seeks before the whole file is down.
+ * Every file arrives sealed. Images and fonts are opened in the page into
+ * a blob. Video, audio and PDF go through the service worker, so a long
+ * video plays and seeks before the whole file is down. Without a worker
+ * they load as a blob too, up to a size limit.
  */
 export function MediaPreview({ path, mode, size, symlink = false, target }: MediaPreviewProps) {
   if (mode === "binary") return <BinaryPreview path={path} size={size} target={target} />;
@@ -187,11 +189,12 @@ function ImagePreview({ path, target }: { path: string; target?: string }) {
 }
 
 /**
- * The ticket URL of a media element, with one recovery. A ticket that ran
- * out during playback fails the next range request, and the element
- * reports an error. The first error after a successful load asks for a
- * new ticket and restores the position. A second error in a row is a
- * format the browser does not play.
+ * The URL of a media element, with recovery. A file ID dies with the
+ * socket that opened it, and a worker can lose its key, so the next range
+ * request fails and the element reports an error. The first error opens
+ * the file again and restores the position. A second one in a row through
+ * the worker tries a blob. Any further one is a format the browser does
+ * not play.
  */
 function useStreamedMedia(path: string, target?: string) {
   const stream = useFileStreamUrl(path, target);
@@ -199,13 +202,17 @@ function useStreamedMedia(path: string, target?: string) {
   const recovering = useRef(false);
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const onError = (event: SyntheticEvent<HTMLMediaElement>) => {
-    if (recovering.current) {
+    const media = event.currentTarget;
+    if (recovering.current && !stream.viaWorker) {
       setFailed(true);
       return;
     }
-    const media = event.currentTarget;
-    recovering.current = true;
     resume.current = { time: media.currentTime, playing: !media.paused };
+    if (recovering.current) {
+      stream.fallback();
+      return;
+    }
+    recovering.current = true;
     stream.refresh();
   };
   const onLoadedMetadata = (event: SyntheticEvent<HTMLMediaElement>) => {
@@ -222,8 +229,21 @@ function useStreamedMedia(path: string, target?: string) {
   return { ...stream, failed, onError, onLoadedMetadata, onLoadedData };
 }
 
+/** Media above the blob limit, with no worker to stream it. */
+function TooLarge({ path, target }: { path: string; target?: string }) {
+  return (
+    <div className="flex flex-col items-start gap-3 px-4 py-6">
+      <p role="status" className="text-sm leading-relaxed text-text-muted">
+        {MEDIA_TOO_LARGE_TEXT}
+      </p>
+      <DownloadAction path={path} target={target} />
+    </div>
+  );
+}
+
 function VideoPreview({ path, target }: { path: string; target?: string }) {
   const media = useStreamedMedia(path, target);
+  if (media.tooLarge) return <TooLarge path={path} target={target} />;
   if (media.error || media.failed)
     return (
       <PreviewFailure path={path} target={target}>
@@ -260,6 +280,7 @@ function formatDuration(seconds: number): string | null {
 function AudioPreview({ path, target }: { path: string; target?: string }) {
   const media = useStreamedMedia(path, target);
   const [duration, setDuration] = useState<string | null>(null);
+  if (media.tooLarge) return <TooLarge path={path} target={target} />;
   if (media.error || media.failed)
     return (
       <PreviewFailure path={path} target={target}>
@@ -295,13 +316,6 @@ function browserShowsPdf(): boolean {
 }
 
 function PdfPreview({ path, target }: { path: string; target?: string }) {
-  const { url, loading, error } = useFileStreamUrl(path, target);
-  if (error)
-    return (
-      <PreviewFailure path={path} target={target}>
-        Unable to open this PDF. Download it to open it in another app.
-      </PreviewFailure>
-    );
   if (!browserShowsPdf())
     return (
       <BinaryPreview
@@ -309,6 +323,18 @@ function PdfPreview({ path, target }: { path: string; target?: string }) {
         target={target}
         note="This browser has no PDF viewer. Download the file to open it in another app."
       />
+    );
+  return <PdfFrame path={path} target={target} />;
+}
+
+function PdfFrame({ path, target }: { path: string; target?: string }) {
+  const { url, loading, error, tooLarge } = useFileStreamUrl(path, target);
+  if (tooLarge) return <TooLarge path={path} target={target} />;
+  if (error)
+    return (
+      <PreviewFailure path={path} target={target}>
+        Unable to open this PDF. Download it to open it in another app.
+      </PreviewFailure>
     );
   if (loading || !url) return <Notice>Loading PDF...</Notice>;
   return (

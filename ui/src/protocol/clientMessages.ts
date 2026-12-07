@@ -1,7 +1,12 @@
 import { FileRevision } from "./fileEdit";
+import { FileId, MachineId } from "./fileOpen";
 import { z } from "zod";
 import { RepoRequest, RepoUnwatchMessage, RepoWatchMessage } from "./repository";
 import { TerminalSizeSchema } from "./types";
+import { HubRequestId } from "./hub";
+import { UPDATE_TARGETS_MAX, UpdateIDSchema } from "./updates";
+import { UserDocumentName } from "./userDocuments";
+import { DeviceId, DeviceName, InvitePsk, PairCodeId } from "./devices";
 
 import { PreviewTarget } from "./terminalPreview";
 
@@ -23,11 +28,6 @@ export const TerminalSearchMessage = z.object({
     // oxlint-disable-next-line no-control-regex -- NUL is rejected on purpose, the server refuses it too.
     .regex(/^[^\r\n\x00]*$/),
   caseSensitive: z.boolean(),
-});
-
-export const AuthMessage = z.object({
-  type: z.literal("auth"),
-  token: z.string(),
 });
 
 export const PingMessage = z.object({
@@ -115,6 +115,21 @@ export const FileWatchMessage = z.object({
 export const FileUnwatchMessage = z.object({
   type: z.literal("file:unwatch"),
   path: z.string(),
+});
+
+/**
+ * Open a file for a sealed download. The node checks the path and answers
+ * `file:opened` with a file ID and key, or `error`. See fileOpen.ts.
+ */
+export const FileOpenMessage = z.object({
+  type: z.literal("file:open"),
+  path: z.string(),
+});
+
+/** Release a file ID before the socket ends. An unknown ID is ignored. */
+export const FileCloseMessage = z.object({
+  type: z.literal("file:close"),
+  fileId: FileId,
 });
 
 export const CommandSendMessage = z.object({
@@ -452,13 +467,82 @@ export const DictationCancelMessage = z.object({
   id: DictationId,
 });
 
+const HubRequestBase = z.object({
+  type: z.literal("hub:request"),
+  requestId: HubRequestId,
+});
+
+/**
+ * Ask the hub for its own data, on channel H. `op` picks the operation and
+ * its fields. The hub answers with one `hub:result` carrying `requestId`.
+ * See hub.ts. Targets of `updates:start` must not repeat, a rule on
+ * `ClientMessage`.
+ */
+export const HubRequestMessage = z.discriminatedUnion("op", [
+  HubRequestBase.extend({ op: z.literal("machines:list") }),
+  HubRequestBase.extend({ op: z.literal("document:get"), name: UserDocumentName }),
+  HubRequestBase.extend({
+    op: z.literal("document:put"),
+    name: UserDocumentName,
+    ifMatch: z.string().min(1).max(256),
+    text: z.string(),
+  }),
+  HubRequestBase.extend({ op: z.literal("updates:status") }),
+  HubRequestBase.extend({ op: z.literal("updates:check") }),
+  HubRequestBase.extend({
+    op: z.literal("updates:start"),
+    id: UpdateIDSchema,
+    snapshot: UpdateIDSchema,
+    targets: z.array(UpdateIDSchema).min(1).max(UPDATE_TARGETS_MAX),
+  }),
+  HubRequestBase.extend({ op: z.literal("updates:job"), id: UpdateIDSchema }),
+  HubRequestBase.extend({ op: z.literal("updates:cancel"), id: UpdateIDSchema }),
+  HubRequestBase.extend({ op: z.literal("file:ticket"), machine: MachineId }),
+]);
+
+/** List the paired devices of this machine. Answered by `device:listed`. */
+export const DeviceListMessage = z.object({
+  type: z.literal("device:list"),
+});
+
+/** Rename a paired device. Answered by `device:listed`. */
+export const DeviceRenameMessage = z.object({
+  type: z.literal("device:rename"),
+  id: DeviceId,
+  name: DeviceName,
+});
+
+/**
+ * Remove a paired device and close its sockets. A device may revoke itself.
+ * Answered by `device:listed` before any socket closes.
+ */
+export const DeviceRevokeMessage = z.object({
+  type: z.literal("device:revoke"),
+  id: DeviceId,
+});
+
+/**
+ * Register an invite as a pairing code of this machine. `psk` is psk_pair
+ * derived for this machine from the invite secret. Answered by
+ * `device:invited`.
+ */
+export const DeviceInviteMessage = z.object({
+  type: z.literal("device:invite"),
+  codeId: PairCodeId,
+  psk: InvitePsk,
+});
+
+/** Make a pairing code on this machine. Answered by `pair:created`. */
+export const PairCreateMessage = z.object({
+  type: z.literal("pair:create"),
+});
+
 const ClientMessageUnion = z.discriminatedUnion("type", [
   TerminalSearchMessage,
   TerminalPreviewMessage,
   RepoRequest,
   RepoWatchMessage,
   RepoUnwatchMessage,
-  AuthMessage,
   PingMessage,
   TerminalInputMessage,
   TerminalResizeMessage,
@@ -474,6 +558,8 @@ const ClientMessageUnion = z.discriminatedUnion("type", [
   FileStatMessage,
   FileWatchMessage,
   FileUnwatchMessage,
+  FileOpenMessage,
+  FileCloseMessage,
   FileWriteMessage,
   FileEditReadMessage,
   FileEditSaveMessage,
@@ -519,6 +605,12 @@ const ClientMessageUnion = z.discriminatedUnion("type", [
   DictationAudioMessage,
   DictationStopMessage,
   DictationCancelMessage,
+  HubRequestMessage,
+  DeviceListMessage,
+  DeviceRenameMessage,
+  DeviceRevokeMessage,
+  DeviceInviteMessage,
+  PairCreateMessage,
 ]);
 
 /**
@@ -526,6 +618,16 @@ const ClientMessageUnion = z.discriminatedUnion("type", [
  * after the member parsed. The Go `Validate` methods report the same fields.
  */
 export const ClientMessage = ClientMessageUnion.superRefine((msg, ctx) => {
+  if (msg.type === "hub:request" && msg.op === "updates:start") {
+    if (new Set(msg.targets).size !== msg.targets.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["targets"],
+        message: "Duplicate component selection",
+      });
+    }
+    return;
+  }
   if (msg.type !== "pane:swap") return;
   const hasDirection = msg.direction !== undefined;
   const hasTarget = msg.target !== undefined;
@@ -539,7 +641,6 @@ export const ClientMessage = ClientMessageUnion.superRefine((msg, ctx) => {
 });
 
 export type ClientMessage = z.infer<typeof ClientMessage>;
-export type AuthMessage = z.infer<typeof AuthMessage>;
 export type PingMessage = z.infer<typeof PingMessage>;
 export type TerminalInputMessage = z.infer<typeof TerminalInputMessage>;
 export type TerminalResizeMessage = z.infer<typeof TerminalResizeMessage>;
@@ -555,6 +656,8 @@ export type FileReadMessage = z.infer<typeof FileReadMessage>;
 export type FileStatMessage = z.infer<typeof FileStatMessage>;
 export type FileWatchMessage = z.infer<typeof FileWatchMessage>;
 export type FileUnwatchMessage = z.infer<typeof FileUnwatchMessage>;
+export type FileOpenMessage = z.infer<typeof FileOpenMessage>;
+export type FileCloseMessage = z.infer<typeof FileCloseMessage>;
 export type FileWriteMessage = z.infer<typeof FileWriteMessage>;
 export type FileCreateMessage = z.infer<typeof FileCreateMessage>;
 export type FileMkdirMessage = z.infer<typeof FileMkdirMessage>;
@@ -596,3 +699,9 @@ export type DictationStartMessage = z.infer<typeof DictationStartMessage>;
 export type DictationAudioMessage = z.infer<typeof DictationAudioMessage>;
 export type DictationStopMessage = z.infer<typeof DictationStopMessage>;
 export type DictationCancelMessage = z.infer<typeof DictationCancelMessage>;
+export type HubRequestMessage = z.infer<typeof HubRequestMessage>;
+export type DeviceListMessage = z.infer<typeof DeviceListMessage>;
+export type DeviceRenameMessage = z.infer<typeof DeviceRenameMessage>;
+export type DeviceRevokeMessage = z.infer<typeof DeviceRevokeMessage>;
+export type DeviceInviteMessage = z.infer<typeof DeviceInviteMessage>;
+export type PairCreateMessage = z.infer<typeof PairCreateMessage>;

@@ -22,6 +22,15 @@ export function resolveRelayHttpBase(): string {
   return window.location.origin;
 }
 
+/** Machine of a relay socket URL. No `machine` parameter means "local". */
+export function relayMachineId(url: string): string {
+  try {
+    return new URL(url).searchParams.get("machine") || "local";
+  } catch {
+    return "local";
+  }
+}
+
 function withMachine(value: string, id: string): string {
   if (id === "local") return value;
   const url = new URL(value);

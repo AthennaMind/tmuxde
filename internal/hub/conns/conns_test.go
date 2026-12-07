@@ -204,31 +204,11 @@ func TestAdd(t *testing.T) {
 		}
 	})
 
-	t.Run("counts an empty address as unknown", func(t *testing.T) {
+	t.Run("names an empty address unknown", func(t *testing.T) {
 		e := newEnv(t)
 		a, _ := e.add(t, "")
-		e.add(t, "")
 		if a.RemoteAddr() != UnknownAddr {
 			t.Fatalf("RemoteAddr() = %q, want %q", a.RemoteAddr(), UnknownAddr)
-		}
-		if n := e.reg.CountByAddr(UnknownAddr); n != 2 {
-			t.Fatalf("CountByAddr(unknown) = %d, want 2", n)
-		}
-		if n := e.reg.CountByAddr(""); n != 2 {
-			t.Fatalf("CountByAddr(\"\") = %d, want 2", n)
-		}
-	})
-
-	t.Run("keys on the raw address", func(t *testing.T) {
-		e := newEnv(t)
-		e.add(t, "::ffff:10.0.0.1")
-		e.add(t, "10.0.0.1")
-		e.add(t, "10.0.0.1")
-		if n := e.reg.CountByAddr("::ffff:10.0.0.1"); n != 1 {
-			t.Fatalf("mapped count = %d, want 1", n)
-		}
-		if n := e.reg.CountByAddr("10.0.0.1"); n != 2 {
-			t.Fatalf("plain count = %d, want 2", n)
 		}
 	})
 
@@ -244,94 +224,37 @@ func TestAdd(t *testing.T) {
 }
 
 func TestCaps(t *testing.T) {
-	// fill opens MaxConns connections, MaxConnsPerAddr from each of
-	// MaxConns/MaxConnsPerAddr addresses, 10.0.0.0 upwards.
+	// fill opens MaxConns connections. Half come from one address, since
+	// no cap keys on the address.
 	fill := func(t *testing.T, e *testEnv) {
 		t.Helper()
 		for i := range MaxConns {
-			e.add(t, fmt.Sprintf("10.0.0.%d", i/MaxConnsPerAddr))
+			e.add(t, fmt.Sprintf("10.0.0.%d", i%2))
 		}
 	}
-	tests := []struct {
-		name  string
-		setup func(t *testing.T, e *testEnv)
-		addr  string
-		want  error
-	}{
-		{"refuses the connection past MaxConns as server full", fill, "10.0.1.1", ErrServerFull},
-		{"checks the global cap before the address cap", fill, "10.0.0.0", ErrServerFull},
-		{
-			"refuses the connection past MaxConnsPerAddr from one address",
-			func(t *testing.T, e *testEnv) {
-				for range MaxConnsPerAddr {
-					e.add(t, "10.0.0.1")
-				}
-			},
-			"10.0.0.1", ErrAddressFull,
-		},
-		{
-			"counts unknown addresses against one shared cap",
-			func(t *testing.T, e *testEnv) {
-				for range MaxConnsPerAddr {
-					e.add(t, "")
-				}
-			},
-			UnknownAddr, ErrAddressFull,
-		},
-		{
-			"counts unauthenticated connections toward the address cap",
-			func(t *testing.T, e *testEnv) {
-				for range MaxConnsPerAddr - 1 {
-					e.add(t, "10.0.0.1")
-				}
-				e.authed(t, "10.0.0.1", "")
-			},
-			"10.0.0.1", ErrAddressFull,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, addr := range []string{"10.0.1.1", "10.0.0.0", ""} {
+		t.Run("refuses the connection past MaxConns from "+addr, func(t *testing.T) {
 			e := newEnv(t)
-			tt.setup(t, e)
-			before := e.reg.Count()
-			c, err := e.reg.Add(tt.addr, "", noSend)
-			if !errors.Is(err, tt.want) || c != nil {
-				t.Fatalf("Add(%q) = %v, %v, want nil, %v", tt.addr, c, err, tt.want)
+			fill(t, e)
+			c, err := e.reg.Add(addr, "", noSend)
+			if !errors.Is(err, ErrServerFull) || c != nil {
+				t.Fatalf("Add(%q) = %v, %v, want nil, %v", addr, c, err, ErrServerFull)
 			}
-			if n := e.reg.Count(); n != before {
-				t.Fatalf("Count() = %d after refusal, want %d", n, before)
+			if n := e.reg.Count(); n != MaxConns {
+				t.Fatalf("Count() = %d after refusal, want %d", n, MaxConns)
 			}
 		})
 	}
 
-	t.Run("options override both caps", func(t *testing.T) {
-		tests := []struct {
-			name          string
-			global, perIP int
-			addrs         []string
-			next          string
-			want          error
-		}{
-			{"global", 2, 0, []string{"10.0.0.1", "10.0.0.2"}, "10.0.0.3", ErrServerFull},
-			{"per address", 0, 1, []string{"10.0.0.1"}, "10.0.0.1", ErrAddressFull},
-			{"per address leaves others", 0, 1, []string{"10.0.0.1"}, "10.0.0.2", nil},
+	t.Run("option overrides the cap", func(t *testing.T) {
+		reg := New(Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxConns: 2})
+		for range 2 {
+			if _, err := reg.Add("10.0.0.1", "", noSend); err != nil {
+				t.Fatalf("Add: %v", err)
+			}
 		}
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				reg := New(Options{
-					Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
-					MaxConns:        tt.global,
-					MaxConnsPerAddr: tt.perIP,
-				})
-				for _, a := range tt.addrs {
-					if _, err := reg.Add(a, "", noSend); err != nil {
-						t.Fatalf("Add(%q): %v", a, err)
-					}
-				}
-				if _, err := reg.Add(tt.next, "", noSend); !errors.Is(err, tt.want) {
-					t.Fatalf("Add(%q) = %v, want %v", tt.next, err, tt.want)
-				}
-			})
+		if _, err := reg.Add("10.0.0.2", "", noSend); !errors.Is(err, ErrServerFull) {
+			t.Fatalf("Add = %v, want %v", err, ErrServerFull)
 		}
 	})
 
@@ -344,8 +267,8 @@ func TestCaps(t *testing.T) {
 		if !e.reg.Remove("conn-1") {
 			t.Fatal("Remove(conn-1) = false")
 		}
-		if n := e.reg.CountByAddr("10.0.0.0"); n != MaxConnsPerAddr-1 {
-			t.Fatalf("CountByAddr = %d, want %d", n, MaxConnsPerAddr-1)
+		if n := e.reg.Count(); n != MaxConns-1 {
+			t.Fatalf("Count = %d, want %d", n, MaxConns-1)
 		}
 		c, _ := e.add(t, "10.0.0.0")
 		if want := fmt.Sprintf("conn-%d", MaxConns+1); c.ID() != want {
@@ -353,17 +276,6 @@ func TestCaps(t *testing.T) {
 		}
 	})
 
-	t.Run("drops an address once its last connection goes", func(t *testing.T) {
-		e := newEnv(t)
-		a, _ := e.add(t, "10.0.0.1")
-		e.reg.Remove(a.ID())
-		if n := e.reg.CountByAddr("10.0.0.1"); n != 0 {
-			t.Fatalf("CountByAddr = %d, want 0", n)
-		}
-		if len(e.reg.perAddr) != 0 {
-			t.Fatalf("perAddr = %v, want empty", e.reg.perAddr)
-		}
-	})
 }
 
 // TestBroadcastWhere ports the relay's "scoped broadcasts". Scopes are
@@ -734,8 +646,8 @@ func TestDisconnect(t *testing.T) {
 		if got := infoIDs(e.reg.Summary()); !slices.Equal(got, []string{b.ID()}) {
 			t.Fatalf("left %v, want [%s]", got, b.ID())
 		}
-		if n := e.reg.CountByAddr("10.0.0.1"); n != 1 {
-			t.Fatalf("CountByAddr = %d, want 1", n)
+		if n := e.reg.Count(); n != 1 {
+			t.Fatalf("Count = %d, want 1", n)
 		}
 	})
 
@@ -838,8 +750,8 @@ func TestRemove(t *testing.T) {
 		if c.Authenticate("late") {
 			t.Fatal("Authenticate after Remove accepted")
 		}
-		if e.reg.Count() != 0 || e.reg.CountByAddr("10.0.0.1") != 0 {
-			t.Fatalf("count %d, by addr %d", e.reg.Count(), e.reg.CountByAddr("10.0.0.1"))
+		if e.reg.Count() != 0 {
+			t.Fatalf("count %d", e.reg.Count())
 		}
 	})
 }
@@ -982,7 +894,7 @@ func TestConcurrentUse(t *testing.T) {
 				reg.AttachedSessions()
 				reg.Summary()
 				reg.IdleCandidates(time.Now(), time.Minute)
-				reg.CountByAddr(c.RemoteAddr())
+				reg.Count()
 				if i%2 == 0 {
 					reg.Disconnect(c.ID())
 				} else {
@@ -998,10 +910,5 @@ func TestConcurrentUse(t *testing.T) {
 	wg.Wait()
 	if n := reg.Count(); n != 0 {
 		t.Fatalf("Count() = %d after all removed, want 0", n)
-	}
-	reg.mu.Lock()
-	defer reg.mu.Unlock()
-	if len(reg.perAddr) != 0 {
-		t.Fatalf("perAddr = %v, want empty", reg.perAddr)
 	}
 }

@@ -3,56 +3,14 @@ package ws
 import (
 	"context"
 	"errors"
-	"net"
-	"net/http"
-	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
 )
-
-func TestClientAddr(t *testing.T) {
-	unix := &net.UnixAddr{Name: "/run/tmuxde/http.sock", Net: "unix"}
-	tcp := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 24200}
-	tests := []struct {
-		name   string
-		local  net.Addr
-		remote string
-		xff    []string
-		want   string
-	}{
-		{"loopback peer", tcp, "127.0.0.1:5000", nil, "127.0.0.1"},
-		{"loopback peer forwards", tcp, "127.0.0.1:5000", []string{"192.0.2.7, 10.0.0.1"}, "192.0.2.7"},
-		{"ipv6 loopback forwards", tcp, "[::1]:5000", []string{"2001:db8::7"}, "2001:db8::7"},
-		{"mapped loopback forwards", tcp, "[::ffff:127.0.0.1]:5000", []string{"192.0.2.7"}, "192.0.2.7"},
-		{"first header only", tcp, "127.0.0.1:5000", []string{"192.0.2.7", "192.0.2.8"}, "192.0.2.7"},
-		{"forwarded with port", tcp, "127.0.0.1:5000", []string{"192.0.2.7:443"}, "192.0.2.7"},
-		{"forwarded bracketed v6", tcp, "127.0.0.1:5000", []string{"[2001:db8::7]"}, "2001:db8::7"},
-		{"forwarded garbage ignored", tcp, "127.0.0.1:5000", []string{"nonsense"}, "127.0.0.1"},
-		{"forwarded empty ignored", tcp, "127.0.0.1:5000", []string{""}, "127.0.0.1"},
-		// A LAN peer could forge the header. Its own address counts.
-		{"lan peer ignored", tcp, "192.168.1.9:5000", []string{"10.0.0.1"}, "192.168.1.9"},
-		{"lan peer", tcp, "192.168.1.9:5000", nil, "192.168.1.9"},
-		{"unix forwards", unix, "@", []string{"192.0.2.9"}, "192.0.2.9"},
-		{"unix without header", unix, "@", nil, ""},
-		{"unix garbage header", unix, "", []string{"nonsense"}, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := httptest.NewRequest(http.MethodGet, Path, nil)
-			r.RemoteAddr = tt.remote
-			for _, v := range tt.xff {
-				r.Header.Add("X-Forwarded-For", v)
-			}
-			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, tt.local))
-			if got := clientAddr(r); got != tt.want {
-				t.Fatalf("clientAddr = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
 
 func TestRateLimiter(t *testing.T) {
 	t0 := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
@@ -82,30 +40,76 @@ func TestRateLimiter(t *testing.T) {
 	}
 }
 
-func TestSink(t *testing.T) {
-	newTestSocket := func() *socket {
-		return &socket{out: make(chan frame, 1), done: make(chan struct{})}
+// testSession returns the hub side of a finished hub handshake.
+func testSession(t *testing.T) *seal.Session {
+	t.Helper()
+	psk, err := seal.HubPSK(testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := seal.NewHubInitiator(psk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	r, err := seal.NewHubResponder(psk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	reply, err := r.ReadHello(in.Hello())
+	if err != nil {
+		t.Fatal(err)
+	}
+	confirm, _, err := in.ReadReply(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sess, err := r.ReadConfirm(confirm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sess.Close)
+	return sess
+}
+
+func TestSend(t *testing.T) {
+	newTestSocket := func(t *testing.T) *socket {
+		k := &socket{out: make(chan outbound, 1), done: make(chan struct{})}
+		k.hub.Store(testSession(t))
+		return k
 	}
 	ok := &server.Pong{Type: "pong", Timestamp: 1}
 
-	t.Run("queues encoded messages", func(t *testing.T) {
-		k := newTestSocket()
-		if err := (sink{k}).Send(context.Background(), ok); err != nil {
+	t.Run("queues H plaintext for the writer to seal", func(t *testing.T) {
+		k := newTestSocket(t)
+		if err := k.send(context.Background(), ok); err != nil {
 			t.Fatal(err)
 		}
 		f := <-k.out
-		if string(f.data) != `{"type":"pong","timestamp":1}` || f.wireType != "pong" {
-			t.Fatalf("frame %q %q", f.data, f.wireType)
+		if string(f.data) != `{"type":"pong","timestamp":1}` || !f.hub || f.wireType != "pong" {
+			t.Fatalf("item %q hub=%v %q", f.data, f.hub, f.wireType)
+		}
+	})
+
+	t.Run("refuses before the hub keys", func(t *testing.T) {
+		k := &socket{out: make(chan outbound, 1), done: make(chan struct{})}
+		if err := k.send(context.Background(), ok); err == nil {
+			t.Fatal("queued without hub keys")
 		}
 	})
 
 	t.Run("refuses a message the browser would reject", func(t *testing.T) {
-		k := newTestSocket()
-		if err := (sink{k}).Send(context.Background(), &server.Pong{Type: "nope"}); err == nil {
+		k := newTestSocket(t)
+		if err := k.send(context.Background(), &server.Pong{Type: "nope"}); err == nil {
 			t.Fatal("invalid message queued")
 		}
-		if err := (sink{k}).Send(context.Background(), nil); err == nil {
+		if err := k.send(context.Background(), nil); err == nil {
 			t.Fatal("nil message queued")
+		}
+		big := &server.Error{Type: "error", Code: "X", Message: strings.Repeat("x", seal.MaxS2CPlaintext)}
+		if err := k.send(context.Background(), big); err == nil {
+			t.Fatal("message above the seal limit queued")
 		}
 		if len(k.out) != 0 {
 			t.Fatal("queue not empty")
@@ -113,47 +117,69 @@ func TestSink(t *testing.T) {
 	})
 
 	t.Run("blocks while full until ctx ends", func(t *testing.T) {
-		k := newTestSocket()
-		s := sink{k}
-		if err := s.Send(context.Background(), ok); err != nil {
+		k := newTestSocket(t)
+		if err := k.send(context.Background(), ok); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		errs := make(chan error, 1)
-		go func() { errs <- s.Send(ctx, ok) }()
+		go func() { errs <- k.send(ctx, ok) }()
 		select {
 		case err := <-errs:
-			t.Fatalf("Send returned %v on a full queue", err)
+			t.Fatalf("send returned %v on a full queue", err)
 		case <-time.After(20 * time.Millisecond):
 		}
 		cancel()
 		if err := <-errs; !errors.Is(err, context.Canceled) {
-			t.Fatalf("Send = %v, want context.Canceled", err)
+			t.Fatalf("send = %v, want context.Canceled", err)
 		}
 	})
 
 	t.Run("wakes blocked senders on stop", func(t *testing.T) {
-		k := newTestSocket()
-		s := sink{k}
-		if err := s.Send(context.Background(), ok); err != nil {
+		k := newTestSocket(t)
+		if err := k.send(context.Background(), ok); err != nil {
 			t.Fatal(err)
 		}
 		errs := make(chan error, 1)
-		go func() { errs <- s.Send(context.Background(), ok) }()
+		go func() { errs <- k.send(context.Background(), ok) }()
 		k.stop()
 		if err := <-errs; !errors.Is(err, ErrClosed) {
-			t.Fatalf("Send = %v, want ErrClosed", err)
+			t.Fatalf("send = %v, want ErrClosed", err)
 		}
 	})
 
 	t.Run("refuses after stop even with room", func(t *testing.T) {
-		k := newTestSocket()
+		k := newTestSocket(t)
 		k.stop()
 		k.stop()
-		if err := (sink{k}).Send(context.Background(), ok); !errors.Is(err, ErrClosed) {
-			t.Fatalf("Send = %v, want ErrClosed", err)
+		if err := k.send(context.Background(), ok); !errors.Is(err, ErrClosed) {
+			t.Fatalf("send = %v, want ErrClosed", err)
 		}
 	})
+}
+
+func TestFrameSinkQueuesNodeFramesOnly(t *testing.T) {
+	k := &socket{out: make(chan outbound, 4), done: make(chan struct{})}
+	s := frameSink{k}
+	f := nodeFrame(seal.KindData, 0, make([]byte, 16))
+	if err := s.SendFrame(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-k.out; got.hub || &got.data[0] != &f[0] {
+		t.Fatal("frame was copied or marked for sealing")
+	}
+	for _, bad := range [][]byte{
+		seal.AlertFrame(seal.ChannelHub, seal.AlertAuth),
+		append(seal.Header{Channel: seal.ChannelControl, Kind: seal.KindHello}.Append(nil), 4),
+		{seal.Version, byte(seal.ChannelNode)},
+	} {
+		if err := s.SendFrame(context.Background(), bad); err == nil {
+			t.Fatalf("SendFrame took %x", bad)
+		}
+	}
+	if len(k.out) != 0 {
+		t.Fatal("queue not empty")
+	}
 }
 
 func TestFeatures(t *testing.T) {

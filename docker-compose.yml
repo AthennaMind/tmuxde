@@ -79,8 +79,15 @@ services:
       - |
         umask 077
         mkdir -p /tmp/tmuxde-dev/bin "$$TMUXDE_CONFIG_DIR" /home/dev/workspace
-        if [ ! -s "$$TMUXDE_AGENT_TOKEN_FILE" ]; then
-          TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine add 'Dev Alpha' > "$$TMUXDE_AGENT_TOKEN_FILE.new"
+        if ! grep -qs '^tmuxde1\.' "$$TMUXDE_AGENT_TOKEN_FILE"; then
+          # No credential line yet, or a bare token from before wire version 2.
+          # Rotate keeps the machine ID, so browser state and pins stay valid.
+          id=$$(TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine list | awk -F '\t' '$$2 == "enabled" && $$3 == "Dev Alpha" { print $$1; exit }')
+          if [ -n "$$id" ]; then
+            TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine rotate "$$id" > "$$TMUXDE_AGENT_TOKEN_FILE.new"
+          else
+            TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine add 'Dev Alpha' > "$$TMUXDE_AGENT_TOKEN_FILE.new"
+          fi
           mv "$$TMUXDE_AGENT_TOKEN_FILE.new" "$$TMUXDE_AGENT_TOKEN_FILE"
         fi
         tmux -S "$$TMUX_SOCKET" new-session -d -s dev -c /home/dev/workspace /bin/bash
@@ -122,8 +129,15 @@ services:
       - |
         umask 077
         mkdir -p /tmp/tmuxde-dev/bin "$$TMUXDE_CONFIG_DIR" /home/dev/workspace
-        if [ ! -s "$$TMUXDE_AGENT_TOKEN_FILE" ]; then
-          TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine add 'Dev Beta' > "$$TMUXDE_AGENT_TOKEN_FILE.new"
+        if ! grep -qs '^tmuxde1\.' "$$TMUXDE_AGENT_TOKEN_FILE"; then
+          # No credential line yet, or a bare token from before wire version 2.
+          # Rotate keeps the machine ID, so browser state and pins stay valid.
+          id=$$(TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine list | awk -F '\t' '$$2 == "enabled" && $$3 == "Dev Beta" { print $$1; exit }')
+          if [ -n "$$id" ]; then
+            TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine rotate "$$id" > "$$TMUXDE_AGENT_TOKEN_FILE.new"
+          else
+            TMUXDE_CONFIG_DIR=/workspace/.local/dev/server go run ./cmd/tmuxde machine add 'Dev Beta' > "$$TMUXDE_AGENT_TOKEN_FILE.new"
+          fi
           mv "$$TMUXDE_AGENT_TOKEN_FILE.new" "$$TMUXDE_AGENT_TOKEN_FILE"
         fi
         tmux -S "$$TMUX_SOCKET" new-session -d -s dev -c /home/dev/workspace /bin/bash

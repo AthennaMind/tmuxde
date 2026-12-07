@@ -1,0 +1,10 @@
+[
+  {
+    "field": "path",
+    "message": { "type": "file:open" }
+  },
+  {
+    "field": "path",
+    "message": { "type": "file:open", "path": 7 }
+  }
+]

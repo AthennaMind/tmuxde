@@ -12,7 +12,6 @@ import {
 
 // Representative ClientMessage variants exercising the wire contract.
 const clientMessages: ClientMessage[] = [
-  { type: "auth", token: "secret-token" },
   { type: "ping", timestamp: 1_700_000_000 },
   { type: "terminal:input", data: "ls -la\r" },
   { type: "terminal:resize", size: { cols: 120, rows: 40 } },
@@ -51,7 +50,6 @@ const clientMessages: ClientMessage[] = [
 // Representative ServerMessage variants exercising the wire contract.
 const serverMessages: ServerMessage[] = [
   { type: "auth:success", serverVersion: "1.2.3" },
-  { type: "auth:failure", reason: "bad token" },
   { type: "pong", timestamp: 1_700_000_000 },
   { type: "error", code: "EPERM", message: "not allowed" },
   // server:info WITHOUT the optional defaultPath
@@ -148,9 +146,18 @@ describe("deserialize rejects malformed input", () => {
     expect(() => deserializeServerMessage(JSON.stringify({ type: "does:not:exist" }))).toThrow();
   });
 
+  it("rejects the token messages the seal handshake replaced", () => {
+    expect(() =>
+      deserializeClientMessage(JSON.stringify({ type: "auth", token: "secret-token" })),
+    ).toThrow();
+    expect(() =>
+      deserializeServerMessage(JSON.stringify({ type: "auth:failure", reason: "bad token" })),
+    ).toThrow();
+  });
+
   it("throws when required fields are missing", () => {
-    // auth requires token
-    expect(() => deserializeClientMessage(JSON.stringify({ type: "auth" }))).toThrow();
+    // ping requires timestamp
+    expect(() => deserializeClientMessage(JSON.stringify({ type: "ping" }))).toThrow();
     // error requires code + message
     expect(() => deserializeServerMessage(JSON.stringify({ type: "error", code: "X" }))).toThrow();
   });

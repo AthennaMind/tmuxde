@@ -343,7 +343,7 @@ func TestUpgradeRouting(t *testing.T) {
 		{name: "routes the relay path to the relay", relay: true, path: "/_relay", wantReply: "relay:hi"},
 		{name: "refuses other paths when there is no dev server", relay: true, path: "/hmr", wantCode: http.StatusNotFound},
 		{name: "hands other paths to the dev server", web: true, relay: true, path: "/hmr", wantReply: "web:hi"},
-		{name: "keeps the relay path when a dev server exists", web: true, relay: true, path: "/_relay?token=x", wantReply: "relay:hi"},
+		{name: "keeps the relay path when a dev server exists", web: true, relay: true, path: "/_relay?machine=hub", wantReply: "relay:hi"},
 		{name: "refuses the relay path while nothing is mounted", web: true, path: "/_relay", wantCode: http.StatusNotFound},
 	}
 	for _, tt := range tests {

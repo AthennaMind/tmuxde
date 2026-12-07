@@ -1,5 +1,5 @@
 // Package hub is the browser side of tmuxde: the HTTP server, WebSocket
-// lifecycle, auth and throttle, origin checks, authorization rules, access
+// lifecycle, auth, origin checks, authorization rules, access
 // log, dictation client, headers and redirects.
 //
 // The hub reaches tmux, files and repositories only through node.Node. It
@@ -14,7 +14,7 @@
 //     code entry redirects and the dev proxy or static web app.
 //   - ws: the /_relay WebSocket. Origin check, caps, auth, rate limit,
 //     liveness, idle reaper, routing to the node and shutdown.
-//   - auth: token compare and per address auth backoff.
+//   - auth: constant time token compare.
 //   - conns: registry of open connections, caps and serial work queues.
 //   - accesslog: connect and disconnect lines in access.log.
 //   - useragent: short device labels from User-Agent.

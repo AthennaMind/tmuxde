@@ -5,6 +5,7 @@ import {
   type RepositoryClient,
   type RepositoryQuery,
 } from "@/features/repository/repositoryRequest";
+import { replaceRequest } from "./replaceRequest";
 
 type Result = Exclude<RepoResult, { kind: "error" }>;
 
@@ -22,26 +23,24 @@ export function useQuickOpenQuery(
     result?: Result;
     error?: string;
   }>();
-  const pending = useRef<Promise<unknown> | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), [client]);
   useEffect(() => {
     const [request] = JSON.parse(key) as [RepositoryQuery | null, number];
     if (!client || !request) return;
     let stale = false;
-    const timer = setTimeout(async () => {
-      // Let the current scan finish, then send only the latest query.
-      // Aborting a browser listener cannot stop a remote filesystem scan.
-      await pending.current;
-      if (stale) return;
-      const controller = new AbortController();
-      active.current = controller;
-      pending.current = repositoryRequest(client, request, controller.signal)
-        .then((result) => {
-          if (!stale && !controller.signal.aborted) setState({ key, client, result });
+    const timer = setTimeout(() => {
+      // Send the latest query at once. The machine cancels the older scan
+      // of this connection, and its answer is dropped here.
+      const { signal, result } = replaceRequest(active, (abort) =>
+        repositoryRequest(client, request, abort),
+      );
+      result
+        .then((answer) => {
+          if (!stale && !signal.aborted) setState({ key, client, result: answer });
         })
         .catch((error: unknown) => {
-          if (!stale && !controller.signal.aborted)
+          if (!stale && !signal.aborted)
             setState({
               key,
               client,

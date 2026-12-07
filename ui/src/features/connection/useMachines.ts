@@ -4,9 +4,9 @@ import {
   resetPreviews,
 } from "@/features/panes/terminalPreviewStore";
 import { useEffect } from "react";
-import { MachineListSchema } from "@/protocol/machines";
+import { hubRequest } from "./hubSocket";
 import { RelayClient } from "./wsClient";
-import { resolveRelayHttpBase, resolveRelayWsUrl } from "./relayUrl";
+import { resolveRelayWsUrl } from "./relayUrl";
 import { findRenames } from "@/features/session/sessionLifecycle";
 import { isMachineTab, useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { useMachineStore } from "./machineStore";
@@ -17,7 +17,14 @@ import {
   terminalSearchDisconnected,
 } from "@/features/palette/terminalSearchStore";
 
-/** Read-only subscriptions keep every machine live without attaching a PTY. */
+/** How often the machine inventory is read again. */
+const INVENTORY_POLL_MS = 5000;
+
+/**
+ * Read-only subscriptions keep every machine live without attaching a PTY.
+ * The inventory comes from the hub socket with `machines:list`, read again
+ * every five seconds, also while every agent is offline.
+ */
 export function useMachines(token: string) {
   useEffect(() => {
     if (!token) return;
@@ -33,6 +40,7 @@ export function useMachines(token: string) {
           new RelayClient({
             url: resolveRelayWsUrl(id),
             token,
+            machineId: id,
             onStatusChange: (status) => {
               useMachineStore.getState().update(id, { status });
               previewConnectionChanged(id);
@@ -100,14 +108,10 @@ export function useMachines(token: string) {
 
     const load = async () => {
       try {
-        // oxlint-disable-next-line no-restricted-globals -- sanctioned machine inventory request.
-        const response = await fetch(`${resolveRelayHttpBase()}/machines`, {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) throw new Error("Machine inventory unavailable");
-        const machines = MachineListSchema.parse(await response.json());
+        const { machines } = await hubRequest(
+          { op: "machines:list" },
+          { signal: controller.signal },
+        );
         if (controller.signal.aborted) return;
         useMachineStore.setState({ machines, loaded: true, error: false });
         for (const [id] of clients) {
@@ -133,7 +137,7 @@ export function useMachines(token: string) {
       } catch {
         if (!controller.signal.aborted) useMachineStore.setState({ error: true });
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(load, 5000);
+        if (!controller.signal.aborted) timer = setTimeout(load, INVENTORY_POLL_MS);
       }
     };
     void load();

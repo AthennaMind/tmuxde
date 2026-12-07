@@ -20,7 +20,7 @@ func TestDecodeAuthGroupErrors(t *testing.T) {
 		{"success null capabilities", `{"type":"auth:success","serverVersion":"1","capabilities":null}`, "capabilities: must not be null"},
 		{"success null features", `{"type":"auth:success","serverVersion":"1","features":null}`, "features: must not be null"},
 		{"success null feature", `{"type":"auth:success","serverVersion":"1","features":["a",null]}`, "features[1]: must not be null"},
-		{"failure no reason", `{"type":"auth:failure"}`, "reason: required"},
+		{"failure is gone", `{"type":"auth:failure","reason":"x"}`, `unknown message type: "auth:failure"`},
 		{"pong no timestamp", `{"type":"pong"}`, "timestamp: required"},
 		{"error no message", `{"type":"error","code":"X"}`, "message: required"},
 		{"info no uptime", `{"type":"server:info","hostname":"h","platform":"linux"}`, "uptime: required"},
@@ -29,7 +29,7 @@ func TestDecodeAuthGroupErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := Decode([]byte(tt.input))
-			if !errors.Is(err, protocol.ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
+			if !errors.Is(err, protocol.ErrInvalid) && !errors.Is(err, protocol.ErrUnknownType) || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("error %v, want %q", err, tt.wantErr)
 			}
 		})
@@ -80,7 +80,6 @@ func TestEncodeAuthGroup(t *testing.T) {
 func TestEncodeRefusesInvalid(t *testing.T) {
 	for _, msg := range []Message{
 		&Pong{},
-		&AuthFailure{Type: "auth:fail"},
 		&AuthSuccess{Type: "auth:success", Capabilities: &Capabilities{Files: "everything"}},
 	} {
 		if _, err := Encode(msg); !errors.Is(err, protocol.ErrInvalid) {

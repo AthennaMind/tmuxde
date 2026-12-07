@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { UpdateComponentSchema } from "./updates";
 
-/** Authenticated GET /machines response. Credentials never enter this schema. */
+/**
+ * One machine of the `machines:list` hub request. Credentials never enter
+ * this schema.
+ */
 export const MachineInfoSchema = z.object({
   update: UpdateComponentSchema.optional(),
   id: z.string().regex(/^[a-zA-Z0-9_-]+$/),

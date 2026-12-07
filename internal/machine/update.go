@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"tmuxde/internal/seal"
 	"tmuxde/internal/update"
 )
 
@@ -24,6 +25,10 @@ type updateReply struct {
 	Result   update.Result `json:"result"`
 	NotFound bool          `json:"notFound,omitempty"`
 }
+
+// outdatedReason is the update state of a machine whose agent speaks an
+// older protocol than the hub.
+const outdatedReason = "Agent is older than this server and cannot connect. Upgrade it by hand and reissue its credential"
 
 type updateTarget struct {
 	hub  *Hub
@@ -54,6 +59,11 @@ func (t *updateTarget) Info(_ context.Context) update.Component {
 		Name:   t.name,
 		Kind:   "agent",
 		Reason: "Agent offline",
+	}
+	if t.hub.links[t.id] == nil && t.hub.isOutdated(t.id) {
+		// The agent tries to connect with an older protocol. In-app update
+		// cannot reach it, so the reason says what to do instead.
+		info.Reason = outdatedReason
 	}
 	if link := t.hub.links[t.id]; link != nil {
 		info.Name = link.info.Name
@@ -87,11 +97,18 @@ func (t *updateTarget) request(ctx context.Context, request updateRequest) (upda
 		return update.Result{}, err
 	}
 	defer stream.close()
-	if err := writeJSON(ctx, stream.ws, request); err != nil {
+	// Both directions are sealed with keys from the control link and the
+	// ticket, archive chunks included. The agent is the initiator.
+	sess, err := link.sess.StreamSession(stream.ticket)
+	if err != nil {
+		return update.Result{}, err
+	}
+	defer sess.Close()
+	if err := writeSealed(ctx, stream.ws, sess, request); err != nil {
 		return update.Result{}, err
 	}
 	var reply updateReply
-	if err := readJSON(ctx, stream.ws, &reply); err != nil {
+	if err := readSealed(ctx, stream.ws, sess, &reply); err != nil {
 		return update.Result{}, err
 	}
 	if reply.Error != "" {
@@ -111,7 +128,9 @@ func (t *updateTarget) request(ctx context.Context, request updateRequest) (upda
 			n, err := archive.Read(buffer)
 			if n > 0 {
 				writeCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-				writeErr := stream.ws.Write(writeCtx, websocket.MessageBinary, buffer[:n])
+				writeErr := sess.SealTo(buffer[:n], func(frame []byte) error {
+					return stream.ws.Write(writeCtx, websocket.MessageBinary, frame)
+				})
 				cancel()
 				if writeErr != nil {
 					return update.Result{}, writeErr
@@ -124,7 +143,7 @@ func (t *updateTarget) request(ctx context.Context, request updateRequest) (upda
 				return update.Result{}, err
 			}
 		}
-		if err := readJSON(ctx, stream.ws, &reply); err != nil {
+		if err := readSealed(ctx, stream.ws, sess, &reply); err != nil {
 			return update.Result{}, err
 		}
 	}
@@ -153,15 +172,17 @@ func (t *updateTarget) Cancel(ctx context.Context, id string) error {
 	return err
 }
 
-func (a *Agent) serveUpdate(ctx context.Context, c *websocket.Conn) {
+// serveUpdate answers one update stream. s seals it both ways. A request
+// holds at most 2 MiB, the hub to agent plaintext limit.
+func (a *Agent) serveUpdate(ctx context.Context, c *websocket.Conn, s *seal.Session) {
 	if a.Updater == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
-	c.SetReadLimit(8 << 20)
+	c.SetReadLimit(seal.MaxFrameSize)
 	var request updateRequest
-	if err := readJSON(ctx, c, &request); err != nil {
+	if err := readSealed(ctx, c, s, &request); err != nil {
 		return
 	}
 	reply := updateReply{}
@@ -182,16 +203,21 @@ func (a *Agent) serveUpdate(ctx context.Context, c *websocket.Conn) {
 		}
 		defer os.Remove(archive.Name())
 		defer archive.Close()
-		if err := writeJSON(ctx, c, reply); err != nil {
+		if err := writeSealed(ctx, c, s, reply); err != nil {
 			return
 		}
-		c.SetReadLimit(chunkSize)
+		c.SetReadLimit(chunkSize + seal.Overhead)
 		remaining := request.Package.Asset.Size
 		for remaining > 0 {
 			readCtx, stop := context.WithTimeout(ctx, operationTimeout)
-			typ, bytes, readErr := c.Read(readCtx)
+			frame, readErr := readBinary(readCtx, c)
 			stop()
-			if readErr != nil || typ != websocket.MessageBinary || len(bytes) == 0 || int64(len(bytes)) > remaining {
+			if readErr != nil {
+				return
+			}
+			// Archive bytes may end in zeros, so they are opened raw.
+			bytes, openErr := s.OpenRaw(frame)
+			if openErr != nil || len(bytes) == 0 || int64(len(bytes)) > remaining {
 				return
 			}
 			if _, err := archive.Write(bytes); err != nil {
@@ -214,5 +240,5 @@ func (a *Agent) serveUpdate(ctx context.Context, c *websocket.Conn) {
 		reply.Error = err.Error()
 		reply.NotFound = errors.Is(err, os.ErrNotExist)
 	}
-	_ = writeJSON(ctx, c, reply)
+	_ = writeSealed(ctx, c, s, reply)
 }

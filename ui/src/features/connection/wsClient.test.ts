@@ -1,153 +1,305 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { ClientMessage, ServerMessage } from "@/protocol";
-import { RelayClient } from "./wsClient";
+import type { ServerMessage } from "@/protocol";
+import { Keystore, memoryBackend } from "@/features/e2ee/keystore";
+import { machineTrust, notePinChanged, useTrustStore } from "@/features/e2ee/machineTrust";
+import { PeerTransport, type TestPeerOptions } from "@/features/e2ee/sealTestPeer";
+import { deviceIdHex, generateKeyPair } from "@/features/e2ee/xwing";
+import { Alert } from "@/features/e2ee/frame";
+import { RelayClient, type StopReason } from "./wsClient";
 
 /**
- * Minimal WebSocket stand-in. Tests drive the lifecycle explicitly (open, auth,
- * close) so reconnect behaviour is deterministic — no timers, no real sockets.
+ * Each socket is a PeerTransport whose TestPeer plays hub and node with
+ * real handshakes. Tests open sockets by hand and wait for the async crypto
+ * on real event loop turns. Timers are fake, so backoff and pings move only
+ * when a test advances them.
  */
-class FakeSocket {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSING = 2;
-  static readonly CLOSED = 3;
 
-  static instances: FakeSocket[] = [];
+const TOKEN = "t0ken";
+let peerOptions: TestPeerOptions;
+let keystore: Keystore;
 
-  readyState = FakeSocket.CONNECTING;
-  sent: string[] = [];
-  closed = false;
+const latest = () => PeerTransport.instances[PeerTransport.instances.length - 1]!;
+const peer = () => latest().peer!;
 
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-
-  constructor(public url: string) {
-    FakeSocket.instances.push(this);
+async function settle(check: () => boolean): Promise<void> {
+  for (let i = 0; i < 5000; i++) {
+    if (check()) return;
+    await new Promise((resolve) => setImmediate(resolve));
   }
-
-  send(data: string) {
-    this.sent.push(data);
-  }
-
-  close() {
-    this.closed = true;
-    this.readyState = FakeSocket.CLOSED;
-    this.onclose?.();
-  }
-
-  /** Complete the handshake and the relay's auth exchange. */
-  authenticate() {
-    this.readyState = FakeSocket.OPEN;
-    this.onopen?.();
-    this.deliver({ type: "auth:success", serverVersion: "test" });
-  }
-
-  deliver(msg: ServerMessage) {
-    this.onmessage?.({ data: JSON.stringify(msg) });
-  }
-
-  parsed(): ClientMessage[] {
-    return this.sent.map((raw) => JSON.parse(raw) as ClientMessage);
-  }
-
-  typesSent(): string[] {
-    return this.parsed().map((m) => m.type);
-  }
+  throw new Error("condition not met in time");
 }
 
-const latest = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
+/** Lets in-flight crypto and frames finish. */
+async function drain(): Promise<void> {
+  for (let i = 0; i < 50; i++) await new Promise((resolve) => setImmediate(resolve));
+  await latest().peer?.idle();
+  for (let i = 0; i < 50; i++) await new Promise((resolve) => setImmediate(resolve));
+}
 
-function makeClient(overrides: { onMessageDropped?: (n: number) => void } = {}) {
-  return new RelayClient({
-    url: "ws://relay.test/_relay",
-    token: "t0ken",
+type Options = ConstructorParameters<typeof RelayClient>[0];
+const clients: RelayClient[] = [];
+
+function makeClient(overrides: Partial<Options> = {}) {
+  const client = new RelayClient({
+    token: TOKEN,
+    machineId: "alpha",
+    keystore,
+    transport: () => new PeerTransport(() => peerOptions),
     ...overrides,
   });
+  clients.push(client);
+  return client;
 }
 
-beforeEach(() => {
-  FakeSocket.instances = [];
-  vi.stubGlobal("WebSocket", FakeSocket);
-  vi.useFakeTimers();
+async function openLatest(client: RelayClient): Promise<void> {
+  latest().open();
+  await settle(() => client.status === "connected");
+}
+
+/** Client messages the peer received on N, by type. */
+const nodeTypes = () => peer().types("node");
+
+beforeEach(async () => {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+  });
+  PeerTransport.instances = [];
+  useTrustStore.setState({ trust: {}, pinRevision: {} });
+  keystore = new Keystore(memoryBackend());
+  const node = await generateKeyPair();
+  await keystore.savePin("alpha", node.publicKey, "Alpha");
+  const device = await keystore.devicePublicKey();
+  peerOptions = {
+    authToken: TOKEN,
+    node,
+    devices: new Map([[await deviceIdHex(device), device]]),
+  };
 });
 
 afterEach(() => {
+  // Clients watch the pin store, so none may outlive its test.
+  for (const client of clients.splice(0)) client.disconnect();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
+});
+
+describe("sealed connect", () => {
+  it("is connected only once H and N are open and sends no token", async () => {
+    const statuses: string[] = [];
+    const messages: ServerMessage[] = [];
+    const client = makeClient({
+      onStatusChange: (status) => statuses.push(status),
+      onMessage: (msg) => messages.push(msg),
+    });
+    client.connect();
+    expect(client.status).toBe("connecting");
+    await openLatest(client);
+    expect(statuses).toEqual(["connecting", "connected"]);
+    // The node opens N once it has checked the browser confirm.
+    await settle(() => peer().nodeOpen);
+    // auth:success waited for N and kept its place before server:info.
+    expect(messages.map((m) => m.type)).toEqual(["auth:success", "server:info"]);
+    expect(machineTrust("alpha")).toBe("paired");
+    // Every frame is binary seal data. Nothing on the wire names the token.
+    const wire = peer()
+      .frames.map((frame) => new TextDecoder().decode(frame.bytes))
+      .join("");
+    expect(wire).not.toContain(TOKEN);
+    client.disconnect();
+  });
+
+  it("routes messages by type and measures latency over H", async () => {
+    const client = makeClient();
+    client.connect();
+    await openLatest(client);
+    client.send({ type: "session:list" });
+    vi.advanceTimersByTime(10_000);
+    await drain();
+    expect(peer().types("node")).toEqual(["session:list"]);
+    expect(peer().types("hub")).toEqual(["ping"]);
+    await settle(() => client.latency !== null);
+    client.disconnect();
+  });
+
+  it("runs H only for machine hub", async () => {
+    const client = makeClient({ machineId: "hub" });
+    client.connect();
+    await openLatest(client);
+    expect(peer().frames.every((frame) => frame.channel === 0)).toBe(true);
+    client.disconnect();
+  });
+});
+
+describe("terminal states", () => {
+  it("stops on a bad token without reconnecting", async () => {
+    peerOptions.authToken = "other";
+    const stops: StopReason[] = [];
+    const client = makeClient({ onStop: (reason) => stops.push(reason) });
+    client.connect();
+    latest().open();
+    await settle(() => client.status === "disconnected");
+    expect(stops).toEqual(["auth"]);
+    expect(client.stopReason).toBe("auth");
+    vi.advanceTimersByTime(120_000);
+    client.reconnectNow();
+    expect(PeerTransport.instances).toHaveLength(1);
+  });
+
+  it("stops unpaired without an N hello and comes back after pairing", async () => {
+    await keystore.forgetPin("alpha");
+    const client = makeClient();
+    client.connect();
+    latest().open();
+    await settle(() => client.stopReason !== null);
+    await drain();
+    expect(client.stopReason).toBe("unpaired");
+    expect(client.status).toBe("disconnected");
+    expect(machineTrust("alpha")).toBe("unpaired");
+    expect(peer().frames.some((frame) => frame.channel === 1)).toBe(false);
+    vi.advanceTimersByTime(120_000);
+    expect(PeerTransport.instances).toHaveLength(1);
+
+    // Pairing stores the pin and bumps the revision.
+    await keystore.savePin("alpha", peerOptions.node!.publicKey, "Alpha");
+    notePinChanged("alpha", "paired");
+    expect(PeerTransport.instances).toHaveLength(2);
+    await openLatest(client);
+    expect(machineTrust("alpha")).toBe("paired");
+    client.disconnect();
+  });
+
+  it("stops on unknown device and on a changed node key", async () => {
+    const stranger = await generateKeyPair();
+    peerOptions.devices = new Map([[await deviceIdHex(stranger.publicKey), stranger.publicKey]]);
+    const client = makeClient();
+    client.connect();
+    latest().open();
+    await settle(() => client.stopReason !== null);
+    expect(client.stopReason).toBe("unknown-device");
+    expect(machineTrust("alpha")).toBe("unknown-device");
+    // A trust stop never deletes the pin.
+    expect(await keystore.pin("alpha")).toBeDefined();
+
+    peerOptions.node = stranger;
+    const other = makeClient();
+    other.connect();
+    latest().open();
+    await settle(() => other.stopReason !== null);
+    expect(other.stopReason).toBe("key-changed");
+    expect(machineTrust("alpha")).toBe("key-changed");
+    vi.advanceTimersByTime(120_000);
+    expect(PeerTransport.instances).toHaveLength(2);
+  });
+
+  it("stops on a version alert", async () => {
+    peerOptions.hubAlert = Alert.version;
+    const client = makeClient();
+    client.connect();
+    latest().open();
+    await settle(() => client.stopReason !== null);
+    expect(client.stopReason).toBe("version");
+  });
+
+  it("retries busy with backoff, and stops a transfer socket", async () => {
+    peerOptions.hubAlert = Alert.busy;
+    const client = makeClient();
+    client.connect();
+    latest().open();
+    await settle(() => client.status === "reconnecting");
+    expect(client.stopReason).toBeNull();
+    vi.advanceTimersByTime(1000);
+    expect(PeerTransport.instances).toHaveLength(2);
+    client.disconnect();
+
+    const transfer = makeClient({ reconnect: false });
+    transfer.connect();
+    latest().open();
+    await settle(() => transfer.stopReason !== null);
+    expect(transfer.stopReason).toBe("busy");
+  });
+});
+
+describe("channel rules", () => {
+  it("closes and reconnects when a hub type arrives on N", async () => {
+    const client = makeClient();
+    const messages: ServerMessage[] = [];
+    client.onMessage((msg) => messages.push(msg));
+    client.connect();
+    await openLatest(client);
+    await peer().sendNode({ type: "settings:changed", name: "settings", etag: "x" });
+    await settle(() => client.status === "reconnecting");
+    expect(messages.some((m) => m.type === "settings:changed")).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(PeerTransport.instances).toHaveLength(2);
+    client.disconnect();
+  });
+
+  it("closes on a text frame", async () => {
+    const client = makeClient();
+    client.connect();
+    await openLatest(client);
+    latest().deliverText('{"type":"pong","timestamp":1}');
+    await settle(() => client.status === "reconnecting");
+    client.disconnect();
+  });
 });
 
 describe("disconnect", () => {
-  it("detaches handlers so the orphaned socket can't clobber the new status", () => {
+  it("detaches handlers so the orphaned socket can't clobber the new status", async () => {
     const client = makeClient();
     client.connect();
     const first = latest();
-    first.authenticate();
-    expect(client.status).toBe("connected");
+    await openLatest(client);
 
     // The header's Reconnect button is exactly this pair of calls.
     client.disconnect();
     client.connect();
     const second = latest();
-    second.authenticate();
+    await openLatest(client);
 
     expect(second).not.toBe(first);
+    // A late server close of the old socket is inert.
+    first.serverClose();
+    await drain();
     expect(client.status).toBe("connected");
-  });
-
-  it("survives the old socket firing onclose late", () => {
-    const client = makeClient();
-    client.connect();
-    const first = latest();
-    first.authenticate();
-
     client.disconnect();
-    client.connect();
-    latest().authenticate();
-
-    // A real browser can deliver the orphan's close event after the new socket
-    // is already up. With handlers detached this is inert.
-    first.onclose?.();
-    expect(client.status).toBe("connected");
   });
 });
 
 describe("suspend", () => {
-  it("waits while offline and comes back on reconnectNow", () => {
+  it("waits while offline and comes back on reconnectNow", async () => {
     const client = makeClient();
     client.connect();
     const first = latest();
-    first.authenticate();
+    await openLatest(client);
 
     client.suspend();
     expect(client.status).toBe("disconnected");
     expect(first.closed).toBe(true);
     // No backoff ladder runs against a network that is gone.
     vi.advanceTimersByTime(60_000);
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(PeerTransport.instances).toHaveLength(1);
 
     client.reconnectNow();
-    latest().authenticate();
-    expect(FakeSocket.instances).toHaveLength(2);
-    expect(client.status).toBe("connected");
+    await openLatest(client);
+    expect(PeerTransport.instances).toHaveLength(2);
+    client.disconnect();
   });
 
-  it("does not revive a client closed on purpose", () => {
+  it("does not revive a client closed on purpose", async () => {
     const client = makeClient();
     client.connect();
-    latest().authenticate();
+    await openLatest(client);
 
     client.disconnect();
     client.suspend();
     client.reconnectNow();
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(PeerTransport.instances).toHaveLength(1);
     expect(client.status).toBe("disconnected");
   });
 });
 
 describe("queue policy", () => {
-  it("never replays mutations after machine disconnect", () => {
+  it("never replays mutations after machine disconnect", async () => {
     const client = makeClient();
     client.send({ type: "session:create", name: "dev" });
     client.send({ type: "session:kill", name: "dev" });
@@ -157,14 +309,16 @@ describe("queue policy", () => {
     client.send({ type: "pane:join", id: "%1", windowId: "@2", direction: "h" });
     client.send({ type: "pane:break", id: "%1" });
     client.connect();
-    latest().authenticate();
-    expect(latest().typesSent()).toEqual(["auth"]);
+    await openLatest(client);
+    await drain();
+    expect(nodeTypes()).toEqual([]);
+    client.disconnect();
   });
 
-  it("never replays input typed while disconnected", () => {
+  it("never replays input typed while disconnected", async () => {
     const client = makeClient();
     client.connect();
-    latest().authenticate();
+    await openLatest(client);
 
     client.disconnect();
     client.send({ type: "terminal:input", data: "rm -rf /\r" });
@@ -178,24 +332,29 @@ describe("queue policy", () => {
     });
 
     client.connect();
-    const socket = latest();
-    socket.authenticate();
+    await openLatest(client);
+    await drain();
 
-    // Only the auth frame — the ghost keystrokes are gone, which is what makes
-    // the "input paused" banner truthful.
-    expect(socket.typesSent()).toEqual(["auth"]);
+    // The ghost keystrokes are gone, which is what makes the "input
+    // paused" banner truthful.
+    expect(nodeTypes()).toEqual([]);
+    client.disconnect();
   });
 
-  it("replays idempotent reads once connected", () => {
+  it("replays idempotent reads once connected, after the handshakes", async () => {
     const client = makeClient();
     client.send({ type: "session:list" });
     client.send({ type: "file:list", path: "/home" });
 
     client.connect();
-    const socket = latest();
-    socket.authenticate();
+    latest().open();
+    // Still in the handshakes: reads wait.
+    client.send({ type: "file:stat", path: "/home" });
+    await settle(() => client.status === "connected");
+    await drain();
 
-    expect(socket.typesSent()).toEqual(["auth", "session:list", "file:list"]);
+    expect(nodeTypes()).toEqual(["session:list", "file:list", "file:stat"]);
+    client.disconnect();
   });
 
   it("reports the number actually dropped, not the queue length", () => {
@@ -211,120 +370,89 @@ describe("queue policy", () => {
 });
 
 describe("reconnect", () => {
-  it("sends no session:attach of its own", () => {
+  it("sends no session:attach of its own", async () => {
     // Attach is re-driven by TerminalView's status effect. A queued attach
     // flushed here would race it and respawn the PTY twice.
     const client = makeClient();
     client.connect();
-    latest().authenticate();
+    await openLatest(client);
 
-    client.send({
-      type: "session:attach",
-      name: "work",
-      capture: true,
-      attachId: "a1",
-    });
-    expect(latest().typesSent()).toEqual(["auth", "session:attach"]);
+    client.send({ type: "session:attach", name: "work", capture: true, attachId: "a1" });
+    await drain();
+    expect(nodeTypes()).toEqual(["session:attach"]);
 
     // Drop the connection and let the backoff timer reconnect.
-    latest().close();
-    expect(client.status).toBe("reconnecting");
+    latest().serverClose();
+    await settle(() => client.status === "reconnecting");
     client.send({ type: "session:attach", name: "work", capture: true });
 
     vi.advanceTimersByTime(1000);
-    const reconnected = latest();
-    reconnected.authenticate();
+    await openLatest(client);
+    await drain();
 
-    expect(reconnected.typesSent()).toEqual(["auth"]);
-    expect(client.status).toBe("connected");
+    expect(nodeTypes()).toEqual([]);
+    client.disconnect();
   });
 
-  it("keeps a single ping interval across reconnects", () => {
+  it("keeps a single ping interval across reconnects", async () => {
     const client = makeClient();
     client.connect();
-    const first = latest();
-    first.authenticate();
-    // A duplicate auth:success on the same socket must not leak an interval.
-    first.deliver({ type: "auth:success", serverVersion: "test" });
+    await openLatest(client);
+    latest().serverClose();
+    await settle(() => client.status === "reconnecting");
+    vi.advanceTimersByTime(1000);
+    await openLatest(client);
 
-    first.sent.length = 0;
     vi.advanceTimersByTime(10_000);
-    expect(first.typesSent()).toEqual(["ping"]);
+    await drain();
+    expect(peer().types("hub")).toEqual(["ping"]);
+    client.disconnect();
   });
 });
 
 describe("zombie detection", () => {
-  const pong = (socket: FakeSocket) => {
-    const ping = socket
-      .parsed()
-      .filter((m) => m.type === "ping")
-      .at(-1);
-    if (ping?.type !== "ping") throw new Error("no ping sent");
-    socket.deliver({ type: "pong", timestamp: ping.timestamp });
-  };
-
-  it("keeps an answered socket when a hidden tab runs the timer late", () => {
+  it("drops a socket whose pings go unanswered", async () => {
     const client = makeClient();
     client.connect();
+    await openLatest(client);
+    // The peer stops answering: its frames never reach the client again.
     const socket = latest();
-    socket.authenticate();
-
-    for (let minute = 0; minute < 3; minute++) {
-      // Hidden tabs wake timers about once a minute. The clock moves on
-      // without the interval firing in between.
-      vi.setSystemTime(Date.now() + 60_000);
-      vi.advanceTimersByTime(10_000);
-      pong(socket);
-    }
-
-    expect(FakeSocket.instances).toHaveLength(1);
-    expect(socket.closed).toBe(false);
-    expect(client.status).toBe("connected");
-  });
-
-  it("drops a socket whose pings go unanswered", () => {
-    const client = makeClient();
-    client.connect();
-    const socket = latest();
-    socket.authenticate();
+    socket.peer!.closed = true;
 
     vi.advanceTimersByTime(30_000);
-    expect(socket.typesSent().filter((t) => t === "ping")).toHaveLength(3);
+    await drain();
     expect(socket.closed).toBe(false);
 
     vi.advanceTimersByTime(10_000);
     expect(socket.closed).toBe(true);
     expect(client.status).toBe("reconnecting");
+    client.disconnect();
   });
 
-  it("starts the clock again after a pong", () => {
+  it("keeps an answered socket", async () => {
     const client = makeClient();
     client.connect();
+    await openLatest(client);
     const socket = latest();
-    socket.authenticate();
-
-    vi.advanceTimersByTime(20_000);
-    pong(socket);
-    vi.advanceTimersByTime(30_000);
+    for (let round = 0; round < 6; round++) {
+      vi.advanceTimersByTime(10_000);
+      await drain();
+    }
     expect(socket.closed).toBe(false);
-    vi.advanceTimersByTime(10_000);
-    expect(socket.closed).toBe(true);
+    expect(client.status).toBe("connected");
+    client.disconnect();
   });
 });
 
 describe("transfer sockets", () => {
-  it("never reconnects after connection loss", () => {
-    const client = new RelayClient({
-      url: "ws://relay.test/_relay?machine=alpha",
-      token: "test",
-      reconnect: false,
-    });
+  it("never reconnects after connection loss", async () => {
+    const client = makeClient({ reconnect: false });
     client.connect();
-    latest().authenticate();
-    latest().close();
-    expect(client.status).toBe("disconnected");
+    await openLatest(client);
+    latest().serverClose();
+    await settle(() => client.status === "disconnected");
     vi.advanceTimersByTime(60_000);
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(PeerTransport.instances).toHaveLength(1);
     client.disconnect();
   });
 });

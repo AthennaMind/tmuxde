@@ -1,0 +1,14 @@
+[
+  {
+    "field": "fileId",
+    "message": { "type": "file:close" }
+  },
+  {
+    "field": "fileId",
+    "message": { "type": "file:close", "fileId": "9F86D081884C7D659A2FEAA0C55AD015" }
+  },
+  {
+    "field": "fileId",
+    "message": { "type": "file:close", "fileId": "9f86d081884c7d659a2feaa0c55ad01" }
+  }
+]

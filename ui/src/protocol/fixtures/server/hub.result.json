@@ -1,0 +1,243 @@
+[
+  {
+    "type": "hub:result",
+    "requestId": "hub-2",
+    "ok": true,
+    "result": {
+      "op": "machines:list",
+      "machines": [
+        {
+          "id": "local",
+          "name": "Central",
+          "online": true,
+          "hostname": "central",
+          "platform": "linux",
+          "defaultPath": "/home/user/projects",
+          "version": "v0.0.16",
+          "features": ["repo:watch", "terminal:focus"]
+        },
+        {
+          "update": {
+            "id": "laptop",
+            "name": "Laptop",
+            "kind": "agent",
+            "version": "v0.0.15",
+            "os": "darwin",
+            "arch": "arm64",
+            "reason": "",
+            "online": true,
+            "eligible": false,
+            "available": "",
+            "size": 0
+          },
+          "id": "laptop",
+          "name": "Laptop",
+          "online": true,
+          "hostname": "laptop.local",
+          "platform": "darwin",
+          "defaultPath": "/Users/me",
+          "version": "v0.0.15",
+          "features": []
+        },
+        {
+          "id": "ab0123456789",
+          "name": "Workstation",
+          "online": false,
+          "hostname": "",
+          "platform": "",
+          "defaultPath": "",
+          "version": "",
+          "features": []
+        }
+      ]
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-3",
+    "ok": true,
+    "result": {
+      "op": "document:get",
+      "name": "keybindings",
+      "text": "[]",
+      "etag": "\"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945\""
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-1",
+    "ok": true,
+    "result": {
+      "op": "document:put",
+      "name": "settings",
+      "etag": "\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\""
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-5",
+    "ok": true,
+    "result": {
+      "op": "updates:status",
+      "status": {
+        "components": [
+          {
+            "id": "server",
+            "name": "Server",
+            "kind": "server",
+            "version": "v0.0.15",
+            "os": "linux",
+            "arch": "amd64",
+            "reason": "",
+            "online": true,
+            "eligible": false,
+            "available": "",
+            "size": 0
+          }
+        ],
+        "snapshot": null,
+        "job": null
+      }
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-6",
+    "ok": true,
+    "result": {
+      "op": "updates:check",
+      "status": {
+        "components": [
+          {
+            "id": "server",
+            "name": "Server",
+            "kind": "server",
+            "version": "v0.0.15",
+            "os": "linux",
+            "arch": "amd64",
+            "reason": "",
+            "online": true,
+            "eligible": true,
+            "available": "v0.0.16",
+            "size": 9437184
+          }
+        ],
+        "snapshot": {
+          "id": "snap_2",
+          "checked": "2026-12-07T09:30:00Z",
+          "release": {
+            "id": 271828,
+            "tag_name": "v0.0.16",
+            "html_url": "https://github.com/AthennaMind/tmuxde/releases/tag/v0.0.16",
+            "published_at": "2026-12-06T18:00:00Z",
+            "draft": false,
+            "prerelease": false,
+            "assets": [
+              {
+                "id": 1001,
+                "name": "tmuxde_0.0.16_linux_amd64.tar.gz",
+                "size": 9437184,
+                "browser_download_url": "https://github.com/AthennaMind/tmuxde/releases/download/v0.0.16/tmuxde_0.0.16_linux_amd64.tar.gz",
+                "digest": "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+              }
+            ]
+          }
+        },
+        "job": null
+      }
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-7",
+    "ok": true,
+    "result": {
+      "op": "updates:start",
+      "job": {
+        "id": "install-1",
+        "snapshot": "snap_2",
+        "version": "v0.0.16",
+        "created": "2026-12-07T09:31:00Z",
+        "active": true,
+        "items": [
+          {
+            "component": {
+              "id": "server",
+              "name": "Server",
+              "kind": "server",
+              "version": "v0.0.15",
+              "os": "linux",
+              "arch": "amd64",
+              "reason": "",
+              "online": true,
+              "eligible": true,
+              "available": "v0.0.16",
+              "size": 9437184
+            },
+            "transaction": "8b1a9953c4611296a827abf8c47804d7",
+            "result": { "phase": "pending", "message": "" }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-8",
+    "ok": true,
+    "result": {
+      "op": "updates:job",
+      "job": {
+        "id": "install-1",
+        "snapshot": "snap_2",
+        "version": "v0.0.16",
+        "created": "2026-12-07T09:31:00Z",
+        "active": false,
+        "items": [
+          {
+            "component": {
+              "id": "server",
+              "name": "Server",
+              "kind": "server",
+              "version": "v0.0.15",
+              "os": "linux",
+              "arch": "amd64",
+              "reason": "",
+              "online": true,
+              "eligible": true,
+              "available": "v0.0.16",
+              "size": 9437184
+            },
+            "transaction": "8b1a9953c4611296a827abf8c47804d7",
+            "result": { "phase": "updated", "message": "" }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-9",
+    "ok": true,
+    "result": {
+      "op": "updates:cancel",
+      "status": { "components": [], "snapshot": null, "job": null }
+    }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-4",
+    "ok": false,
+    "error": { "code": "STALE", "message": "Document changed" }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-10",
+    "ok": true,
+    "result": {
+      "op": "file:ticket",
+      "ticket": "AAAAAGmxB3Yd8Wq4mL0zKp1nR2sT3uV4wX5yZ6aB7cD8eF9gH0iJ1kL2",
+      "expires": 1796694198000
+    }
+  }
+]

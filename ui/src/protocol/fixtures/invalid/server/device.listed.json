@@ -1,0 +1,41 @@
+[
+  { "field": "devices", "message": { "type": "device:listed" } },
+  {
+    "field": "devices[0].id",
+    "message": {
+      "type": "device:listed",
+      "devices": [
+        { "id": "xyz", "name": "Laptop", "added": "2026-12-07T10:15:00Z", "addedBy": "", "current": true }
+      ]
+    }
+  },
+  {
+    "field": "devices[0].name",
+    "message": {
+      "type": "device:listed",
+      "devices": [
+        {
+          "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968",
+          "name": "",
+          "added": "2026-12-07T10:15:00Z",
+          "addedBy": "",
+          "current": true
+        }
+      ]
+    }
+  },
+  {
+    "field": "devices[0].current",
+    "message": {
+      "type": "device:listed",
+      "devices": [
+        {
+          "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968",
+          "name": "Laptop",
+          "added": "2026-12-07T10:15:00Z",
+          "addedBy": ""
+        }
+      ]
+    }
+  }
+]

@@ -11,12 +11,21 @@ const MARKER = "TmuxDE-Desktop/";
  * it before first paint and sets `data-desktop-titlebar` on the root.
  */
 const OVERLAY_MARKER = "TitleBar/overlay";
+/** Added by apps that take `download-sealed`. Older apps drop that message. */
+const SEALED_MARKER = "Download/sealed";
 /** The app ignores messages without it. */
 const PREFIX = "tmuxde:";
 
 type ShellMessage =
   | { type: "open"; url: string }
-  | { type: "download"; url: string; name: string }
+  | {
+      type: "download-sealed";
+      url: string;
+      name: string;
+      key: string;
+      fileId: string;
+      size: number;
+    }
   | { type: "save"; name: string; text: string }
   | { type: "titlebar"; native: boolean }
   | { type: "change-server" }
@@ -32,10 +41,14 @@ export type DesktopState = {
   updates: boolean;
   /** Daily update checks. Off until the user turns them on. */
   autoUpdate: boolean;
+  /** Whether the app takes `download-sealed`. Older apps leave it out. */
+  downloadSealed?: boolean;
 };
 
 /** The app answers a state message with this event on window. */
 const STATE_EVENT = "tmuxde:desktop-state";
+/** The app sends this event on window when a sealed download ends. */
+const DOWNLOAD_EVENT = "tmuxde:desktop-download";
 
 type Bridge = { postMessage(text: string): void };
 
@@ -54,6 +67,15 @@ export function desktopVersion(userAgent = agent()): string | null {
   const at = userAgent.indexOf(MARKER);
   if (at === -1) return null;
   return userAgent.slice(at + MARKER.length).split(/\s/, 1)[0] || null;
+}
+
+/**
+ * Whether the app can save a sealed file. The app says so in its user
+ * agent. Old apps drop the message, so the UI asks for an update instead
+ * of sending it.
+ */
+export function supportsSealedDownload(userAgent = agent()): boolean {
+  return userAgent.includes(MARKER) && userAgent.includes(SEALED_MARKER);
 }
 
 /** Whether the app hides its native title bar and the UI draws that row. */
@@ -144,12 +166,50 @@ export function openInShell(url: string): boolean {
   return post({ type: "open", url });
 }
 
+/** A sealed file for the app to save. */
+export interface SealedDownload {
+  /** Sealed `/file` URL with machine, file ID and ticket. */
+  url: string;
+  /** File name to suggest. */
+  name: string;
+  /** File key, standard base64 of 32 bytes. */
+  key: string;
+  /** File ID, 32 lower case hex characters. */
+  fileId: string;
+  /** Plaintext size in bytes. */
+  size: number;
+}
+
 /**
- * Lets the app download a `/file` URL into a file the user picks. The URL
- * must carry its own ticket, since the app sends no bearer header.
+ * Lets the app save a sealed file into a file the user picks. The app
+ * fetches the sealed bytes and opens them with the key. Check
+ * `supportsSealedDownload` first. False outside the app. The end of the
+ * download arrives through onDesktopDownload.
  */
-export function downloadInShell(url: string, name: string): boolean {
-  return post({ type: "download", url, name });
+export function downloadSealedInShell(file: SealedDownload): boolean {
+  const { url, name, key, fileId, size } = file;
+  return post({ type: "download-sealed", url, name, key, fileId, size });
+}
+
+/** How a sealed download in the app ended. */
+export type DesktopDownloadStatus = "saved" | "failed" | "cancelled";
+
+/** Calls listener with the file ID and status of each finished download. */
+export function onDesktopDownload(
+  listener: (fileId: string, status: DesktopDownloadStatus) => void,
+  target: Window = window,
+): () => void {
+  const onDone = (event: Event) => {
+    const detail: unknown = (event as CustomEvent).detail;
+    if (typeof detail !== "object" || detail === null) return;
+    const { fileId, status } = detail as Record<string, unknown>;
+    if (typeof fileId !== "string") return;
+    if (status === "saved" || status === "failed" || status === "cancelled") {
+      listener(fileId, status);
+    }
+  };
+  target.addEventListener(DOWNLOAD_EVENT, onDone);
+  return () => target.removeEventListener(DOWNLOAD_EVENT, onDone);
 }
 
 /** Lets the app save text into a file the user picks. */

@@ -1,54 +1,35 @@
 package filehttp
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
-	"net/http"
 	"time"
+
+	"tmuxde/internal/hub/ws"
+	"tmuxde/internal/protocol"
+	"tmuxde/internal/protocol/client"
+	"tmuxde/internal/protocol/server"
 )
 
-// TicketPath answers POST with a ticket for one file. A media element
-// cannot send the bearer header, so <video>, <audio> and a PDF frame load
-// /file with the ticket in the query instead. A ticket names one machine
-// and path and expires after TicketTTL, so a copy in a proxy log opens
-// one file for a few minutes, never the hub.
-const TicketPath = Path + "/ticket"
+// TicketTTL is how long a ticket opens /file. A media element cannot send
+// headers, so the ticket rides in the query. It names one machine, never a
+// file, and works for any file ID on that machine until it expires. The
+// browser asks for a new one on 403.
+const TicketTTL = 10 * time.Minute
 
-// TicketTTL is how long a ticket opens its file. Playback that outlives it
-// gets a network error, and the browser asks for a new ticket.
-const TicketTTL = 15 * time.Minute
-
-// ticketBodyLimit caps the request body. A path is never that long.
-const ticketBodyLimit = 64 << 10
-
-// ticketBytes is the decoded size: 8 bytes of expiry and a SHA-256 MAC.
+// ticketBytes is the decoded size: 8 bytes of expiry in Unix seconds and
+// a SHA-256 MAC.
 const ticketBytes = 8 + sha256.Size
 
-// Bodies of the ticket route.
-const (
-	bodyMethod     = "Method not allowed"
-	bodyBadRequest = "Invalid request"
-)
-
-type ticketRequest struct {
-	Path string `json:"path"`
-	// Machine is the id the /file request will carry. Empty means local.
-	Machine string `json:"machine"`
-}
-
-// ticketResponse is the JSON answer. ExpiresIn is in seconds, so the
-// browser clock does not matter.
-type ticketResponse struct {
-	Ticket    string `json:"ticket"`
-	ExpiresIn int64  `json:"expiresIn"`
-}
+// ticketLabel separates ticket MACs from any other use of the key.
+const ticketLabel = "tmuxde file ticket"
 
 // newTicketKey draws the signing key. It lives as long as the process, so
-// a restart voids every ticket and the browser asks for a new one.
+// a restart voids every ticket.
 func newTicketKey() []byte {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -57,63 +38,49 @@ func newTicketKey() []byte {
 	return key
 }
 
-// ticket serves POST /file/ticket. Only the bearer header authorizes it.
-// A ticket cannot mint another, and neither can the deprecated query token.
-func (h *handler) ticket(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		writeText(w, http.StatusMethodNotAllowed, bodyMethod)
-		return
-	}
-	bearer, ok := bearerToken(r)
-	if !ok || !h.tokenOK(bearer) {
-		writeText(w, http.StatusUnauthorized, bodyUnauthorized)
-		return
-	}
-	var req ticketRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, ticketBodyLimit)).Decode(&req); err != nil {
-		writeText(w, http.StatusBadRequest, bodyBadRequest)
-		return
-	}
-	if req.Path == "" {
-		writeText(w, http.StatusBadRequest, bodyMissingPath)
-		return
-	}
-	hdr := w.Header()
-	hdr.Set("Content-Type", "application/json")
-	hdr.Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(ticketResponse{
-		Ticket:    h.mint(h.now().Add(TicketTTL), req.Machine, req.Path),
-		ExpiresIn: int64(TicketTTL / time.Second),
-	})
+// Ops returns the file:ticket hub request. Only a socket that passed the
+// hub handshake reaches it, so a ticket proves AUTH_TOKEN.
+func (h *Handler) Ops() map[string]ws.Op {
+	return map[string]ws.Op{protocol.HubOpFileTicket: {Run: h.runTicket}}
 }
 
-// mint signs an expiry for one machine and path.
-func (h *handler) mint(exp time.Time, machine, path string) string {
+func (h *Handler) runTicket(_ context.Context, req *client.HubRequest) (*server.HubOutcome, error) {
+	if req.Machine == nil || !protocol.MachineIDPattern.MatchString(*req.Machine) {
+		return nil, server.NewHubError(server.HubCodeInvalidRequest, "machine is required")
+	}
+	ticket, expires := h.Ticket(*req.Machine)
+	return &server.HubOutcome{Op: protocol.HubOpFileTicket, Ticket: ticket, Expires: expires.UnixMilli()}, nil
+}
+
+// Ticket mints a ticket for machine and returns it with its expiry.
+func (h *Handler) Ticket(machine string) (string, time.Time) {
+	exp := h.now().Add(TicketTTL).Truncate(time.Second)
 	buf := make([]byte, ticketBytes)
 	binary.BigEndian.PutUint64(buf[:8], uint64(exp.Unix()))
-	copy(buf[8:], h.sign(buf[:8], machine, path))
-	return base64.RawURLEncoding.EncodeToString(buf)
+	copy(buf[8:], h.sign(buf[:8], machine))
+	return base64.RawURLEncoding.EncodeToString(buf), exp
 }
 
-// sign is the MAC over expiry, machine and path. A NUL separates the two
-// names. Machine ids are alphanumeric, so the split is unambiguous.
-func (h *handler) sign(exp []byte, machine, path string) []byte {
+// sign is the MAC over the label, the expiry and the machine ID.
+func (h *Handler) sign(exp []byte, machine string) []byte {
 	mac := hmac.New(sha256.New, h.ticketKey)
+	mac.Write([]byte(ticketLabel))
 	mac.Write(exp)
 	mac.Write([]byte(machine))
-	mac.Write([]byte{0})
-	mac.Write([]byte(path))
 	return mac.Sum(nil)
 }
 
-// ticketOK reports whether ticket opens path on machine now.
-func (h *handler) ticketOK(ticket, machine, path string) bool {
-	raw, err := base64.RawURLEncoding.DecodeString(ticket)
+// ticketOK reports whether ticket opens machine now.
+func (h *Handler) ticketOK(ticket, machine string) bool {
+	if ticket == "" || machine == "" {
+		return false
+	}
+	// Strict refuses a second spelling of the same bytes.
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(ticket)
 	if err != nil || len(raw) != ticketBytes {
 		return false
 	}
-	if !hmac.Equal(raw[8:], h.sign(raw[:8], machine, path)) {
+	if !hmac.Equal(raw[8:], h.sign(raw[:8], machine)) {
 		return false
 	}
 	exp := time.Unix(int64(binary.BigEndian.Uint64(raw[:8])), 0)

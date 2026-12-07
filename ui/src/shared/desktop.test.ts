@@ -4,17 +4,19 @@ import {
   checkForUpdatesInShell,
   type DesktopState,
   desktopVersion,
-  downloadInShell,
+  downloadSealedInShell,
   hasOverlayTitleBar,
   installDesktopWindowDrag,
   isDesktopShell,
   leavesWindow,
+  onDesktopDownload,
   onDesktopState,
   openInShell,
   requestDesktopState,
   saveInShell,
   setAutoUpdateInShell,
   setNativeTitleBar,
+  supportsSealedDownload,
 } from "./desktop";
 
 const ORIGIN = "https://tmuxde.example.com";
@@ -63,7 +65,7 @@ describe("desktop links", () => {
   });
 
   it("leaves downloads and other schemes alone", () => {
-    expect(leavesWindow(anchor("/file?path=a", { download: true }), click, ORIGIN)).toBeNull();
+    expect(leavesWindow(anchor("/export.json", { download: true }), click, ORIGIN)).toBeNull();
     expect(leavesWindow(anchor("mailto:a@example.com"), click, ORIGIN)).toBeNull();
     expect(leavesWindow(anchor("blob:https://tmuxde.example.com/x"), click, ORIGIN)).toBeNull();
   });
@@ -81,7 +83,15 @@ describe("desktop bridge", () => {
     const postMessage = stubShell(DESKTOP_AGENT);
     expect(isDesktopShell()).toBe(true);
     expect(openInShell("https://github.com/")).toBe(true);
-    expect(downloadInShell(`${ORIGIN}/file?path=a&ticket=t`, "a.txt")).toBe(true);
+    expect(
+      downloadSealedInShell({
+        size: 3,
+        fileId: "00112233445566778899aabbccddeeff",
+        key: "a2V5",
+        name: "a.txt",
+        url: `${ORIGIN}/file?machine=local&id=00112233445566778899aabbccddeeff&ticket=t`,
+      }),
+    ).toBe(true);
     expect(saveInShell("export.json", "{}")).toBe(true);
     expect(setNativeTitleBar(true)).toBe(true);
     expect(changeServerInShell()).toBe(true);
@@ -90,7 +100,7 @@ describe("desktop bridge", () => {
     expect(checkForUpdatesInShell()).toBe(true);
     expect(postMessage.mock.calls.map(([text]) => text)).toEqual([
       'tmuxde:{"type":"open","url":"https://github.com/"}',
-      `tmuxde:{"type":"download","url":"${ORIGIN}/file?path=a&ticket=t","name":"a.txt"}`,
+      `tmuxde:{"type":"download-sealed","url":"${ORIGIN}/file?machine=local&id=00112233445566778899aabbccddeeff&ticket=t","name":"a.txt","key":"a2V5","fileId":"00112233445566778899aabbccddeeff","size":3}`,
       'tmuxde:{"type":"save","name":"export.json","text":"{}"}',
       'tmuxde:{"type":"titlebar","native":true}',
       'tmuxde:{"type":"change-server"}',
@@ -126,6 +136,44 @@ describe("desktop bridge", () => {
     expect(hasOverlayTitleBar(DESKTOP_AGENT)).toBe(false);
     expect(hasOverlayTitleBar(`${DESKTOP_AGENT} TitleBar/overlay`)).toBe(true);
     expect(hasOverlayTitleBar("Mozilla/5.0 TitleBar/overlay")).toBe(false);
+  });
+});
+
+describe("sealed downloads", () => {
+  const agentOf = (version: string) => `Mozilla/5.0 AppleWebKit/605.1.15 TmuxDE-Desktop/${version}`;
+
+  it("refuses apps without the sealed mark and browsers", () => {
+    expect(supportsSealedDownload(agentOf("0.0.15"))).toBe(false);
+    expect(supportsSealedDownload(`${agentOf("0.0.16")} TitleBar/overlay`)).toBe(false);
+    expect(supportsSealedDownload(agentOf("dev"))).toBe(false);
+    expect(supportsSealedDownload("Mozilla/5.0 Safari/605.1.15")).toBe(false);
+    expect(supportsSealedDownload("Mozilla/5.0 Safari/605.1.15 Download/sealed")).toBe(false);
+  });
+
+  it("takes any app with the sealed mark", () => {
+    expect(supportsSealedDownload(`${agentOf("0.0.16")} Download/sealed`)).toBe(true);
+    expect(supportsSealedDownload(`${agentOf("dev")} Download/sealed TitleBar/overlay`)).toBe(true);
+  });
+
+  it("passes on finished downloads and ignores malformed ones", () => {
+    const target = new EventTarget() as Window;
+    const listener = vi.fn();
+    const stop = onDesktopDownload(listener, target);
+    const send = (detail: unknown) =>
+      target.dispatchEvent(new CustomEvent("tmuxde:desktop-download", { detail }));
+    send({ fileId: "ab", status: "saved" });
+    send({ fileId: "cd", status: "cancelled" });
+    send({ fileId: "ef", status: "failed" });
+    send({ fileId: "ab", status: "done" });
+    send({ fileId: 1, status: "saved" });
+    send(null);
+    stop();
+    send({ fileId: "ab", status: "saved" });
+    expect(listener.mock.calls).toEqual([
+      ["ab", "saved"],
+      ["cd", "cancelled"],
+      ["ef", "failed"],
+    ]);
   });
 });
 

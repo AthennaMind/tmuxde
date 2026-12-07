@@ -1,0 +1,30 @@
+[
+  {
+    "field": "id",
+    "message": { "type": "device:rename", "id": "4F2A9C01D3B7E85A6C0F1E2D3B4A5968", "name": "Laptop" }
+  },
+  {
+    "field": "id",
+    "message": { "type": "device:rename", "id": "4f2a9c01", "name": "Laptop" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968", "name": "" }
+  },
+  {
+    "field": "name",
+    "message": {
+      "type": "device:rename",
+      "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968",
+      "name": "a name that is far too long for a device because it has more than sixty four chars"
+    }
+  },
+  {
+    "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968", "name": "a\u0007b" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968" }
+  }
+]

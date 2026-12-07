@@ -17,7 +17,7 @@ import {
  * The hub's two user documents, `settings` and `keybindings`, in one store.
  *
  * Text is kept exactly as the server holds it. Loads and saves for one
- * document run one at a time, so this browser never races its own `If-Match`.
+ * document run one at a time, so this browser never races its own `ifMatch`.
  * A copy of both documents and their etags sits in localStorage, so settings
  * and bindings apply before the first fetch and while offline.
  *
@@ -26,17 +26,19 @@ import {
  * values to the stores. The keymap registers the keybindings sink. Sinks keep
  * this file free of imports from those features.
  *
- * Conflict: a `412` reloads the server copy, which wins and applies. Status
- * turns `conflict` until `dismissConflict` or the next save.
+ * Conflict: a `STALE` answer reloads the server copy, which wins and
+ * applies. Status turns `conflict` until `dismissConflict` or the next save.
  *
- * `updateSettings` waits out a pause before it saves. `flushSettingsSave`
- * ends the pause early, for a hidden page or an unmount. When no other
- * request for settings runs, it sends the PUT before it returns, so a
- * sign-out that drops the token right after cannot stop it.
+ * `updateSettings` waits out a short pause before it saves, so a change is
+ * on the hub soon after it is made. `flushSettingsSave` ends the pause
+ * early, for a hidden page or an unmount. When no other request for
+ * settings runs and the hub socket is connected, it hands the save to the
+ * socket before it returns, so a sign-out that drops the token right after
+ * cannot stop it.
  */
 
 export const USER_DOCUMENTS_CACHE_KEY = "tmuxde-user-documents";
-export const SETTINGS_SAVE_DELAY_MS = 750;
+export const SETTINGS_SAVE_DELAY_MS = 400;
 export const CONFLICT_MESSAGE = "Settings changed in another browser";
 
 export type UserDocumentStatus = "idle" | "loading" | "ready" | "saving" | "conflict" | "error";
@@ -149,7 +151,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 /**
  * Read settings text in two steps.
  *
- * The protocol schema checks the shape the hub accepts on PUT. Then
+ * The protocol schema checks the shape the hub accepts on save. Then
  * `validateSettingsDocument` checks each key against the registry. Both find
  * most problems, so a schema issue is added only for a key the registry check
  * found no error in. A file edited in a shell can fail the schema and still
@@ -308,12 +310,7 @@ function refuse(name: UserDocumentName, at: number): SaveOutcome {
   return "conflict";
 }
 
-async function putNow(
-  name: UserDocumentName,
-  text: string,
-  at: number,
-  keepalive = false,
-): Promise<SaveOutcome> {
+async function putNow(name: UserDocumentName, text: string, at: number): Promise<SaveOutcome> {
   const before = current(name);
   if (text === before.text) {
     if (before.status === "conflict" || before.status === "error") {
@@ -329,7 +326,7 @@ async function putNow(
 
   if (before.etag === null) return "error";
   update(name, at, { status: "saving" });
-  const result = await putUserDocument(name, text, before.etag, keepalive ? { keepalive } : {});
+  const result = await putUserDocument(name, text, before.etag);
   if (at !== epoch) return "error";
 
   switch (result.kind) {
@@ -384,11 +381,11 @@ export function applySettingsPatch(
 /**
  * Save the pending settings patch now instead of after the pause.
  *
- * With a known etag and no other settings request running, the PUT is sent
- * before this returns. Otherwise it waits its turn. `keepalive` lets the
- * request outlive the page, for page hide.
+ * With a known etag, no other settings request running and the hub socket
+ * connected, the save is handed to the socket before this returns.
+ * Otherwise it waits its turn.
  */
-export function flushSettingsSave(options: { keepalive?: boolean } = {}): Promise<SaveOutcome> {
+export function flushSettingsSave(): Promise<SaveOutcome> {
   if (timer !== null) {
     clearTimeout(timer);
     timer = null;
@@ -400,7 +397,7 @@ export function flushSettingsSave(options: { keepalive?: boolean } = {}): Promis
     "settings",
     async () => {
       if (Object.keys(patch).length === 0) return "unchanged";
-      // No await when the etag is known, so the PUT below starts at once.
+      // No await when the etag is known, so the save below starts at once.
       if (current("settings").etag === null && !(await ensureEtag("settings", at))) return "error";
       // Patch the newest text, which may have arrived during the pause.
       const next = applySettingsPatch(current("settings").text, patch);
@@ -412,7 +409,7 @@ export function flushSettingsSave(options: { keepalive?: boolean } = {}): Promis
         return "invalid";
       }
       if (!next.changed) return "unchanged";
-      return putNow("settings", next.text, at, options.keepalive === true);
+      return putNow("settings", next.text, at);
     },
     true,
   );
@@ -427,7 +424,7 @@ export const useUserDocumentsStore = create<UserDocumentsStore>()(() => ({
   save: (name, text) => {
     const at = epoch;
     // The caller built the text from this copy. A reload that lands before
-    // the PUT goes out brings a newer etag. Sending the text against it
+    // the save goes out brings a newer etag. Sending the text against it
     // would drop the other browser's change, so that counts as a conflict.
     const base = current(name).etag;
     return serial(name, async () => {

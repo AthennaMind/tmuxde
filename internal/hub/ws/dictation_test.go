@@ -27,7 +27,7 @@ func TestDictationEndsBeforeNode(t *testing.T) {
 	})
 	h := newHarness(t, func(o *Options) { o.Dictation = bridge })
 	c := h.dial(t, nil)
-	c.auth()
+	c.login()
 	id := receive(t, "node open", h.node.opened)
 	socks := h.srv.openSockets()
 	if len(socks) != 1 {
@@ -45,7 +45,7 @@ func TestDictationEndsBeforeNode(t *testing.T) {
 
 	c.send(map[string]string{"type": "dictation:start", "id": "d1"})
 	receive(t, "the dictation dial", dialing)
-	c.c.Close(websocket.StatusNormalClosure, "")
+	c.Conn.Close(websocket.StatusNormalClosure, "")
 	if got := receive(t, "node close", h.node.closed); got != id {
 		t.Fatalf("node closed %d, want %d", got, id)
 	}
@@ -65,5 +65,5 @@ func TestDictationFeatureFollowsBridge(t *testing.T) {
 	bridge := dictation.New(dictation.Options{SocketPath: "/nonexistent/stt.sock", Logger: quietLogger()})
 	h := newHarness(t, func(o *Options) { o.Dictation = bridge })
 	c := h.dial(t, nil)
-	c.auth()
+	c.login()
 }

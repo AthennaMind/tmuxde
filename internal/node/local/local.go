@@ -5,7 +5,9 @@
 // wiring of wire-connections.ts. Every message the hub passes on is handled
 // here: sessions, windows, panes, scroll and copy mode, command keys, the
 // pty attach, the file messages, repo:request and repository watches. The
-// node also opens files for GET /file, as node.FileOpener.
+// node also opens files for file:open, as node.FileOpener. Only the sealed
+// endpoint in front of it calls that. The hub reads files by file ID from
+// the endpoint and never by path.
 //
 // The node never talks to tmux or a pty directly. It goes through the Tmux,
 // Attacher and Monitor dependencies. Files and repositories go through the
@@ -29,6 +31,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"tmuxde/internal/config"
 	"tmuxde/internal/node"
@@ -74,6 +77,9 @@ type Node struct {
 	// repoSlots bounds repository reads across connections.
 	repoSlots chan struct{}
 	log       *slog.Logger
+	// closeWait bounds how long Close waits for work that cannot be
+	// canceled, such as a delete of a big tree.
+	closeWait time.Duration
 	// maxWatchers caps the watchers of one connection.
 	maxWatchers int
 	// maxRepoWatchers caps the repository watches of one connection.
@@ -94,7 +100,11 @@ type Node struct {
 var (
 	_ node.Node       = (*Node)(nil)
 	_ node.FileOpener = (*Node)(nil)
+	_ node.Stopper    = (*Node)(nil)
 )
+
+// defaultCloseWait is how long Close waits for running work, see Close.
+const defaultCloseWait = 10 * time.Second
 
 // New returns the local node for this machine. It runs tmux with the
 // socket, home folder and default shell of cfg, attaches ptys with
@@ -171,6 +181,7 @@ func NewWithDeps(cfg config.Config, deps Deps) *Node {
 		maxWatchers: defaultMaxWatchers,
 		conns:       map[node.ConnID]*conn{},
 		repoSlots:   make(chan struct{}, nodeRepoReads),
+		closeWait:   defaultCloseWait,
 
 		maxRepoWatchers: defaultMaxRepoWatchers,
 	}
@@ -268,6 +279,7 @@ func (n *Node) Open(ctx context.Context, id node.ConnID, out node.Sink) error {
 		sink:      out,
 		ctx:       cctx,
 		cancel:    cancel,
+		laneQueue: make(chan struct{}, connLaneQueue),
 		repoQueue: make(chan struct{}, connRepoQueue),
 		repoSlots: make(chan struct{}, connRepoReads),
 	}
@@ -315,10 +327,25 @@ func (n *Node) Close(id node.ConnID) {
 	release(a)
 	closeWatchers(watchers)
 	closeRepoWatchers(repoWatchers)
-	// The canceled context stops waiting reads and kills running Git.
-	c.reads.Wait()
-	if c.uploads != nil {
-		c.uploads.Cleanup()
+	// The canceled context stops waiting lane tasks, reads and broadcasts
+	// and kills running Git. A file operation that already runs finishes.
+	// Close waits for it, but only closeWait: a delete of a big tree has
+	// no deadline, and the socket teardown must not hang on it. Unfinished
+	// uploads are cleaned once the work has ended, however late.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.reads.Wait()
+		if c.uploads != nil {
+			c.uploads.Cleanup()
+		}
+	}()
+	wait := time.NewTimer(n.closeWait)
+	defer wait.Stop()
+	select {
+	case <-done:
+	case <-wait.C:
+		n.log.Warn("connection closed while a file operation still runs", "conn", c.id)
 	}
 
 	n.mu.Lock()
@@ -326,6 +353,17 @@ func (n *Node) Close(id node.ConnID) {
 		delete(n.conns, id)
 	}
 	n.mu.Unlock()
+}
+
+// StopConn cancels the work of connection id without waiting, for a device
+// that was revoked. Lane tasks, reads and searches the node took but has
+// not started never run, and running Git ends. A file operation that
+// already runs finishes. The connection takes nothing more. Close still
+// has to follow and releases the rest.
+func (n *Node) StopConn(id node.ConnID) {
+	if c, ok := n.lookup(id); ok {
+		c.cancel()
+	}
 }
 
 // OpenCount reports how many connections are open.
@@ -367,8 +405,11 @@ func (n *Node) others(except *conn) []*conn {
 // HANDLER_ERROR and the error text.
 //
 // Handle must not run concurrently for one connection. The hub runs one
-// message at a time per connection. Repository reads return at once and
-// answer later from their own goroutines. Close waits for them.
+// message at a time per connection, and terminal messages run here in that
+// order. File, repository and history search messages go to a lane of the
+// connection and Handle returns at once, so typing never waits for them.
+// They answer later. A lane task that fails sends HANDLER_ERROR itself.
+// Close waits for every lane task and read. See lanes.go.
 func (n *Node) Handle(ctx context.Context, id node.ConnID, msg client.Message) error {
 	c, ok := n.lookup(id)
 	if !ok {
@@ -384,8 +425,10 @@ func (n *Node) Handle(ctx context.Context, id node.ConnID, msg client.Message) e
 		if n.files == nil {
 			return &notWiredError{wireType: msg.WireType(), missing: ErrFilesNotWired}
 		}
-		return n.routeFile(ctx, c, msg)
-	case *client.Auth, *client.Ping, *client.DictationStart, *client.DictationAudio,
+		return n.onLane(ctx, c, laneFiles, msg.WireType(), func(ctx context.Context) error {
+			return n.routeFile(ctx, c, msg)
+		})
+	case *client.HubRequest, *client.Ping, *client.DictationStart, *client.DictationAudio,
 		*client.DictationStop, *client.DictationCancel:
 		return fmt.Errorf("%w: %s", ErrNotForNode, msg.WireType())
 	}
@@ -395,9 +438,9 @@ func (n *Node) Handle(ctx context.Context, id node.ConnID, msg client.Message) e
 	return n.route(ctx, c, msg)
 }
 
-// OpenFile opens a regular file read only for GET /file, behind the path
+// OpenFile opens a regular file read only for file:open, behind the path
 // guard. It is node.FileOpener and returns node.ErrDenied, node.ErrNotFile
-// or node.ErrNotFound for the hub to map to a status.
+// or node.ErrNotFound for the sealed endpoint to map to an error message.
 func (n *Node) OpenFile(ctx context.Context, path string) (node.File, error) {
 	if n.files == nil {
 		return nil, ErrFilesNotWired

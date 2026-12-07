@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,8 +28,13 @@ import (
 	"tmuxde/internal/hub/edge"
 	"tmuxde/internal/hub/filehttp"
 	"tmuxde/internal/hub/ws"
+	"tmuxde/internal/hub/ws/wstest"
+	"tmuxde/internal/node"
 	"tmuxde/internal/node/local"
+	"tmuxde/internal/node/sealed"
 	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
+	"tmuxde/internal/trust"
 )
 
 const (
@@ -158,7 +165,8 @@ func (b *lockedBuffer) String() string {
 
 // stack is serve in miniature: the hub edge with the WebSocket server and
 // the download handler on an httptest server, in front of the real local
-// node on the test tmux socket.
+// node on the test tmux socket. The node sits behind a sealed endpoint
+// with its own trust store, and one test device is paired with it.
 type stack struct {
 	t     *testing.T
 	tmux  *tmuxServer
@@ -173,6 +181,13 @@ type stack struct {
 	home string
 	// dictation is the speech service bridge, nil unless asked for.
 	dictation *dictation.Bridge
+	// device is the paired test device key D. nodeKey is the node key A
+	// it pins.
+	device  *seal.PrivateKey
+	nodeKey *seal.PublicKey
+	// hubLogs holds what the WebSocket server and the sealed endpoint
+	// logged. The node logs elsewhere.
+	hubLogs *lockedBuffer
 }
 
 // stackOptions configure newStackWith.
@@ -206,11 +221,13 @@ func newStackWith(t *testing.T, o stackOptions) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logs := &lockedBuffer{}
+	logs, hubLogs := &lockedBuffer{}, &lockedBuffer{}
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	hubLogger := slog.New(slog.NewTextHandler(hubLogs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	t.Cleanup(func() {
 		if t.Failed() {
-			t.Logf("server log:\n%s", logs.String())
+			t.Logf("node log:\n%s", logs.String())
+			t.Logf("hub log:\n%s", hubLogs.String())
 		}
 	})
 
@@ -229,10 +246,28 @@ func newStackWith(t *testing.T, o stackOptions) *stack {
 	// Runs after the relay shutdown below, as serve orders it.
 	t.Cleanup(n.Stop)
 
+	// The trust store lives outside the allowed path, like the config dir.
+	store, err := trust.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeKey, err := store.NodeKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	device, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddDevice(device.PublicKey(), "e2e browser", "e2e"); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := sealed.New(n, store, sealed.WithName("e2e"), sealed.WithLogger(hubLogger))
+
 	var bridge *dictation.Bridge
 	if o.dictation != nil {
 		opts := *o.dictation
-		opts.Logger = logger
+		opts.Logger = hubLogger
 		bridge = dictation.New(opts)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := bridge.StartProbe(ctx)
@@ -242,22 +277,34 @@ func newStackWith(t *testing.T, o stackOptions) *stack {
 		})
 	}
 
+	// GET /file reads sealed chunks from the endpoint by file ID. The
+	// file:ticket hub request mints its tickets.
+	files := filehttp.New(filehttp.Options{
+		Resolve: func(id string) (node.SealedFiles, error) {
+			if id != "local" {
+				return nil, errors.New("machine offline or not found")
+			}
+			return endpoint, nil
+		},
+		Logger: hubLogger,
+	})
 	relay, err := ws.New(ws.Options{
 		Token:       token,
 		Origins:     []string{origin},
 		DefaultPath: home,
-		Node:        n,
+		Ops:         files.Ops(),
+		Node:        endpoint,
 		Dictation:   bridge,
-		Logger:      logger,
+		Logger:      hubLogger,
 		Hostname:    func() string { return "e2e" },
 		Uptime:      func() float64 { return 1 },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := edge.New(edge.Options{Logger: logger})
+	e := edge.New(edge.Options{Logger: hubLogger})
 	e.Handle(ws.Path, relay)
-	e.Handle(filehttp.Path, filehttp.New(filehttp.Options{Token: token, Opener: n, Logger: logger}))
+	e.Handle(filehttp.Path, files)
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() {
@@ -276,18 +323,27 @@ func newStackWith(t *testing.T, o stackOptions) *stack {
 		base:      srv.URL,
 		home:      home,
 		dictation: bridge,
+		device:    device,
+		nodeKey:   nodeKey.PublicKey(),
+		hubLogs:   hubLogs,
 	}
 }
 
-// client is a browser connection. A reader goroutine decodes every frame
-// with server.Decode, so a frame the browser schema would refuse fails the
-// test. Waits scan forward from a cursor and skip what they do not match,
+// client is a browser connection. After auth a reader goroutine opens
+// every frame and decodes it with server.Decode, so a frame the browser
+// schema would refuse fails the test, and so does a hub owned type on N.
+// Waits scan forward from a cursor and skip what they do not match,
 // because live terminal output can land between any two replies.
 type client struct {
 	t    *testing.T
 	name string
+	ws   *wstest.Client
 	conn *websocket.Conn
-	done chan struct{}
+	node *seal.PublicKey
+	dev  *seal.PrivateKey
+	// done closes when the reader ends. The reader starts in auth.
+	done    chan struct{}
+	reading atomic.Bool
 
 	mu      sync.Mutex
 	msgs    []server.Message
@@ -299,9 +355,16 @@ type client struct {
 // dial opens a connection with the allowed Origin, as the browser does.
 func (s *stack) dial(name string) *client {
 	s.t.Helper()
+	return s.dialURL(name, s.url)
+}
+
+// dialURL opens a connection to url, which may be a proxy in front of
+// the stack.
+func (s *stack) dialURL(name, url string) *client {
+	s.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, s.url, &websocket.DialOptions{
+	wc, err := wstest.Dial(ctx, url, &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {origin}},
 	})
 	if err != nil {
@@ -309,12 +372,16 @@ func (s *stack) dial(name string) *client {
 	}
 	// Browsers take frames of any size. The library default of 32 KiB is
 	// less than one file:content of 100 KiB.
-	conn.SetReadLimit(clientReadLimit)
-	c := &client{t: s.t, name: name, conn: conn, done: make(chan struct{}), changed: make(chan struct{})}
-	go c.read()
+	wc.Conn.SetReadLimit(clientReadLimit)
+	c := &client{
+		t: s.t, name: name, ws: wc, conn: wc.Conn, node: s.nodeKey, dev: s.device,
+		done: make(chan struct{}), changed: make(chan struct{}),
+	}
 	s.t.Cleanup(func() {
-		conn.CloseNow()
-		<-c.done
+		wc.Close()
+		if c.reading.Load() {
+			<-c.done
+		}
 	})
 	return c
 }
@@ -322,7 +389,7 @@ func (s *stack) dial(name string) *client {
 func (c *client) read() {
 	defer close(c.done)
 	for {
-		_, data, err := c.conn.Read(context.Background())
+		ch, data, err := c.ws.Read(context.Background())
 		if err != nil {
 			c.mu.Lock()
 			c.readErr = err
@@ -333,8 +400,11 @@ func (c *client) read() {
 		}
 		msg, err := server.Decode(data)
 		if err != nil {
-			c.t.Errorf("%s got a frame the browser would refuse: %v: %s", c.name, err, data)
+			c.t.Errorf("%s got a message the browser would refuse: %v: %s", c.name, err, data)
 			continue
+		}
+		if want, fixed := channelOf(msg.WireType()); fixed && ch != want {
+			c.t.Errorf("%s got %s on channel %s", c.name, msg.WireType(), ch)
 		}
 		c.mu.Lock()
 		c.msgs = append(c.msgs, msg)
@@ -344,21 +414,60 @@ func (c *client) read() {
 	}
 }
 
-// send writes one frame as the browser would.
+// channelOf is the only channel a server message type may arrive on.
+// fixed is false for error, which both the hub and the node send.
+func channelOf(wireType string) (ch seal.Channel, fixed bool) {
+	switch {
+	case wireType == "error":
+		return 0, false
+	case strings.HasPrefix(wireType, "dictation:"):
+		return seal.ChannelHub, true
+	}
+	switch wireType {
+	case "auth:success", "server:info", "pong", "settings:changed", "hub:result":
+		return seal.ChannelHub, true
+	}
+	return seal.ChannelNode, true
+}
+
+// hubClientType reports the client types the hub answers itself, on H.
+func hubClientType(wireType string) bool {
+	return wireType == "ping" || wireType == "hub:request" || strings.HasPrefix(wireType, "dictation:")
+}
+
+// send seals one message as the browser would: ping and dictation on H,
+// everything else on N.
 func (c *client) send(frame string) {
 	c.t.Helper()
+	var head struct {
+		Type string `json:"type"`
+	}
+	ch := seal.ChannelNode
+	if json.Unmarshal([]byte(frame), &head) == nil && hubClientType(head.Type) {
+		ch = seal.ChannelHub
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 	defer cancel()
-	if err := c.conn.Write(ctx, websocket.MessageText, []byte(frame)); err != nil {
+	if err := c.ws.Send(ctx, ch, []byte(frame)); err != nil {
 		c.t.Fatalf("%s send %s: %v", c.name, frame, err)
 	}
 }
 
-// auth authenticates and checks the welcome. It returns once the node has
-// the connection open, so a broadcast sent after it reaches this client.
+// auth runs the hub handshake, then device mode on N, and checks the
+// welcome. It returns once the node has the connection open, so a
+// broadcast sent after it reaches this client.
 func (c *client) auth() {
 	c.t.Helper()
-	c.send(`{"type":"auth","token":"` + token + `"}`)
+	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
+	defer cancel()
+	if err := c.ws.Login(ctx, token); err != nil {
+		c.t.Fatalf("%s login: %v", c.name, err)
+	}
+	if err := c.ws.OpenNode(ctx, c.dev, c.node); err != nil {
+		c.t.Fatalf("%s node hello: %v", c.name, err)
+	}
+	c.reading.Store(true)
+	go c.read()
 	ok := expect(c, waitLimit, "auth:success", func(*server.AuthSuccess) bool { return true })
 	if ok.ServerVersion != ws.ServerVersion || ok.Capabilities == nil || ok.Capabilities.ReadOnly {
 		c.t.Fatalf("%s auth:success = %+v", c.name, ok)
@@ -372,8 +481,12 @@ func (c *client) auth() {
 	if got := typesOf(c.all()); len(got) < 2 || got[0] != "auth:success" || got[1] != "server:info" {
 		c.t.Fatalf("%s welcome = %v, want auth:success then server:info first", c.name, got)
 	}
-	// The node opens the connection after the welcome is queued. A reply
-	// from the node shows it is open.
+	select {
+	case <-c.ws.NodeReady():
+	case <-time.After(waitLimit):
+		c.t.Fatalf("%s: device handshake did not finish", c.name)
+	}
+	// A reply from the node shows it has the connection open.
 	c.send(`{"type":"session:list"}`)
 	expect(c, waitLimit, "session:list", func(*server.SessionList) bool { return true })
 }

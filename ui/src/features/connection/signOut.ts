@@ -12,7 +12,9 @@ import { useSessionStore } from "@/features/session/sessionStore";
  *
  * Drops the socket, empties the stores and removes the token from
  * localStorage. Nothing on the machine changes. The tmux sessions keep
- * running, hence the button says Disconnect, not Log out.
+ * running, hence the button says Disconnect, not Log out. The device key
+ * and node pins in IndexedDB stay too. They are this device's identity on
+ * its paired machines, not part of the session.
  */
 export function disconnectDevice(): void {
   // Drop the socket first. An open connection must not outlive the token

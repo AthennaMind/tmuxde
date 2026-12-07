@@ -16,14 +16,35 @@ const invalidDir = path.join(fixturesDir, "invalid");
 const fixtureFileName = (type: string) => `${type.replaceAll(":", ".")}.json`;
 
 // Union members come from the schemas, never from a hand written list.
-// Zod 4 keeps cross-field refinements on the union itself.
-const clientUnion = ClientMessage;
-const clientTypes = clientUnion.options.map((option) => option.shape.type.value);
-const serverTypes = ServerMessage.options.map((option) => option.shape.type.value);
+// Zod 4 keeps cross-field refinements on the union itself. A member is an
+// object, or a nested union of objects that share one type, such as
+// hub:request by op and hub:result by ok.
+type MemberObject = { shape: { type: { value: string } } };
+type Member = MemberObject | { options: readonly Member[] };
 
-// Top level keys of every union member, in union order.
-const clientKeys = clientUnion.options.map((option) => Object.keys(option.shape).sort());
-const serverKeys = ServerMessage.options.map((option) => Object.keys(option.shape).sort());
+const flatten = (options: readonly Member[]): MemberObject[] =>
+  options.flatMap((option) => ("options" in option ? flatten(option.options) : [option]));
+
+/** Wire types in union order, and the top level keys of each, merged over its members. */
+const unionTypes = (options: readonly Member[]) => {
+  const keys = new Map<string, Set<string>>();
+  for (const member of flatten(options)) {
+    const type = member.shape.type.value;
+    const set = keys.get(type) ?? new Set<string>();
+    Object.keys(member.shape).forEach((key) => set.add(key));
+    keys.set(type, set);
+  }
+  const types = [...keys.keys()];
+  return { types, keys: types.map((type) => [...keys.get(type)!].sort()) };
+};
+
+const clientUnion = ClientMessage;
+const { types: clientTypes, keys: clientKeys } = unionTypes(
+  clientUnion.options as readonly Member[],
+);
+const { types: serverTypes, keys: serverKeys } = unionTypes(
+  ServerMessage.options as readonly Member[],
+);
 
 const sides = [
   {

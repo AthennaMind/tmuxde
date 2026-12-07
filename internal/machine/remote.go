@@ -4,26 +4,32 @@ import (
 	"context"
 	"errors"
 	"io"
-	"io/fs"
-	"strings"
 	"sync"
-	"time"
 
 	"github.com/coder/websocket"
 
 	"tmuxde/internal/node"
 	"tmuxde/internal/protocol"
-	"tmuxde/internal/protocol/client"
-	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
 )
 
+// remote is one machine behind an agent, as one browser socket sees it.
+// It copies sealed frames between the socket and an agent node stream. It
+// never decodes them: the keys of channel N live on the agent.
 type remote struct {
 	link  *link
 	mu    sync.Mutex
 	conns map[node.ConnID]*stream
 }
 
-func (n *remote) Open(ctx context.Context, id node.ConnID, out node.Sink) error {
+var (
+	_ node.Sealed      = (*remote)(nil)
+	_ node.SealedFiles = (*remote)(nil)
+)
+
+// OpenSealed opens a node stream and copies every frame the agent sends to
+// out. The end of the stream closes out, unless CloseSealed came first.
+func (n *remote) OpenSealed(ctx context.Context, id node.ConnID, out node.FrameSink) error {
 	s, err := n.link.open(ctx, "node")
 	if err != nil {
 		return err
@@ -44,23 +50,21 @@ func (n *remote) Open(ctx context.Context, id node.ConnID, out node.Sink) error 
 		}
 	}()
 	go func() {
-		defer s.close()
+		defer func() {
+			s.close()
+			n.mu.Lock()
+			live := n.conns[id] == s
+			n.mu.Unlock()
+			if live {
+				out.Close()
+			}
+		}()
 		for {
 			typ, b, err := s.ws.Read(ctx)
-			if err != nil {
+			if err != nil || typ != websocket.MessageBinary || !nodeFrame(b) {
 				return
 			}
-			if typ != websocket.MessageText {
-				return
-			}
-			m, err := server.Decode(b)
-			if err != nil {
-				return
-			}
-			if hubOwned(m.WireType()) {
-				return
-			}
-			if err := out.Send(ctx, m); err != nil {
+			if err := out.SendFrame(ctx, b); err != nil {
 				return
 			}
 		}
@@ -68,23 +72,31 @@ func (n *remote) Open(ctx context.Context, id node.ConnID, out node.Sink) error 
 	return nil
 }
 
-func (n *remote) Handle(ctx context.Context, id node.ConnID, msg client.Message) error {
+// nodeFrame checks only the version and channel bytes. An agent can never
+// put a frame on another channel of the browser socket.
+func nodeFrame(b []byte) bool {
+	return len(b) >= seal.HeaderSize && b[0] == seal.Version && b[1] == byte(seal.ChannelNode)
+}
+
+// HandleSealed writes one browser frame to the agent as it is. A failed
+// write ends the stream, since the agent would see a sequence gap.
+func (n *remote) HandleSealed(ctx context.Context, id node.ConnID, frame []byte) error {
 	n.mu.Lock()
 	s := n.conns[id]
 	n.mu.Unlock()
 	if s == nil {
 		return errors.New("connection not open")
 	}
-	b, err := protocol.Encode(msg)
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
-	return s.ws.Write(ctx, websocket.MessageText, b)
+	if err := s.ws.Write(ctx, websocket.MessageBinary, frame); err != nil {
+		s.close()
+		return err
+	}
+	return nil
 }
 
-func (n *remote) Close(id node.ConnID) {
+func (n *remote) CloseSealed(id node.ConnID) {
 	n.mu.Lock()
 	s := n.conns[id]
 	delete(n.conns, id)
@@ -105,7 +117,13 @@ func (n *remote) Done(id node.ConnID) <-chan struct{} {
 	return done
 }
 
-func (n *remote) OpenFile(ctx context.Context, path string) (node.File, error) {
+// OpenSealedFile opens a file stream to the agent for one file ID. The
+// stream is sealed with keys from the control link, so the file ID and
+// errors stay hidden on the wire. Replies carry sealed chunks only.
+func (n *remote) OpenSealedFile(ctx context.Context, fileID string) (node.SealedFile, error) {
+	if !protocol.FileIDPattern.MatchString(fileID) {
+		return nil, node.ErrNotFound
+	}
 	s, err := n.link.open(ctx, "file")
 	if err != nil {
 		return nil, err
@@ -116,118 +134,128 @@ func (n *remote) OpenFile(ctx context.Context, path string) (node.File, error) {
 			s.close()
 		}
 	}()
+	sess, err := n.link.sess.StreamSession(s.ticket)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if !ok {
+			sess.Close()
+		}
+	}()
+	// The request context ends the stream, so a browser that goes away
+	// frees the agent side at once.
 	stop := context.AfterFunc(ctx, s.close)
 	defer func() {
 		if !ok {
 			stop()
 		}
 	}()
-	if err := writeJSON(ctx, s.ws, fileRequest{Path: path}); err != nil {
+	rctx, cancel := context.WithTimeout(ctx, operationTimeout)
+	defer cancel()
+	if err := writeSealed(rctx, s.ws, sess, fileRequest{FileID: fileID}); err != nil {
 		return nil, err
 	}
 	var reply fileReply
-	readCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-	defer cancel()
-	if err := readJSON(readCtx, s.ws, &reply); err != nil {
+	if err := readSealed(rctx, s.ws, sess, &reply); err != nil {
 		return nil, err
 	}
 	switch reply.Error {
 	case "":
-	case "denied":
-		return nil, node.ErrDenied
-	case "not-file":
-		return nil, node.ErrNotFile
+	case fileChanged:
+		return nil, node.ErrFileChanged
 	default:
 		return nil, node.ErrNotFound
 	}
-	if reply.Size < 0 {
-		return nil, node.ErrNotFile
+	if reply.Size < seal.FileChunkOverhead {
+		return nil, errors.New("invalid sealed file size")
 	}
 	ok = true
-	return &remoteFile{stream: s, ctx: ctx, info: reply, stop: stop}, nil
+	return &remoteFile{stream: s, sess: sess, ctx: ctx, size: reply.Size, stop: stop}, nil
 }
 
+// remoteFile reads sealed bytes over one file stream, one request at a
+// time.
 type remoteFile struct {
 	stream *stream
+	sess   *seal.Session
 	ctx    context.Context
-	info   fileReply
-	offset int64
+	size   int64
 	stop   func() bool
+
+	mu sync.Mutex
 }
+
+func (f *remoteFile) Size() int64 { return f.size }
 
 func (f *remoteFile) Close() error {
 	f.stop()
 	f.stream.close()
+	f.sess.Close()
 	return nil
 }
 
-func (f *remoteFile) Stat() (fs.FileInfo, error) { return remoteInfo{f.info}, nil }
-
-func (f *remoteFile) Seek(offset int64, whence int) (int64, error) {
-	base := int64(0)
-	switch whence {
-	case io.SeekStart:
-	case io.SeekCurrent:
-		base = f.offset
-	case io.SeekEnd:
-		base = f.info.Size
-	default:
-		return 0, errors.New("invalid seek")
+// ReadAt splits a read at chunk borders into requests of up to
+// maxFileRead bytes. The agent seals the chunks of each request in one go,
+// so no chunk is split over two requests.
+func (f *remoteFile) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errors.New("negative offset")
 	}
-	next := base + offset
-	if next < 0 || (offset > 0 && next < base) {
-		return 0, errors.New("invalid offset")
-	}
-	f.offset = next
-	return next, nil
-}
-
-func (f *remoteFile) Read(p []byte) (int, error) {
-	if len(p) == 0 {
-		return 0, nil
-	}
-	if f.offset >= f.info.Size {
+	if off >= f.size {
 		return 0, io.EOF
 	}
-	length := min(len(p), chunkSize)
-	if err := writeJSON(f.ctx, f.stream.ws, fileRequest{Offset: f.offset, Length: length}); err != nil {
-		return 0, err
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	end := min(off+int64(len(p)), f.size)
+	n := 0
+	for pos := off; pos < end; {
+		limit := pos - pos%seal.SealedChunkSize + maxFileRead
+		part := min(end, limit) - pos
+		if err := f.read(p[n:n+int(part)], pos); err != nil {
+			return n, err
+		}
+		n += int(part)
+		pos += part
 	}
-	ctx, cancel := context.WithTimeout(f.ctx, operationTimeout)
-	defer cancel()
-	typ, b, err := f.stream.ws.Read(ctx)
-	if err != nil {
-		return 0, err
+	if n < len(p) {
+		return n, io.EOF
 	}
-	if typ != websocket.MessageBinary || len(b) > length {
-		return 0, errors.New("invalid file chunk")
-	}
-	if len(b) == 0 {
-		return 0, io.EOF
-	}
-	n := copy(p, b)
-	f.offset += int64(n)
 	return n, nil
 }
 
-type remoteInfo struct{ fileReply }
-
-func (i remoteInfo) Name() string { return i.fileReply.Name }
-
-func (i remoteInfo) Size() int64 { return i.fileReply.Size }
-
-func (i remoteInfo) Mode() fs.FileMode { return 0600 }
-
-func (i remoteInfo) ModTime() time.Time { return i.Modified }
-
-func (i remoteInfo) IsDir() bool { return false }
-
-func (i remoteInfo) Sys() any { return nil }
-
-// hubOwned reports whether only the hub may send a server message of this
-// type. An agent that sends one loses its stream, so it can never fake
-// auth, dictation, server info, pong or a settings change.
-func hubOwned(kind string) bool {
-	return strings.HasPrefix(kind, "auth:") || strings.HasPrefix(kind, "dictation:") ||
-		strings.HasPrefix(kind, "settings:") || kind == "server:info" || kind == "pong"
+// read asks the agent for len(p) sealed bytes at off and checks that the
+// reply holds exactly that many.
+func (f *remoteFile) read(p []byte, off int64) error {
+	ctx, cancel := context.WithTimeout(f.ctx, operationTimeout)
+	defer cancel()
+	if err := writeSealed(ctx, f.stream.ws, f.sess, fileRequest{Offset: off, Length: len(p)}); err != nil {
+		return err
+	}
+	frame, err := readBinary(ctx, f.stream.ws)
+	if err != nil {
+		return err
+	}
+	// Sealed chunks may end in zero bytes, so they are opened raw.
+	b, err := f.sess.OpenRaw(frame)
+	if err != nil {
+		return err
+	}
+	if len(b) == 0 {
+		return errors.New("empty file reply")
+	}
+	switch b[0] {
+	case fileOK:
+	case fileReadChanged:
+		return node.ErrFileChanged
+	case fileReadNotFound:
+		return node.ErrNotFound
+	default:
+		return errors.New("agent file read failed")
+	}
+	if len(b)-1 != len(p) {
+		return errors.New("invalid file reply length")
+	}
+	copy(p, b[1:])
+	return nil
 }

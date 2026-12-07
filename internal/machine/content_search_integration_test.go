@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"tmuxde/internal/protocol"
@@ -16,10 +15,9 @@ import (
 )
 
 func TestIntegrationRemoteContentSearch(t *testing.T) {
-	hub := NewHub(t.TempDir(), strings.Repeat("b", 32))
+	hub := newTestHub(t)
 	site := httptest.NewTLSServer(hub)
 	t.Cleanup(site.Close)
-	t.Cleanup(hub.Close)
 	for _, name := range []string{"alpha", "beta"} {
 		n, root := realNode(t)
 		if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
@@ -31,22 +29,18 @@ func TestIntegrationRemoteContentSearch(t *testing.T) {
 		if out, err := exec.Command("tmux", "-S", filepath.Join(root, "tmux.sock"), "new-session", "-d", "-s", "same", "-c", root).CombinedOutput(); err != nil {
 			t.Fatalf("tmux: %s %v", out, err)
 		}
-		record, _, _ := startAgent(t, hub, site, n, name)
+		record, agent, _ := startAgent(t, hub, site, n, name)
 		remote, _, _, _, err := hub.Resolve(record.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		sink := make(messageSink, 32)
-		if err := remote.Open(t.Context(), 1, sink); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { remote.Close(1) })
-		if err := remote.Handle(t.Context(), 1, &client.SessionAttach{Type: "session:attach", Name: "same", Size: &protocol.TerminalSize{Cols: 80, Rows: 24}}); err != nil {
+		conn, sink := agent.dial(t, remote, 1)
+		if err := conn.Handle(t, &client.SessionAttach{Type: "session:attach", Name: "same", Size: &protocol.TerminalSize{Cols: 80, Rows: 24}}); err != nil {
 			t.Fatal(err)
 		}
 		receive(t, sink, "session:attached")
 		query := "needle"
-		if err := remote.Handle(t.Context(), 1, &client.RepoRequest{Type: "repo:request", RequestID: "same-request", ID: "%0", Action: "content-search", Query: &query}); err != nil {
+		if err := conn.Handle(t, &client.RepoRequest{Type: "repo:request", RequestID: "same-request", ID: "%0", Action: "content-search", Query: &query}); err != nil {
 			t.Fatal(err)
 		}
 		reply := receive(t, sink, "repo:result").(*server.RepoResult)

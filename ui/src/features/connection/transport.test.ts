@@ -10,12 +10,13 @@ class FakeSocket {
   static instances: FakeSocket[] = [];
 
   readyState = FakeSocket.CONNECTING;
+  binaryType = "blob";
   bufferedAmount = 0;
-  sent: string[] = [];
+  sent: unknown[] = [];
   closed = false;
 
   onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
 
@@ -23,7 +24,7 @@ class FakeSocket {
     FakeSocket.instances.push(this);
   }
 
-  send(data: string) {
+  send(data: unknown) {
     this.sent.push(data);
   }
 
@@ -37,25 +38,17 @@ class FakeSocket {
     this.readyState = FakeSocket.OPEN;
     this.onopen?.();
   }
-
-  deliver(msg: unknown) {
-    this.onmessage?.({ data: JSON.stringify(msg) });
-  }
-
-  parsed() {
-    return this.sent.map((s) => JSON.parse(s) as Record<string, unknown>);
-  }
 }
 
 const latest = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
 
 function handlers() {
   const opened: number[] = [];
-  const messages: string[] = [];
+  const messages: ArrayBuffer[] = [];
   const closes: number[] = [];
   return {
     onOpen: () => opened.push(1),
-    onMessage: (t: string) => messages.push(t),
+    onMessage: (frame: ArrayBuffer) => messages.push(frame),
     onClose: () => closes.push(1),
     opened,
     messages,
@@ -71,24 +64,43 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("DirectTransport", () => {
-  it("passes text straight through in both directions", () => {
+  it("moves binary frames in both directions", () => {
     const h = handlers();
     const t = new DirectTransport("ws://relay.test/_relay");
     t.connect(h);
+    expect(latest().binaryType).toBe("arraybuffer");
     latest().open();
     expect(h.opened).toHaveLength(1);
 
-    t.send("hello");
-    expect(latest().sent).toEqual(["hello"]);
+    const frame = Uint8Array.of(2, 0, 1);
+    t.send(frame);
+    expect(latest().sent).toEqual([frame]);
 
-    latest().onmessage?.({ data: "world" });
-    expect(h.messages).toEqual(["world"]);
+    const inbound = Uint8Array.of(2, 1, 3).buffer;
+    latest().onmessage?.({ data: inbound });
+    expect(h.messages).toEqual([inbound]);
+  });
+
+  it("closes on a text frame and reports the close once", () => {
+    const h = handlers();
+    const t = new DirectTransport("ws://relay.test/_relay");
+    t.connect(h);
+    const ws = latest();
+    ws.open();
+    ws.onmessage?.({ data: '{"type":"pong","timestamp":1}' });
+    expect(h.messages).toEqual([]);
+    expect(h.closes).toHaveLength(1);
+    expect(ws.closed).toBe(true);
+    expect(t.isOpen).toBe(false);
+    // The detached socket's own close event stays quiet.
+    ws.onclose?.();
+    expect(h.closes).toHaveLength(1);
   });
 
   it("drops sends before the socket is open", () => {
     const t = new DirectTransport("ws://relay.test/_relay");
     t.connect(handlers());
-    t.send("too early");
+    t.send(Uint8Array.of(1));
     expect(latest().sent).toEqual([]);
   });
 
@@ -102,7 +114,7 @@ describe("DirectTransport", () => {
     t.close();
     // A real browser can still deliver these after close().
     ws.onclose?.();
-    ws.onmessage?.({ data: "ghost" });
+    ws.onmessage?.({ data: new ArrayBuffer(4) });
     expect(h.closes).toHaveLength(0);
     expect(h.messages).toEqual([]);
   });

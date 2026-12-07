@@ -5,7 +5,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"tmuxde/internal/seal"
+	"tmuxde/internal/trust"
 )
+
+// credential returns an agent credential line and the hub key it pins.
+func credential(t *testing.T) (string, *seal.PublicKey) {
+	t.Helper()
+	key, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trust.FormatCredential(strings.Repeat("a", 64), key.PublicKey()), key.PublicKey()
+}
 
 func TestHubOnlyConfiguration(t *testing.T) {
 	env := base()
@@ -25,7 +38,8 @@ func TestHubOnlyConfiguration(t *testing.T) {
 func TestAgentConfiguration(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "agent-token")
-	if err := os.WriteFile(path, []byte(strings.Repeat("a", 64)+"\n"), 0600); err != nil {
+	line, hub := credential(t)
+	if err := os.WriteFile(path, []byte(line+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	env := map[string]string{
@@ -36,7 +50,7 @@ func TestAgentConfiguration(t *testing.T) {
 		"TMUXDE_AGENT_TOKEN_FILE": path,
 	}
 	cfg, err := LoadAgent(lookup(env))
-	if err != nil || len(cfg.Token) != 64 || cfg.Node.AuthToken != "" {
+	if err != nil || cfg.Token != strings.Repeat("a", 64) || !cfg.HubKey.Equal(hub) || cfg.Node.AuthToken != "" {
 		t.Fatalf("agent configuration failed: %v", err)
 	}
 	for _, value := range []string{
@@ -59,8 +73,45 @@ func TestAgentConfiguration(t *testing.T) {
 	}
 }
 
+// An old bare token gets a message that says to reissue it.
+func TestAgentOldToken(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent-token")
+	if err := os.WriteFile(path, []byte(strings.Repeat("a", 64)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	line, _ := credential(t)
+	for _, tt := range []struct {
+		name, variable, value, want string
+	}{
+		{"old file", "TMUXDE_AGENT_TOKEN_FILE", path, "TMUXDE_AGENT_TOKEN_FILE: holds an old agent token"},
+		{"old variable", "TMUXDE_AGENT_TOKEN", strings.Repeat("a", 64), "TMUXDE_AGENT_TOKEN: holds an old agent token"},
+		{"junk", "TMUXDE_AGENT_TOKEN", "secret", "TMUXDE_AGENT_TOKEN: must be the credential line"},
+		{"truncated", "TMUXDE_AGENT_TOKEN", line[:len(line)-8], "TMUXDE_AGENT_TOKEN: must be the credential line"},
+		{"missing", "TMUXDE_AGENT_TOKEN", "", "TMUXDE_AGENT_TOKEN: must be the credential line"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			env := map[string]string{
+				"HOME":              dir,
+				"ALLOWED_PATHS":     dir,
+				"TMUXDE_CONFIG_DIR": dir,
+				"TMUXDE_SERVER_URL": "https://hub.example",
+				tt.variable:         tt.value,
+			}
+			_, err := LoadAgent(lookup(env))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("LoadAgent error = %v, want %q", err, tt.want)
+			}
+			if strings.Contains(err.Error(), strings.Repeat("a", 64)) {
+				t.Fatal("error shows the token")
+			}
+		})
+	}
+}
+
 func TestAgentDevelopmentHTTP(t *testing.T) {
 	dir := t.TempDir()
+	line, _ := credential(t)
 	for _, tt := range []struct {
 		name, url, allowHTTP string
 		wantError            bool
@@ -81,7 +132,7 @@ func TestAgentDevelopmentHTTP(t *testing.T) {
 				"HOME":                  dir,
 				"ALLOWED_PATHS":         dir,
 				"TMUXDE_CONFIG_DIR":     dir,
-				"TMUXDE_AGENT_TOKEN":    strings.Repeat("a", 64),
+				"TMUXDE_AGENT_TOKEN":    line,
 				"TMUXDE_SERVER_URL":     tt.url,
 				"TMUXDE_DEV_ALLOW_HTTP": tt.allowHTTP,
 			}

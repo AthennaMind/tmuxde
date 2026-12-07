@@ -269,14 +269,14 @@ describe("updateSettings", () => {
     });
   });
 
-  it("sends the pending patch before flush returns, with keepalive on request", async () => {
+  it("sends the pending patch before flush returns", async () => {
     const server = serve({ settings: '{"future.key": 1}' });
     await store().load("settings");
     store().updateSettings({ "terminal.cursorStyle": "bar" });
-    const done = flushSettingsSave({ keepalive: true });
+    const done = flushSettingsSave();
     // Already sent, so a sign-out that drops the token next cannot stop it.
     expect(put).toHaveBeenCalledTimes(1);
-    expect(put.mock.calls[0]![3]).toEqual({ keepalive: true });
+    expect(put.mock.calls[0]).toHaveLength(3);
     expect(await done).toBe("saved");
     expect(JSON.parse(server.settings.text)).toEqual({
       "future.key": 1,

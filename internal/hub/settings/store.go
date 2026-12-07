@@ -1,5 +1,6 @@
-// Package settings stores the user documents of the hub and serves them on
-// GET and PUT /user/{name}. A document is one JSON file in the config dir:
+// Package settings stores the user documents of the hub and answers the
+// document:get and document:put hub requests on channel H. A document is
+// one JSON file in the config dir:
 // settings.json holds an object with dotted keys and keybindings.json holds
 // an array of binding entries. Both hold overrides only.
 //

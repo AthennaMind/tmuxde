@@ -201,7 +201,7 @@ func TestRepoWatchRouting(t *testing.T) {
 		c.mu.Lock()
 		c.attached = "work"
 		c.mu.Unlock()
-		if err := fh.n.repoWatch(context.Background(), c, &client.RepoWatch{Type: "repo:watch", ID: "%1"}); err != nil {
+		if err := fh.n.repoWatch(context.Background(), c, "work", &client.RepoWatch{Type: "repo:watch", ID: "%1"}); err != nil {
 			t.Fatal(err)
 		}
 		started := fh.repo.started()

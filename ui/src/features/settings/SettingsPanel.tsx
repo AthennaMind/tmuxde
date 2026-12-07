@@ -24,6 +24,7 @@ import {
   type ToolbarKeyGroup,
 } from "./settingsStore";
 import { DisconnectSection } from "./DisconnectSection";
+import { DevicesSection } from "./DevicesSection";
 import { InstallAppSection } from "@/features/pwa/InstallAppSection";
 import { useDictationAvailable } from "@/features/dictation/useDictationAvailable";
 import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
@@ -113,6 +114,7 @@ export function SettingsPanel({
         {touch && <TouchSection />}
         <SettingsFilesSection />
         <UpdatesSection />
+        <DevicesSection />
         <DisconnectSection />
         <InstallAppSection />
       </div>

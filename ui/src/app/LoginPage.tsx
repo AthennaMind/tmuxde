@@ -1,9 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { Button, TextInput, toast } from "@/shared/ui/kit";
-import { RelayClient } from "@/features/connection/wsClient";
+import { RelayClient, type StopReason } from "@/features/connection/wsClient";
 import { resolveRelayWsUrl } from "@/features/connection/relayUrl";
 import { TOKEN_KEY, clearStored, writeStored } from "@/features/connection/storageKeys";
+import { isSealSupported } from "@/features/e2ee/machineTrust";
+import { UnsupportedScreen } from "@/features/e2ee/UnsupportedScreen";
 
 /** The token of a `#token=<64 hex>` sign-in link, if the page was opened with one. */
 function linkToken(): string | null {
@@ -12,8 +14,28 @@ function linkToken(): string | null {
   return params.get("token")?.trim() || null;
 }
 
-/** Connect to the server with its token. */
+/** What a failed sign-in says, by the reason the socket stopped. */
+function stopText(reason: StopReason): string {
+  switch (reason) {
+    case "auth":
+      return "Authentication failed";
+    case "busy":
+      return "Server is busy. Try again shortly.";
+    case "unsupported":
+      return "This browser cannot connect securely here. Use HTTPS or localhost.";
+    case "version":
+      return "The server runs a newer version. Reload the page.";
+    default:
+      return "Failed to connect to relay server";
+  }
+}
+
+/** Connect to the server with its token, where this browser can encrypt. */
 export function LoginPage() {
+  return isSealSupported() ? <LoginForm /> : <UnsupportedScreen />;
+}
+
+function LoginForm() {
   const navigate = useNavigate();
   const [token, setToken] = useState("");
   // A sign-in link connects at mount, so the page starts busy.
@@ -40,11 +62,13 @@ export function LoginPage() {
         );
       }, 5000);
 
-      const loginUrl = new URL(resolveRelayWsUrl());
-      loginUrl.searchParams.set("machine", "hub");
+      // The hub socket carries channel H only. Its handshake proves the
+      // token without sending it.
       const client = new RelayClient({
-        url: loginUrl.toString(),
+        url: resolveRelayWsUrl("hub"),
         token: trimmedToken,
+        machineId: "hub",
+        reconnect: false,
         onMessage: (msg) => {
           if (msg.type === "auth:success") {
             clearTimeout(timeoutId);
@@ -53,14 +77,16 @@ export function LoginPage() {
             clientRef.current = null;
             client.disconnect();
             navigate("/");
-          } else if (msg.type === "auth:failure") {
-            clearTimeout(timeoutId);
-            clientRef.current = null;
-            client.disconnect();
-            clearStored(TOKEN_KEY);
-            setIsLoading(false);
-            toast.error(msg.reason || "Authentication failed");
           }
+        },
+        onStop: (reason) => {
+          // Runs before the status handler below, which then finds no ref.
+          if (!clientRef.current) return;
+          clearTimeout(timeoutId);
+          clientRef.current = null;
+          clearStored(TOKEN_KEY);
+          setIsLoading(false);
+          toast.error(stopText(reason));
         },
         onStatusChange: (status) => {
           if (status === "disconnected" && clientRef.current) {
