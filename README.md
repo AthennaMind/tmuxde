@@ -15,12 +15,14 @@ TmuxDE (Tmux Development Environment) is a self-hosted DE built on top of tmux. 
 - [Who it is for](#who-it-is-for)
 - [Is this yet another slop?](#is-this-yet-another-slop)
 - [How it works](#how-it-works)
+- [Security](#security)
 - [Showcase](docs/SHOWCASE.md)
 - [Install guide](docs/INSTALL.md)
 - [Updates](docs/UPDATES.md)
 - [macOS agent setup](docs/MACOS.md)
 - [Desktop app for macOS](docs/DESKTOP.md)
 - [Development guide](docs/DEVELOPMENT.md)
+- [Security model](docs/SECURITY-MODEL.md)
 - [Credits](#credits)
 
 ## Features
@@ -77,6 +79,25 @@ Prefer a native window? [Desktop app](docs/DESKTOP.md) opens the same UI in the 
 
 Native `tmuxde` archives target Linux, macOS, FreeBSD, OpenBSD and NetBSD on amd64 and arm64, plus DragonFly BSD on amd64. [Install guide](docs/INSTALL.md) covers platform setup. Bundled `tmuxde-stt` speech service and container images target Linux only.
 
+## Security
+
+TmuxDE seals every message between your browser and a machine itself, inside the WebSocket and independent of TLS. Proxies, TLS terminators and logs carry ciphertext only.
+
+- Key exchange mixes X25519 and ML-KEM-768, so recorded traffic stays safe from a later quantum computer. Messages use AES-256-GCM.
+- Each browser has its own device key and each machine its own node key. A browser pairs once with each machine through a one time code from `tmuxde pair`, then checks the machine's fingerprint. Revoke a lost browser per machine, or add a new one to every machine with one invite code.
+- Terminals, files and Git travel end to end between the paired browser and the machine. For remote machines the server copies those frames and cannot read them. File downloads are sealed too: the server sees a random file ID and ciphertext, never the path, name or content.
+- The browser proves `AUTH_TOKEN` inside a handshake and never sends it. A stolen token opens the server, not a machine.
+- Agents check the server's key before they send their own token, and only inside a sealed link.
+
+The server still sees your settings, the machine list with hostnames and versions, which machine a browser opens, and the timing and sizes of messages and files.
+
+Know the limits:
+
+- The server serves the UI. Whoever controls the server, or the proxy in front of it, can serve changed JavaScript that reads what the page sees. The desktop app loads the same UI.
+- The server's own machine runs inside the server process. That process sees its plaintext, even though proxies and logs do not.
+- Dictation goes to the speech service through the server, which decrypts the audio by design.
+- Metadata is not hidden.
+
 ## Credits
 
-TmuxDE is a fork of [mtmux](https://github.com/mtmux/mtmux) by Gagandeep Singh. We kept the web client and the message protocol. The Node relay became a Go server, and the CLI, pairing, hosted broker and accounts are gone.
+TmuxDE is a fork of [mtmux](https://github.com/mtmux/mtmux) by Gagandeep Singh. We kept the web client and the message protocol. The Node relay became a Go server, and the CLI, the hosted broker with its pairing, and accounts are gone.

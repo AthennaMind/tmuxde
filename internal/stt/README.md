@@ -40,7 +40,7 @@ mic ─► browser worklet ─► tmuxde ─► stt ─► text ─► tmuxde �
 ```
 
 1. The browser records the microphone and downsamples it to 16 kHz mono PCM16 in an AudioWorklet (`ui/public/dictation-worklet.js`). It sends 200 ms frames over the `/_relay` WebSocket it is already logged in to.
-2. The tmuxde server checks token, origin and write access, then forwards the audio to this service. One WebSocket per dictation.
+2. The frames travel sealed on the server's own channel. The tmuxde server checks the sign in handshake, origin and write access, opens the frames and forwards the audio to this service. One WebSocket per dictation. The server sees the audio by design, unlike terminal and file traffic, which it cannot read.
 3. Silero VAD cuts the audio into utterances at pauses of 0.6 s. Each utterance gets 0.3 s of audio from before it, because the VAD marks speech slightly late and would clip a soft first sound.
 4. Parakeet decodes each utterance as soon as it ends and sends the text back. The browser types it in while you keep talking.
 5. On Stop, the last utterance is decoded, then the session ends.
@@ -103,7 +103,7 @@ answers. Production may use separate host socket directory.
 ## Privacy and security
 
 - Dev service has no network (`network_mode: none`) and no published port. Go server reaches it over `stt.sock`. Checkout is mounted read/write for hot reload.
-- It has no authentication of its own. The tmuxde server has already checked the browser's token and origin before any audio arrives.
+- It has no authentication of its own. The tmuxde server has already checked the browser's sign in handshake and origin before any audio arrives.
 - The service never writes audio or text to disk, and neither does the tmuxde server. Logs hold one line per dictation with its length, decode time and outcome, never what was said.
 - The container runs read-only, without Linux capabilities and as your host user.
 - The browser only allows the microphone on this site (`Permissions-Policy: microphone=(self)`). Granted stream is reused while page stays visible. Tracks stay disabled between recordings, with audio processing closed. Backgrounding, disconnecting or leaving page releases tracks. Persistent permission across visits belongs to browser site settings.

@@ -1,5 +1,9 @@
 ${CHANGELOG}
 
+## Upgrade notes
+
+Some releases need a manual upgrade of the server, every agent and the desktop app together. Read the [upgrade notes](https://github.com/${REPOSITORY}/blob/${TAG}/docs/UPDATES.md#upgrade-notes) before you upgrade.
+
 ## Install
 
 `tmuxde` archives include server, agent and browser UI:

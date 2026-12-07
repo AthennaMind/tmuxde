@@ -31,7 +31,7 @@ umask 077
 tmuxde machine add macbook > agent-token
 ```
 
-Transfer token securely to Mac at `~/.config/tmuxde/agent-token`, then remove transfer copy. On Mac, replace server URL below:
+The file holds one credential line: the agent token and the server's hub key. The agent checks that key before it sends the token. Transfer the file securely to Mac at `~/.config/tmuxde/agent-token`, then remove transfer copy. On Mac, replace server URL below:
 
 ```sh
 chmod 600 "$HOME/.config/tmuxde/agent-token"
@@ -79,7 +79,7 @@ plutil -lint "$HOME/Library/LaunchAgents/dev.tmuxde.agent.plist"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.tmuxde.agent.plist"
 ```
 
-Sign in to TmuxDE server. Mac appears in machines sidebar. `AbandonProcessGroup` disables launchd cleanup of remaining processes in agent's process group, so restarting agent can leave tmux running. See [Apple's plist reference](https://github.com/apple-oss-distributions/launchd/blob/main/man/launchd.plist.5).
+Sign in to TmuxDE server. Mac appears in machines sidebar. Pair each browser with it: run `~/.local/bin/tmuxde pair` in Terminal on the Mac, choose Pair this machine in the browser and enter the code. `AbandonProcessGroup` disables launchd cleanup of remaining processes in agent's process group, so restarting agent can leave tmux running. See [Apple's plist reference](https://github.com/apple-oss-distributions/launchd/blob/main/man/launchd.plist.5).
 
 ## Logs and restart
 
@@ -88,7 +88,7 @@ tail -n 50 "$HOME/Library/Logs/tmuxde/agent.log"
 launchctl print "gui/$(id -u)/dev.tmuxde.agent"
 ```
 
-After changing settings, reload job. For updates, replace binary between these commands:
+After changing settings, reload job. For updates, replace binary between these commands. The release with wire version 2 needs server and agent upgraded together by hand, plus a new credential from `tmuxde machine rotate MACHINE_ID` on the server, see [upgrade notes](UPDATES.md#upgrade-notes). The log names the cause when the server refuses the agent.
 
 ```sh
 launchctl bootout "gui/$(id -u)/dev.tmuxde.agent"

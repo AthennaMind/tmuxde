@@ -22,11 +22,21 @@ tmuxde machine add workstation > agent-token
 tmuxde machine list
 ```
 
-`add` prints machine ID and name to stderr, token to stdout. Transfer token through
-trusted channel into agent machine's `~/.config/tmuxde/agent-token`, mode 0600.
-Remove temporary transfer copy after installation. Registry lives in
+`add` prints machine ID, name and the hub key fingerprint to stderr, and one
+credential line to stdout:
+
+```text
+tmuxde1.<agent token>.<hub public key, base64url>
+```
+
+The hub key lives in `TMUXDE_CONFIG_DIR/hub-key`, mode 0600. `add` creates it
+when missing, and the server creates it on start. The agent pins it and checks
+it before it sends its token. Transfer the line through a trusted channel into
+agent machine's `~/.config/tmuxde/agent-token`, mode 0600. Remove temporary
+transfer copy after installation. Registry lives in
 `TMUXDE_CONFIG_DIR/machines.json`, with hashes instead of plaintext tokens.
-Never use browser AUTH_TOKEN as agent token.
+Never use browser AUTH_TOKEN as agent token. A bare token from an older release
+is refused at start with a message to reissue it.
 
 ## Agent
 
@@ -41,9 +51,10 @@ ALLOWED_PATHS="$HOME/projects" \
 ~/.local/bin/tmuxde agent
 ```
 
-`TMUXDE_AGENT_TOKEN` can supply credential instead of token file. Credentials are
-removed from process environment before spawning local tools. Token files must
-live inside `TMUXDE_CONFIG_DIR`, which file access guards deny.
+`TMUXDE_AGENT_TOKEN` can supply the credential line instead of a file.
+Credentials are removed from process environment before spawning local tools.
+Credential files must live inside `TMUXDE_CONFIG_DIR`, which file access guards
+deny.
 
 For private Caddy CA, copy its public root certificate to agent machine. Either
 install it in system trust or set `TMUXDE_CA_FILE=/absolute/path/to/root.crt`.
@@ -63,6 +74,46 @@ names, and a `!name` entry scans a default folder again, for example
 `TMUXDE_REPO_SCAN_EXCLUDE=vendor,deps,!target`. `TMUXDE_REPO_SCAN_DEPTH` sets
 how many folder levels discovery reads, 1 to 32, default 6. The server reads
 both for its local machine too.
+
+## Pairing
+
+Browsers reach every machine through sealed frames, end to end. The server
+copies them and cannot read them. Each browser pairs once with each machine,
+the server's local machine included. On that machine, as the user that runs
+the agent or server, run:
+
+```sh
+tmuxde pair
+```
+
+Enter the code in the pairing dialog within 10 minutes. Check that the dialog
+shows the same fingerprint. `tmuxde devices list` shows paired devices.
+`tmuxde devices revoke <id>` removes one and closes its connections within
+seconds. Node key and devices live in `TMUXDE_CONFIG_DIR`. In Docker, run
+`docker exec <container> tmuxde pair`. See
+[security model](../../docs/SECURITY-MODEL.md) for invites, key changes and
+recovery.
+
+Server and agents must use the same protocol version. The server refuses an
+older agent with a close reason in the agent log. This release changes the
+wire: upgrade server and agents together by hand, then reissue each agent
+credential with `tmuxde machine rotate MACHINE_ID`. In-app update refuses it.
+
+## Control link
+
+Upgrades on `/_agent` and `/_agent/stream` carry no bearer. The agent runs the
+control handshake on channel C with the pinned hub key, then sends its token
+and hello in the first sealed frame. The hub checks the token and answers with
+the welcome. Stream invitations are sealed too. A stream upgrade carries only
+its single use ticket. Node streams carry channel N frames as they are. Update
+streams are sealed with keys from the control link and the ticket. See
+`ui/src/protocol/PROTOCOL.md`, Agent protocol version 2.
+
+The agent log names why a server refused it: hub key mismatch, rejected token,
+other protocol or busy hub. After a refusal it waits 30 seconds before the
+next try. The handshake must finish within 10 seconds. At most 64 handshakes
+wait at once. One more gets HTTP 503 before the upgrade, and the agent tries
+again later. No limit keys on the agent address.
 
 ## User service
 
@@ -141,28 +192,43 @@ transcription cannot target another machine.
 ## Credentials and recovery
 
 ```sh
-tmuxde machine rotate MACHINE_ID > replacement-token
+tmuxde machine rotate MACHINE_ID > replacement-credential
 tmuxde machine revoke MACHINE_ID
+tmuxde machine hub-key rotate
 ```
 
 Rotation and revocation disconnect existing agent within roughly two seconds plus
 an in-flight heartbeat timeout. Rotate preserves machine ID and saved browser
-state. Install replacement token and restart agent to reconnect. Revocation blocks
-reconnect until credential is rotated. Restarting central server preserves registry;
-agents reconnect with bounded backoff. Keep registry with central server backups.
+state. Install the replacement credential line and restart agent to reconnect.
+Revocation blocks reconnect until credential is rotated. Restarting central
+server preserves registry; agents reconnect with bounded backoff. Keep registry
+and `hub-key` with central server backups. A new hub key needs a new credential
+on every agent.
+
+`hub-key rotate` replaces a lost or exposed hub key. It keeps the old key as
+`hub-key.old` until the new one is written, prints both fingerprints and lists
+the machines to reissue. A running server keeps the old key, so restart it,
+then run `machine rotate` for each listed machine and install the new lines.
 
 Simultaneous registrations with same credential are rejected. Each machine may
 have at most 64 pending or active data streams. Browser and file streams have
 independent sockets and bounded frames, so large downloads do not occupy terminal
-stream. No hosted broker, public discovery or browser connections to agents exist.
+stream. File streams are sealed and name a file by its random ID only. The
+browser opened it on N, so the hub never sees its path, name, key or content.
+No hosted broker, public discovery or browser connections to agents exist.
 
 ## Development and checks
 
-Development Caddy routes `/_agent`, `/_agent/stream` and `/machines` to server-dev.
-Reload Caddy after route edits. Keep existing server-dev network isolation.
+Dev agents connect to `http://server-dev:24200` directly with
+`TMUXDE_DEV_ALLOW_HTTP=true`. Keep existing server-dev network isolation.
+Dev Compose writes each agent credential on start. A missing file or a bare
+token from an older release is replaced: the bootstrap rotates the machine of
+the same name, so its ID stays.
 
 `internal/machine/integration_test.go` starts two local nodes with dedicated tmux
 sockets and a TLS test hub. Tests cover duplicate session/pane IDs,
 remote range reads, path guards, credentials and reconnect with session survival.
+`control_integration_test.go` records the control link and update streams
+through a proxy and finds no token, hostname or archive bytes in clear.
 Run natively with `go test -tags=integration -run '^TestIntegration' -count=1 ./internal/machine`.
 Default `go test ./internal/machine` runs unit tests without tmux.

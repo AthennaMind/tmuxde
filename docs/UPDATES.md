@@ -44,6 +44,30 @@ If preparation was interrupted, use **Cancel update** to clear it before trying 
 
 Update records and previous binaries stay on disk for recovery. They do not schedule future checks or installs. [Implementation notes](../internal/update/README.md) cover their locations, verification and restart behavior.
 
+## Upgrade notes
+
+Read these before you upgrade across a release named here. Each one needs a manual upgrade.
+
+### Wire version 2: end to end encryption
+
+This release seals every message between browsers, server and agents, see [security model](SECURITY-MODEL.md). Nothing falls back to the old wire, so all parts move together.
+
+- **In-app update refuses it.** The updater reads the protocol of the downloaded release and stops with "release changes communication protocol; coordinated manual upgrade required" before it restarts anything. Upgrade by hand as in the [install guide](INSTALL.md#update).
+- **Server and every agent upgrade together.** The new server refuses old agents, and new agents cannot reach an old server.
+- **Agents need a new credential.** The new format is one line, `tmuxde1.<agent token>.<hub key>`. It holds the server's hub key, which the agent checks before it sends its token. An agent with a bare token from an older release refuses to start and says so.
+- **The desktop app must be updated too.** Old apps cannot save files from the new server, and the page asks for an app update. The new app cannot save files from an old server.
+- **Every browser pairs with every machine once**, the server's own machine included.
+- **Browsers need HTTPS or `localhost`.** A plain HTTP address on your network shows "HTTPS or localhost required".
+- **HTTP APIs are gone.** `/machines`, `/user/<name>`, `/updates`, `/file/ticket` and `/file?path=` no longer exist. Scripts that called them with `AUTH_TOKEN` stop working.
+
+Steps:
+
+1. Upgrade the server binary and restart it. It creates its node key and hub key on first start and logs both fingerprints. Docker setups need the home folder on a volume, see [Docker](INSTALL.md#docker).
+2. On the server, run `tmuxde machine list`, then `tmuxde machine rotate <id>` for each machine. Each prints one new credential line.
+3. On each agent host, install the new binary, replace the content of `agent-token` or `TMUXDE_AGENT_TOKEN` with the new line and restart the agent.
+4. Update the desktop app from the server's release.
+5. Sign in on each browser and pair each machine with a code from `tmuxde pair` on its host. Then Settings, Devices, Add device pairs further browsers with one code.
+
 ## When maintaining releases
 
 Release version comes from Git tag through existing release build. There is no separate update manifest to generate or edit in CI.
@@ -53,4 +77,4 @@ Compatibility lives in [internal/buildinfo/info.go](../internal/buildinfo/info.g
 - Bump `ProtocolVersion` when server, agent or speech communication changes break compatibility. Compatible additions keep the same number.
 - Change `UpdateProtocol` when update transport or restart contracts break. Those changes require manual install and full process restart.
 
-Both binaries report these values through `version --json`. Updater reads them from verified download before installation. Changing a number does not make incompatible versions work together. Breaking releases need manual upgrade instructions covering affected components.
+Both binaries report these values through `version --json`. Updater reads them from verified download before installation. Changing a number does not make incompatible versions work together. Breaking releases need manual upgrade instructions covering affected components. Add them under [Upgrade notes](#upgrade-notes). Release notes link there.
