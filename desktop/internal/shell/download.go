@@ -70,29 +70,7 @@ func SupportsOverlayTitleBar(ctx context.Context, client *http.Client, server st
 	return match != nil && strings.Contains(" "+string(match[1])+" ", " titlebar-overlay ")
 }
 
-// Download saves rawURL to dest. Bytes land in a temporary file next to
-// dest first, so a failed download never leaves half a file under the
-// chosen name.
-func Download(ctx context.Context, client *http.Client, rawURL, dest string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("download failed: %s", res.Status)
-	}
-	return writeFile(dest, func(w io.Writer) error {
-		_, err := io.Copy(w, res.Body)
-		return err
-	})
-}
-
-// SaveText writes text to dest the same way Download does.
+// SaveText writes text to dest the same way DownloadSealed does.
 func SaveText(dest, text string) error {
 	return writeFile(dest, func(w io.Writer) error {
 		_, err := io.WriteString(w, text)
@@ -100,6 +78,9 @@ func SaveText(dest, text string) error {
 	})
 }
 
+// writeFile fills a temporary file next to dest, then renames it to dest.
+// A failed fill removes the temporary file, so dest never holds half a
+// file.
 func writeFile(dest string, fill func(io.Writer) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(dest), ".tmuxde-download-*")
 	if err != nil {

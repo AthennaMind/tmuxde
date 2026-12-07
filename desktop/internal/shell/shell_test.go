@@ -103,7 +103,7 @@ func TestParseMessage(t *testing.T) {
 		{`tmuxde:{"type":"connect","server":"dev.example.com"}`, start},
 		{`tmuxde:{"type":"open","url":"https://github.com/"}`, page},
 		{`tmuxde:{"type":"open","url":"https://github.com/"}`, start},
-		{`tmuxde:{"type":"download","url":"https://dev.example.com/file?path=%2Fa&ticket=t","name":"a.txt"}`, page},
+		{`tmuxde:{"type":"download-sealed","url":"https://dev.example.com/file?machine=local&id=00112233445566778899aabbccddeeff&ticket=t","name":"a.txt","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","fileId":"00112233445566778899aabbccddeeff","size":1}`, page},
 		{`tmuxde:{"type":"save","name":"export.json","text":"{}"}`, page},
 		{`tmuxde:{"type":"titlebar","native":true}`, page},
 		{`tmuxde:{"type":"change-server"}`, page},
@@ -125,9 +125,11 @@ func TestParseMessage(t *testing.T) {
 		{`tmuxde:{"type":"open","url":"https://github.com/"}`, Unknown},
 		{`tmuxde:{"type":"open","url":"file:///etc/passwd"}`, page},
 		{`tmuxde:{"type":"open","url":"javascript:alert(1)"}`, page},
+		{`tmuxde:{"type":"download","url":"https://dev.example.com/file?path=%2Fa&ticket=t","name":"a.txt"}`, page},
 		{`tmuxde:{"type":"download","url":"https://evil.test/file?path=a"}`, page},
 		{`tmuxde:{"type":"download","url":"https://dev.example.com/other"}`, page},
 		{`tmuxde:{"type":"download","url":"https://dev.example.com/file?path=a"}`, start},
+		{`tmuxde:{"type":"download-sealed","url":"https://dev.example.com/file?machine=local&id=00112233445566778899aabbccddeeff&ticket=t","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","fileId":"00112233445566778899aabbccddeeff"}`, start},
 		{`tmuxde:{"type":"save","name":"a","text":"x"}`, start},
 		{`tmuxde:{"type":"titlebar","native":true}`, start},
 		{`tmuxde:{"type":"change-server"}`, start},
@@ -222,16 +224,13 @@ func TestSupportsOverlayTitleBar(t *testing.T) {
 	}
 }
 
-func TestDownloadAndProbe(t *testing.T) {
+func TestSaveTextAndProbe(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/health":
-			_, _ = io.WriteString(w, "ok")
-		case "/file":
-			_, _ = io.WriteString(w, "content")
-		default:
+		if r.URL.Path != "/health" {
 			http.NotFound(w, r)
+			return
 		}
+		_, _ = io.WriteString(w, "ok")
 	}))
 	defer srv.Close()
 	ctx := context.Background()
@@ -239,23 +238,15 @@ func TestDownloadAndProbe(t *testing.T) {
 		t.Fatalf("Probe = %v", err)
 	}
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "a.txt")
-	if err := Download(ctx, srv.Client(), srv.URL+"/file?path=a", dest); err != nil {
+	dest := filepath.Join(dir, "b.json")
+	if err := SaveText(dest, "{}"); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(dest); string(data) != "content" {
-		t.Fatalf("downloaded %q", data)
+	if data, _ := os.ReadFile(dest); string(data) != "{}" {
+		t.Fatalf("saved %q", data)
 	}
-	missing := filepath.Join(dir, "missing.txt")
-	if err := Download(ctx, srv.Client(), srv.URL+"/nope", missing); err == nil {
-		t.Fatal("404 download succeeded")
-	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 {
-		t.Fatalf("leftover files after failed download: %v", entries)
-	}
-	if err := SaveText(filepath.Join(dir, "b.json"), "{}"); err != nil {
-		t.Fatal(err)
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("leftover files after save: %v", entries)
 	}
 
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

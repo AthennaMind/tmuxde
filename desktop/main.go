@@ -7,6 +7,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -41,6 +42,11 @@ func main() {
 // Marks the user agent when the UI draws the title bar row itself. The UI
 // reads it before first paint, in ui/public/theme-init.js.
 const overlayMarker = " TitleBar/overlay"
+
+// Marks the user agent of an app that takes download-sealed messages. Older
+// apps lack it and drop that message, so the UI asks for an app update
+// instead of sending it.
+const sealedMarker = " Download/sealed"
 
 type desktop struct {
 	app    *application.App
@@ -145,7 +151,7 @@ func (d *desktop) openWindow(overlay bool, url string) *application.WebviewWindo
 
 // windowOptions needs d.mu held.
 func (d *desktop) windowOptions(n int, overlay bool) application.WebviewWindowOptions {
-	agent := "TmuxDE-Desktop/" + version
+	agent := "TmuxDE-Desktop/" + version + sealedMarker
 	titleBar := application.MacTitleBarDefault
 	if overlay {
 		// Window buttons float over the UI, which leaves room for them.
@@ -318,6 +324,9 @@ func (d *desktop) handle(_ application.Window, raw string, origin *application.O
 	}
 	if err != nil {
 		log.Printf("bridge: %v", err)
+		if errors.Is(err, shell.ErrPlainDownload) {
+			go d.fail("Download failed", err)
+		}
 		return
 	}
 	go d.dispatch(m)
@@ -340,14 +349,8 @@ func (d *desktop) dispatch(m shell.Message) {
 		d.connect(m.Server)
 	case shell.TypeOpen:
 		d.openExternal(m.URL)
-	case shell.TypeDownload:
-		dest := d.chooseFile(m.Name)
-		if dest == "" {
-			return
-		}
-		if err := shell.Download(context.Background(), d.client, m.URL, dest); err != nil {
-			d.fail("Download failed", err)
-		}
+	case shell.TypeDownloadSealed:
+		d.downloadSealed(m)
 	case shell.TypeTitleBar:
 		d.setNativeTitleBar(m.Native)
 	case shell.TypeChangeServer:
@@ -453,6 +456,45 @@ func (d *desktop) chooseFile(name string) string {
 		return ""
 	}
 	return dest
+}
+
+// downloadSealed asks where to save, then fetches, opens and saves the
+// file. The page then gets a tmuxde:desktop-download event with the file ID
+// and how it ended, so it can release the file ID.
+func (d *desktop) downloadSealed(m shell.Message) {
+	server := d.server()
+	dest := d.chooseFile(m.Name)
+	if dest == "" {
+		d.downloadDone(server, m.FileID, "cancelled")
+		return
+	}
+	if err := shell.DownloadSealed(context.Background(), d.client, m.URL, dest, *m.Sealed); err != nil {
+		d.downloadDone(server, m.FileID, "failed")
+		d.fail("Download failed", err)
+		return
+	}
+	d.downloadDone(server, m.FileID, "saved")
+}
+
+// downloadDone sends the end of a download to the page, unless the window
+// moved to another server meanwhile.
+func (d *desktop) downloadDone(server, fileID, status string) {
+	w := d.current()
+	if w == nil || d.server() != server {
+		return
+	}
+	data, err := json.Marshal(downloadEvent{FileID: fileID, Status: status})
+	if err != nil {
+		return
+	}
+	w.ExecJS(`window.dispatchEvent(new CustomEvent("tmuxde:desktop-download",{detail:` + string(data) + `}))`)
+}
+
+// downloadEvent is the detail of a tmuxde:desktop-download event. Status is
+// "saved", "failed" or "cancelled".
+type downloadEvent struct {
+	FileID string `json:"fileId"`
+	Status string `json:"status"`
 }
 
 func (d *desktop) fail(title string, err error) {
