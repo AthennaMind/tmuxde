@@ -164,6 +164,9 @@ func (k *socket) readConfirm(data []byte) {
 		return
 	}
 	k.hub.Store(sess)
+	// The token is proved, so full frames may come now. Only the reader
+	// reads, and it is here, so no frame is read under the old limit.
+	k.ws.SetReadLimit(MaxFrame)
 	if err := k.sendFrame(context.Background(), confirm); err != nil {
 		k.log.Debug("hub confirm not queued", "error", err)
 	}

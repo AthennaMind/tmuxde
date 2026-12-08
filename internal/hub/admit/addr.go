@@ -1,7 +1,8 @@
 // Package admit holds the checks the hub runs on a socket that has not
 // authenticated yet, before it spends key work on it: the client address
-// and a cap on sockets that wait in their handshake. Browser sockets on /_relay and agent control links on
-// /_agent share it.
+// and a cap on sockets that wait in their handshake. It also closes such
+// a socket within a short grace. Browser sockets on /_relay and agent
+// control links on /_agent share it.
 package admit
 
 import (

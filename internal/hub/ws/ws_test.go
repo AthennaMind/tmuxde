@@ -183,8 +183,10 @@ func TestAuthTimeout(t *testing.T) {
 // A first frame that is no hub hello gets a plaintext alert and a close.
 func TestHelloRefused(t *testing.T) {
 	short := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeHub), 1, 2, 3)
+	// A whole device hello is above the handshake read limit, see
+	// TestHandshakeFrameLimit. The mode is refused before the size.
 	device := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeDevice))
-	device = append(device, make([]byte, 2376)...)
+	device = append(device, make([]byte, 64)...)
 	data := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindData}.Append(nil), make([]byte, 32)...)
 	oldVersion := bytes.Clone(short)
 	oldVersion[0] = 1
@@ -870,8 +872,11 @@ func TestCaps(t *testing.T) {
 	h := newHarness(t, func(o *Options) { o.MaxConns = 1 })
 	first := h.dial(t, nil)
 	first.login()
-	// The upgrade succeeds. Admission is refused with a close.
-	h.dial(t, header("X-Forwarded-For", "192.0.2.2")).expectClose(websocket.StatusTryAgainLater, "Server at capacity")
+	// Admission is refused before the upgrade.
+	h.dialStatus(t, header("X-Forwarded-For", "192.0.2.2"), http.StatusServiceUnavailable, "Server at capacity")
+	if n := h.srv.handshakes.Waiting(); n != 0 {
+		t.Fatalf("Waiting = %d, want the refused request to hold no slot", n)
+	}
 	if n := h.srv.Conns().Count(); n != 1 {
 		t.Fatalf("Count = %d, want 1", n)
 	}
@@ -880,8 +885,9 @@ func TestCaps(t *testing.T) {
 }
 
 // Sockets that wait in the hub handshake are capped in total, whatever
-// their address. One more closes with 1013 and is never registered. A socket gives
-// its slot back when it signs in, fails, times out or leaves.
+// their address. One more gets HTTP 503 before the upgrade and is never
+// registered. A socket gives its slot back when it signs in, fails, times
+// out or leaves.
 func TestHandshakeCap(t *testing.T) {
 	waiting := func(t *testing.T, h *harness, n int) {
 		t.Helper()
@@ -892,7 +898,7 @@ func TestHandshakeCap(t *testing.T) {
 		first := h.dial(t, nil)
 		second := h.dial(t, nil)
 		waiting(t, h, 2)
-		h.dial(t, header("X-Forwarded-For", "192.0.2.7")).expectClose(websocket.StatusTryAgainLater, reasonHandshakesFull)
+		h.dialStatus(t, header("X-Forwarded-For", "192.0.2.7"), http.StatusServiceUnavailable, reasonHandshakesFull)
 		if n := h.srv.Conns().Count(); n != 2 {
 			t.Fatalf("Count = %d, want the refused socket unregistered", n)
 		}
@@ -912,10 +918,144 @@ func TestHandshakeCap(t *testing.T) {
 		h := newHarness(t, func(o *Options) { o.MaxHandshakes = 1 })
 		first := h.dial(t, header("X-Forwarded-For", "192.0.2.1"))
 		waiting(t, h, 1)
-		h.dial(t, header("X-Forwarded-For", "192.0.2.2")).expectClose(websocket.StatusTryAgainLater, reasonHandshakesFull)
+		h.dialStatus(t, header("X-Forwarded-For", "192.0.2.2"), http.StatusServiceUnavailable, reasonHandshakesFull)
 		first.login()
 		waiting(t, h, 0)
 		h.dial(t, header("X-Forwarded-For", "192.0.2.2")).login()
+	})
+}
+
+// A socket that fails before it signs in gives back its handshake slot and
+// its registry slot before its close handshake. A peer that never answers
+// the close holds neither, and its handler ends within CloseGrace instead
+// of the library's 5 s.
+func TestPreAuthFailureFreesSlots(t *testing.T) {
+	short := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeHub), 1, 2, 3)
+	slotsFree := func(h *harness) bool {
+		return h.srv.handshakes.Waiting() == 0 && h.srv.Conns().Count() == 0
+	}
+	// ended waits until every slot is back and the handler has returned,
+	// and checks it took less than the library's close wait.
+	ended := func(t *testing.T, h *harness, start time.Time) {
+		t.Helper()
+		waitFor(t, "slots and handler", func() bool { return slotsFree(h) && len(h.srv.openSockets()) == 0 })
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("socket ended after %v, want CloseGrace", d)
+		}
+	}
+
+	t.Run("slots before the close", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.CloseGrace = 3 * time.Second })
+		c := h.dial(t, nil)
+		c.writeFrame(short)
+		waitFor(t, "slots", func() bool { return slotsFree(h) })
+		// The close handshake still waits for the peer.
+		if n := len(h.srv.openSockets()); n != 1 {
+			t.Fatalf("open sockets = %d, want the close still running", n)
+		}
+		c.expectFrame(seal.AlertFrame(seal.ChannelHub, seal.AlertHandshake))
+		c.expectClose(websocket.StatusPolicyViolation, reasonHandshake)
+		waitFor(t, "handler", func() bool { return len(h.srv.openSockets()) == 0 })
+	})
+	t.Run("refused hello", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		start := time.Now()
+		// The client never reads again, so it never answers the close.
+		c.writeFrame(short)
+		ended(t, h, start)
+	})
+	t.Run("wrong token", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		start := time.Now()
+		var pa *seal.PeerAlert
+		if err := c.loginWith("wrong-token-0123456789"); !errors.As(err, &pa) || pa.Alert != seal.AlertAuth {
+			t.Fatalf("login = %v, want alert auth", err)
+		}
+		ended(t, h, start)
+	})
+	t.Run("auth timeout", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.AuthTimeout = 100 * time.Millisecond })
+		start := time.Now()
+		h.dial(t, nil)
+		ended(t, h, start)
+	})
+	t.Run("peer leaves", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		start := time.Now()
+		c.Close()
+		ended(t, h, start)
+	})
+}
+
+// Until the hub confirm verifies, an inbound frame is at most a hub hello
+// plus a small margin. One byte more closes with 1009 and gives back both
+// slots. The confirm raises the limit to MaxFrame, see TestFrameLimit.
+func TestHandshakeFrameLimit(t *testing.T) {
+	initiator := func(t *testing.T) *seal.Initiator {
+		t.Helper()
+		psk, err := seal.HubPSK(testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := seal.NewHubInitiator(psk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(in.Close)
+		return in
+	}
+	// hello is a hub mode hello frame of size bytes, too long to parse.
+	hello := func(size int) []byte {
+		f := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeHub))
+		return append(f, make([]byte, size-len(f))...)
+	}
+	tooBig := func(t *testing.T, h *harness, c *wsClient) {
+		t.Helper()
+		if ce := readClose(t, c); ce.Code != websocket.StatusMessageTooBig {
+			t.Fatalf("closed with %d %q, want 1009", ce.Code, ce.Reason)
+		}
+		waitFor(t, "slots", func() bool { return h.srv.handshakes.Waiting() == 0 && h.srv.Conns().Count() == 0 })
+	}
+
+	if n := len(initiator(t).Hello()); n != hubHelloFrame {
+		t.Fatalf("hub hello is %d bytes, hubHelloFrame %d", n, hubHelloFrame)
+	}
+	t.Run("at the limit", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.writeFrame(hello(maxHandshakeFrame))
+		// Read whole and refused for its size by the handshake.
+		c.expectFrame(seal.AlertFrame(seal.ChannelHub, seal.AlertHandshake))
+		c.expectClose(websocket.StatusPolicyViolation, reasonHandshake)
+	})
+	t.Run("over the limit", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.writeFrame(hello(maxHandshakeFrame + 1))
+		tooBig(t, h, c)
+	})
+	t.Run("over the limit before the confirm", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.writeFrame(initiator(t).Hello())
+		if hd, _ := c.nextFrame(); hd.Kind != seal.KindReply {
+			t.Fatalf("got %s, want the reply", hd.Kind)
+		}
+		c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, maxHandshakeFrame+1-seal.HeaderSize)))
+		tooBig(t, h, c)
+	})
+	t.Run("raised after the confirm", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.login()
+		receive(t, "node open", h.node.opened)
+		c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, maxHandshakeFrame+1-seal.HeaderSize)))
+		if got := receive(t, "node frame", h.node.got); len(got) != maxHandshakeFrame+1 {
+			t.Fatalf("node got %d bytes, want %d", len(got), maxHandshakeFrame+1)
+		}
 	})
 }
 

@@ -9,15 +9,18 @@
 //
 // One connection goes through these steps:
 //
-//  1. Upgrade. Only on /_relay, only from an allowed Origin, no
-//     compression, inbound frames capped at MaxFrame.
-//  2. Admission. Over a connection cap, or over the cap of sockets that
-//     wait in the hub handshake, the socket closes with 1013 and is never
+//  1. Admission. Only on /_relay, only from an allowed Origin. Over the
+//     cap of sockets that wait in the hub handshake, or over the
+//     connection cap, the request gets HTTP 503 and is never upgraded or
 //     registered.
+//  2. Upgrade. No compression. Until the hub confirm verified, an inbound
+//     frame is at most a hub hello plus a small margin. Then MaxFrame.
 //  3. Hub handshake. The first frame must be a hub mode hello on H. The
 //     browser confirms first with a key derived from AUTH_TOKEN, within
 //     the auth timeout. A confirm that does not verify gets a plaintext
-//     alert, then the socket closes. No limit keys on the client address.
+//     alert, then the socket closes. A socket that fails here gives back
+//     both slots before its close handshake, and the peer gets CloseGrace
+//     to answer the close. No limit keys on the client address.
 //  4. Welcome. The hub sends its confirm, then auth:success and server:info
 //     sealed on H, then opens the machine's sealed endpoint.
 //  5. Routing. H carries hub messages only: ping, dictation and
@@ -71,9 +74,17 @@ const ServerVersion = "1.0.0"
 
 // Limits and timeouts. Options can change most of them.
 const (
-	// MaxFrame caps one inbound frame: the client to server plaintext limit
-	// plus the seal overhead. A bigger one closes with 1009.
+	// MaxFrame caps one inbound frame once the hub confirm verified: the
+	// client to server plaintext limit plus the seal overhead. A bigger one
+	// closes with 1009.
 	MaxFrame = seal.MaxC2SPlaintext + seal.Overhead
+	// hubHelloFrame is the size of a hub mode hello frame.
+	hubHelloFrame = seal.HeaderSize + 1 + seal.PublicKeySize
+	// maxHandshakeFrame caps one inbound frame until the hub confirm
+	// verified: a hub hello plus a small margin. The browser confirm is
+	// smaller. A bigger frame closes with 1009, so a socket that has not
+	// proved the token never makes the hub read a large frame.
+	maxHandshakeFrame = hubHelloFrame + 256
 	// QueueSize is how many messages wait for one browser before senders
 	// block.
 	QueueSize = 256
@@ -81,7 +92,10 @@ const (
 	// more answers BUSY.
 	SlowLaneSize = 8
 
-	DefaultAuthTimeout  = 5 * time.Second
+	// DefaultAuthTimeout bounds the hub handshake. Hello to confirm takes
+	// about two round trips, so a short wait keeps sockets that never sign
+	// in from holding a handshake slot for long.
+	DefaultAuthTimeout  = 3 * time.Second
 	DefaultPingInterval = 30 * time.Second
 	DefaultIdleSweep    = 60 * time.Second
 	DefaultCloseGrace   = 250 * time.Millisecond
@@ -131,8 +145,9 @@ const (
 
 // Close reasons and fixed reply texts. The browser shows some of them.
 const (
+	// reasonServerFull answers HTTP 503 over the connection cap.
 	reasonServerFull = "Server at capacity"
-	// reasonHandshakesFull closes a socket over the handshake cap.
+	// reasonHandshakesFull answers HTTP 503 over the handshake cap.
 	reasonHandshakesFull = "Too many connections waiting to sign in"
 	reasonIdle           = "Idle timeout"
 	reasonShutdown       = "Server shutting down"
@@ -213,7 +228,8 @@ type Options struct {
 	// tick drops the connection.
 	PingInterval time.Duration
 	// CloseGrace is how long Shutdown waits for close handshakes before it
-	// drops the sockets.
+	// drops the sockets. A socket that fails before it signs in gets the
+	// same wait.
 	CloseGrace time.Duration
 	// WriteTimeout bounds one frame write. A browser that takes longer is
 	// dropped.
@@ -351,8 +367,10 @@ func (s *Server) Conns() *conns.Registry {
 }
 
 // ServeHTTP upgrades a request for Path. The origin check comes first and
-// answers 403 "Forbidden origin" without an upgrade. After Shutdown it
-// answers 503. It returns when the connection has ended.
+// answers 403 "Forbidden origin" without an upgrade. After Shutdown, over
+// the handshake cap or over the connection cap it answers 503 with the
+// reason, also without an upgrade. It returns when the connection has
+// ended.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != Path {
 		writeText(w, http.StatusNotFound, "Not found")
@@ -369,7 +387,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.handlers.Done()
 
-	hw := &hijackWriter{ResponseWriter: w}
+	k, refused := s.admitSocket(r)
+	if k == nil {
+		writeText(w, http.StatusServiceUnavailable, refused)
+		return
+	}
+	hw := &admit.HijackWriter{ResponseWriter: w}
 	c, err := websocket.Accept(hw, r, &websocket.AcceptOptions{
 		// The origin is checked above, against the configured list only.
 		InsecureSkipVerify: true,
@@ -377,23 +400,50 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		// Accept has answered the request.
+		k.abandon()
 		s.log.Debug("upgrade failed", "error", err)
 		return
 	}
-	c.SetReadLimit(MaxFrame)
-
-	k := newSocket(s, c, hw.conn, admit.ClientAddr(r), r.UserAgent())
+	// readConfirm raises the limit to MaxFrame.
+	c.SetReadLimit(maxHandshakeFrame)
+	k.ws, k.raw = c, hw.Conn
 	k.machineID = r.URL.Query().Get("machine")
 	if !s.track(k) {
 		// Shutdown ran between the upgrade and track, so its close and
 		// terminate loops never saw this socket. Give the peer the same grace
 		// they would have, then drop it. A silent peer must not hold the
 		// handler, and with it Shutdown, for the library's handshake timeout.
+		k.abandon()
 		k.closeWithin(s.opts.CloseGrace, websocket.StatusGoingAway, reasonShutdown)
 		return
 	}
 	defer s.untrack(k)
 	k.run()
+}
+
+// admitSocket takes a handshake slot and a registry slot for a new socket
+// before the upgrade. A refused request gets no socket and the reason for
+// its 503. So a refusal costs no upgrade and no close handshake.
+func (s *Server) admitSocket(r *http.Request) (*socket, string) {
+	addr := admit.ClientAddr(r)
+	// A socket holds a handshake slot until its hub handshake ends, so
+	// sockets that never sign in cannot fill the connection cap.
+	release, ok := s.handshakes.Enter()
+	if !ok {
+		s.log.Warn("rejected connection", "remoteAddr", addr, "reason", reasonHandshakesFull)
+		return nil, reasonHandshakesFull
+	}
+	k := newSocket(s, addr, r.UserAgent())
+	k.handshakeDone = release
+	c, err := s.reg.Add(addr, r.UserAgent(), k.registrySend)
+	if err != nil {
+		release()
+		s.log.Warn("rejected connection", "remoteAddr", addr, "reason", reasonServerFull)
+		return nil, reasonServerFull
+	}
+	k.conn = c
+	k.log = s.log.With("conn", c.ID())
+	return k, ""
 }
 
 // originAllowed mirrors isOriginAllowed in ws-server.ts.

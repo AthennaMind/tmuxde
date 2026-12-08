@@ -69,11 +69,12 @@ type socket struct {
 	ua        string
 	log       *slog.Logger
 
-	// conn is set by run once the registry admits the socket.
+	// conn is set by admitSocket once the registry admits the socket,
+	// before the upgrade.
 	conn    *conns.Conn
 	limiter rateLimiter
-	// handshakeDone gives back the handshake slot. It is set by run before
-	// the reader starts and is safe to call more than once.
+	// handshakeDone gives back the handshake slot. It is set by
+	// admitSocket and is safe to call more than once.
 	handshakeDone func()
 
 	// hello is the hub handshake responder between hello and confirm. Only
@@ -117,13 +118,13 @@ type socket struct {
 	slowCancel context.CancelFunc
 }
 
-func newSocket(s *Server, c *websocket.Conn, raw net.Conn, addr, ua string) *socket {
+// newSocket returns a socket before its upgrade. ServeHTTP sets ws and raw
+// once Accept succeeded.
+func newSocket(s *Server, addr, ua string) *socket {
 	slowCtx, slowCancel := context.WithCancel(context.Background())
 	k := &socket{
 		srv:     s,
 		node:    s.opts.Node,
-		ws:      c,
-		raw:     raw,
 		addr:    addr,
 		ua:      ua,
 		log:     s.log.With("remoteAddr", addr),
@@ -135,29 +136,11 @@ func newSocket(s *Server, c *websocket.Conn, raw net.Conn, addr, ua string) *soc
 	return k
 }
 
-// run admits the socket, serves it until it closes and then runs the
-// close path.
+// run serves an admitted and upgraded socket until it closes and then runs
+// the close path.
 func (k *socket) run() {
-	// A socket holds a handshake slot until its hub handshake ends, so
-	// sockets that never sign in cannot fill the connection cap.
-	release, ok := k.srv.handshakes.Enter()
-	if !ok {
-		k.log.Warn("rejected connection", "reason", reasonHandshakesFull)
-		k.closeSync(websocket.StatusTryAgainLater, reasonHandshakesFull)
-		return
-	}
-	k.handshakeDone = release
-	c, err := k.srv.reg.Add(k.addr, k.ua, k.registrySend)
-	if err != nil {
-		release()
-		k.log.Warn("rejected connection", "reason", reasonServerFull)
-		k.closeSync(websocket.StatusTryAgainLater, reasonServerFull)
-		return
-	}
-	k.conn = c
-	k.log = k.srv.log.With("conn", c.ID())
-	k.log.Debug("connection open", "remoteAddr", c.RemoteAddr())
-	c.SetCloser(func(code int, reason string) {
+	k.log.Debug("connection open", "remoteAddr", k.conn.RemoteAddr())
+	k.conn.SetCloser(func(code int, reason string) {
 		k.closeAsync(websocket.StatusCode(code), reason)
 	})
 
@@ -167,8 +150,17 @@ func (k *socket) run() {
 	k.authTimer = time.AfterFunc(k.srv.opts.AuthTimeout, k.authTimedOut)
 	k.mu.Unlock()
 
-	err = k.readLoop()
+	err := k.readLoop()
 	k.finish(err)
+}
+
+// abandon gives back the handshake slot and the registry slot of a socket
+// that never signed in. Both go back before any close handshake, so a peer
+// that never answers the close holds neither. Calling it again does
+// nothing.
+func (k *socket) abandon() {
+	k.leaveHandshake()
+	k.srv.reg.Remove(k.conn.ID())
 }
 
 // readLoop reads frames until the socket fails or closes.
@@ -186,7 +178,9 @@ func (k *socket) readLoop() error {
 // finish is the close path, in the relay's order: stop the timer, mark the
 // connection closing, drain its queue, log the disconnect and remove it.
 // Removal runs the OnClose hooks, which release the node side. The
-// handshake state and the H keys are wiped last.
+// handshake state and the H keys are wiped last. A socket that never
+// signed in has no queued work or hooks, so it leaves the registry first
+// and its close handshake gets CloseGrace.
 func (k *socket) finish(readErr error) {
 	k.mu.Lock()
 	if k.authTimer != nil {
@@ -195,8 +189,13 @@ func (k *socket) finish(readErr error) {
 	k.mu.Unlock()
 	k.leaveHandshake()
 
-	// Completes the close handshake, or waits for one already running.
-	k.closeSync(websocket.StatusNormalClosure, "")
+	if k.conn.Authenticated() {
+		// Completes the close handshake, or waits for one already running.
+		k.closeSync(websocket.StatusNormalClosure, "")
+	} else {
+		k.abandon()
+		k.closeWithin(k.srv.opts.CloseGrace, websocket.StatusNormalClosure, "")
+	}
 	k.mu.Lock()
 	k.finished = true
 	k.mu.Unlock()
@@ -248,7 +247,7 @@ func (k *socket) writeLoop() {
 		case f = <-k.out:
 		}
 		if f.close != nil {
-			k.closeSync(f.close.code, f.close.reason)
+			k.closeQueued(f.close.code, f.close.reason)
 			return
 		}
 		data := f.data
@@ -412,6 +411,19 @@ func (k *socket) closeSync(code websocket.StatusCode, reason string) {
 			k.log.Debug("close handshake failed", "error", err)
 		}
 	})
+}
+
+// closeQueued runs a close that the writer took from the queue. A socket
+// that never signed in gives back its slots first and its peer gets
+// CloseGrace to answer, so a peer that never answers holds no slot and no
+// writer for seconds. A signed in socket gets the full close handshake.
+func (k *socket) closeQueued(code websocket.StatusCode, reason string) {
+	if k.conn.Authenticated() {
+		k.closeSync(code, reason)
+		return
+	}
+	k.abandon()
+	k.closeWithin(k.srv.opts.CloseGrace, code, reason)
 }
 
 // closeAsync starts the close handshake and returns at once. It is the
