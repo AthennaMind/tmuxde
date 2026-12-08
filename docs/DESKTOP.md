@@ -88,6 +88,10 @@ Files leave the server sealed. The server and any proxy see only ciphertext.
 4. The app opens each 64 KiB chunk with AES-256-GCM and writes the plain bytes to a hidden temporary file next to the chosen name. Each chunk is bound to the file ID, its index, the last chunk flag and the file size. A chunk out of order, a short or long stream or another file fails.
 5. Only a complete file moves to the chosen name. Any failure deletes the temporary file, so neither sealed bytes nor part of the file stay behind.
 
+Saved files get mode 0644, as browsers save them. A crash or forced quit can still leave a hidden `.tmuxde-download-<digits>` file. Each later save into that folder removes such regular files older than one hour, and nothing else.
+
+The app waits at most 10 seconds to connect, 10 seconds for TLS and 30 seconds for the server's first answer. It sets no overall limit, so large downloads finish. Error dialogs and logs never show the `/file` URL or its ticket.
+
 The file ID lives as long as the page connection that opened it. Keep the window on that server until the download ends. A file that changes on the server after the page opened it fails to download. Start the download again.
 
 The page holds the file open until the app reports the end, then releases it. The transfer list then shows the download as saved, failed or cancelled.

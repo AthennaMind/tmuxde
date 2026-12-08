@@ -120,7 +120,7 @@ Dependency changes run inside containers. Keep pnpm's five-day release delay, di
 - Preserve authentication, origin checks and credential redaction. Browser tokens and agent tokens are separate.
 - Wire: no plaintext or text frames, no fallback, no downgrade. Hub owned types travel on H and are listed on both sides; everything else travels on N. The hub never decodes channel N.
 - Crypto lives in `internal/seal` and `ui/src/features/e2ee` only. A handshake, label, record or file chunk change updates `PROTOCOL.md`, both sides and the vectors together. Regenerate vectors with `TMUXDE_SEAL_VECTORS=write go test ./internal/seal -run TestVectors`, then run both suites.
-- Hub data travels as `hub:request` operations on H, not new HTTP routes. No URL carries a path, file name or token. Trust files go through `internal/trust`; a damaged key file is never replaced.
+- Hub data travels as `hub:request` operations on H, not new HTTP routes. No URL carries a path, file name or token. `/file` carries only a short-lived ticket bound to one machine and one file ID. Trust files go through `internal/trust`; a damaged key file is never replaced.
 - Validate Go settings in `internal/config` or `internal/stt/config.go`; use Zod for TypeScript environment settings.
 - Use semantic color classes and existing `@/` imports. UI tooling stays in `ui/package.json`. UI uses oxlint for lint, oxfmt for formatting and knip for unused code. Go formatting uses gofmt.
 - Browser assets stay local. No telemetry, hosted accounts, cloud dictation or automatic public runtime requests. Desktop update checks reach GitHub only on request or after the user turns on automatic checks.

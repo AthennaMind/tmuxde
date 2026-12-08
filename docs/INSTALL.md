@@ -52,7 +52,7 @@ EOT
 chmod 600 ~/.config/tmuxde/tmuxde.env
 ```
 
-`AUTH_TOKEN` is what the browser signs in with. `ALLOWED_PATHS` limits file access, comma separated. `CORS_ORIGINS` is the public origin you will open. Run `tmuxde serve --help` for every setting.
+`AUTH_TOKEN` is what the browser signs in with. It needs at least 32 characters, or the server refuses to start. Keep it random, as `openssl rand -hex 32` makes it, see [sign in token](SECURITY-MODEL.md#sign-in-token). `ALLOWED_PATHS` limits file access, comma separated. `CORS_ORIGINS` is the public origin you will open. Run `tmuxde serve --help` for every setting.
 
 ## Service
 
@@ -98,13 +98,15 @@ tmux.example.com {
 
 Browsers need HTTPS or `localhost`. TmuxDE encrypts every message in the browser, and browsers allow that only in a secure context. A plain HTTP address on your network shows "HTTPS or localhost required".
 
+TmuxDE caps sign in handshakes and connections in total, never per client address. On a server reachable from the internet, one client can fill those slots for a few seconds at a time. Limit connections and requests per client address on `/_relay` and `/_agent` in the proxy, for example with a rate limit module or a firewall rule. Do not log query strings: `/file` carries a short lived ticket there. See [availability and public servers](SECURITY-MODEL.md#availability-and-public-servers).
+
 ## First sign in and pairing
 
 Sign in with `AUTH_TOKEN`. The token opens the server, not its machines. Each browser pairs once with each machine, this server's own machine included.
 
 1. On the server host, as the user that runs TmuxDE, run `~/.local/bin/tmuxde pair`.
 2. In the browser, choose Pair this machine and enter the `Code:` line. A code works once, for 10 minutes.
-3. Check that the fingerprint in the dialog matches the `Fingerprint:` line.
+3. Check that the fingerprint in the dialog matches the `Fingerprint:` line, then choose It matches. The browser connects only after that.
 
 Pair remote machines the same way, with `tmuxde pair` on each agent host. A browser that is paired already can add a new one to every machine with one code: Settings, then Devices, then Add device. `tmuxde devices list` and `tmuxde devices revoke <id>` manage paired devices on each host. See [security model](SECURITY-MODEL.md) for keys, revocation and recovery.
 

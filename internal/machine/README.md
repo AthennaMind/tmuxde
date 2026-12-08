@@ -111,9 +111,20 @@ streams are sealed with keys from the control link and the ticket. See
 
 The agent log names why a server refused it: hub key mismatch, rejected token,
 other protocol or busy hub. After a refusal it waits 30 seconds before the
-next try. The handshake must finish within 10 seconds. At most 64 handshakes
-wait at once. One more gets HTTP 503 before the upgrade, and the agent tries
-again later. No limit keys on the agent address.
+next try. The handshake must finish within 3 seconds from the upgrade, on
+both ends. At most 64 handshakes wait at once. One more gets HTTP 503 before
+the upgrade, and the agent tries again later. A failed handshake gives back
+its slot before the close. No limit keys on the agent address, so one client
+can still fill all 64 slots. A server on the internet needs a rate limiting
+proxy in front of `/_agent`, see
+[availability](../../docs/SECURITY-MODEL.md#availability-and-public-servers).
+
+A link whose token checks out replaces the live link of the same machine.
+The old agent gets 1008 "Replaced by a newer link for this machine", and the
+server logs "agent link replaced by a newer one" with both addresses. After a
+half open drop the real agent gets back in at once. When the warning repeats,
+two agents share one credential or a stolen one is in use: rotate that
+machine's credential.
 
 ## User service
 
@@ -209,8 +220,16 @@ on every agent.
 `hub-key.old` until the new one is written, prints both fingerprints and lists
 the machines to reissue. A running server keeps the old key, so restart it,
 then run `machine rotate` for each listed machine and install the new lines.
+Do it for every agent at once: a new hub key leaves old agent tokens valid
+until their own `machine rotate`. A holder of the old hub key who can redirect
+an agent could collect its token meanwhile.
 
-Simultaneous registrations with same credential are rejected. Each machine may
+Agent update archives arrive in the update directory `.<binary>-update` next
+to the agent binary, mode 0700, never in the system temporary folder. The
+agent hashes the archive while it writes and checks it against the signed
+checksums before staging. One stage runs at a time.
+
+A newer registration with the same credential replaces the older one. Each machine may
 have at most 64 pending or active data streams. Browser and file streams have
 independent sockets and bounded frames, so large downloads do not occupy terminal
 stream. File streams are sealed and name a file by its random ID only. The

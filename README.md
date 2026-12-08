@@ -86,7 +86,7 @@ TmuxDE seals every message between your browser and a machine itself, inside the
 - Key exchange mixes X25519 and ML-KEM-768, so recorded traffic stays safe from a later quantum computer. Messages use AES-256-GCM.
 - Each browser has its own device key and each machine its own node key. A browser pairs once with each machine through a one time code from `tmuxde pair`, then checks the machine's fingerprint. Revoke a lost browser per machine, or add a new one to every machine with one invite code.
 - Terminals, files and Git travel end to end between the paired browser and the machine. For remote machines the server copies those frames and cannot read them. File downloads are sealed too: the server sees a random file ID and ciphertext, never the path, name or content.
-- The browser proves `AUTH_TOKEN` inside a handshake and never sends it. A stolen token opens the server, not a machine.
+- The browser proves `AUTH_TOKEN` inside a handshake and never sends it. A stolen token opens the server, not a machine. The token needs at least 32 random characters, since whoever answers that handshake in the server's place can test guesses offline. Use `openssl rand -hex 32`.
 - Agents check the server's key before they send their own token, and only inside a sealed link.
 
 The server still sees your settings, the machine list with hostnames and versions, which machine a browser opens, and the timing and sizes of messages and files.
@@ -97,6 +97,7 @@ Know the limits:
 - The server's own machine runs inside the server process. That process sees its plaintext, even though proxies and logs do not.
 - Dictation goes to the speech service through the server, which decrypts the audio by design.
 - Metadata is not hidden.
+- No limit keys on client addresses. One client can fill the sign in slots for a while. Put a rate limiting reverse proxy in front of a server on the internet.
 
 ## Credits
 

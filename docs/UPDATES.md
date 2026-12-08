@@ -59,14 +59,17 @@ This release seals every message between browsers, server and agents, see [secur
 - **Every browser pairs with every machine once**, the server's own machine included.
 - **Browsers need HTTPS or `localhost`.** A plain HTTP address on your network shows "HTTPS or localhost required".
 - **HTTP APIs are gone.** `/machines`, `/user/<name>`, `/updates`, `/file/ticket` and `/file?path=` no longer exist. Scripts that called them with `AUTH_TOKEN` stop working.
+- **`AUTH_TOKEN` needs at least 32 characters.** It was 16. A server with a shorter token refuses to start with "AUTH_TOKEN must be at least 32 characters. Generate one with: openssl rand -hex 32". Check the length before you upgrade. A new token means every browser signs in again.
+- **Trust files must belong to the process user.** The server and agents refuse `node-key`, `hub-key`, `devices.json` or `pairing.json` when another user owns them, when they are links, or when group or others may write them. Key files must give group and others no access. Look for files left by `sudo tmuxde ...` or a Docker volume made by another user.
 
 Steps:
 
-1. Upgrade the server binary and restart it. It creates its node key and hub key on first start and logs both fingerprints. Docker setups need the home folder on a volume, see [Docker](INSTALL.md#docker).
-2. On the server, run `tmuxde machine list`, then `tmuxde machine rotate <id>` for each machine. Each prints one new credential line.
-3. On each agent host, install the new binary, replace the content of `agent-token` or `TMUXDE_AGENT_TOKEN` with the new line and restart the agent.
-4. Update the desktop app from the server's release.
-5. Sign in on each browser and pair each machine with a code from `tmuxde pair` on its host. Then Settings, Devices, Add device pairs further browsers with one code.
+1. Check `AUTH_TOKEN` length, for example `printf %s "$AUTH_TOKEN" | wc -c`. Below 32, set a new one with `openssl rand -hex 32`.
+2. Upgrade the server binary and restart it. It creates its node key and hub key on first start and logs both fingerprints. Docker setups need the home folder on a volume, see [Docker](INSTALL.md#docker).
+3. On the server, run `tmuxde machine list`, then `tmuxde machine rotate <id>` for each machine. Each prints one new credential line.
+4. On each agent host, install the new binary, replace the content of `agent-token` or `TMUXDE_AGENT_TOKEN` with the new line and restart the agent.
+5. Update the desktop app from the server's release.
+6. Sign in on each browser and pair each machine with a code from `tmuxde pair` on its host. Choose It matches only when the fingerprint equals the `Fingerprint:` line. Then Settings, Devices, Add device pairs further browsers with one code.
 
 ## When maintaining releases
 
