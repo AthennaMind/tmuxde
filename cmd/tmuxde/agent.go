@@ -68,7 +68,7 @@ func runAgent(args []string, stderr io.Writer) int {
 	// Browsers reach this node only through channel N, with a device
 	// paired in the agent's config dir. The hub copies frames it cannot
 	// read.
-	store, err := trust.New(cfg.Node.ConfigDir)
+	store, err := trust.New(cfg.Node.ConfigDir, trust.WithLogger(logger))
 	if err != nil {
 		logger.Error("trust store unavailable", "error", err)
 		return 1
@@ -184,7 +184,7 @@ func runMachine(args []string, stdout, stderr io.Writer) int {
 	// credential line cannot carry.
 	var hubKey *seal.PublicKey
 	if args[0] != "revoke" {
-		store, err := trust.New(dir)
+		store, err := trust.New(dir, trust.WithLogger(cliLogger(stderr)))
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -222,7 +222,7 @@ func rotateHubKey(dir string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	store, err := trust.New(dir)
+	store, err := trust.New(dir, trust.WithLogger(cliLogger(stderr)))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

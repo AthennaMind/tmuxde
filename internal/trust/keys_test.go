@@ -117,6 +117,71 @@ func TestKeyFileRefused(t *testing.T) {
 	}
 }
 
+// A key file behind a symbolic link is refused and never replaced, also
+// when the link points nowhere.
+func TestKeyFileLinkRefused(t *testing.T) {
+	for _, dangling := range []bool{false, true} {
+		name := "link"
+		if dangling {
+			name = "dangling link"
+		}
+		t.Run(name, func(t *testing.T) {
+			s, _ := newStore(t)
+			k, err := s.NodeKey()
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(s.Dir(), NodeKeyFile)
+			target := filepath.Join(t.TempDir(), NodeKeyFile)
+			if err := os.WriteFile(target, seal.MarshalPrivateKey(k), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if dangling {
+				target = filepath.Join(t.TempDir(), "missing")
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := reopen(t, s).NodeKey(); err == nil {
+				t.Fatal("NodeKey followed the link")
+			}
+			if got, err := os.Readlink(path); err != nil || got != target {
+				t.Fatalf("link replaced: %q, %v", got, err)
+			}
+			if _, err := os.Lstat(target); dangling && !os.IsNotExist(err) {
+				t.Fatalf("link target created: %v", err)
+			}
+		})
+	}
+	t.Run("rotation", func(t *testing.T) {
+		s, _ := newStore(t)
+		k, err := s.HubKey()
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(s.Dir(), HubKeyFile)
+		target := filepath.Join(t.TempDir(), HubKeyFile)
+		if err := os.WriteFile(target, seal.MarshalPrivateKey(k), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := reopen(t, s).RotateHubKey(); err == nil {
+			t.Fatal("rotation followed the link")
+		}
+		if got, err := os.Readlink(path); err != nil || got != target {
+			t.Fatalf("link replaced: %q, %v", got, err)
+		}
+	})
+}
+
 func TestKeyFileReadOnlyAccepted(t *testing.T) {
 	s, _ := newStore(t)
 	k, err := s.NodeKey()

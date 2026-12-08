@@ -31,8 +31,10 @@ const (
 var (
 	// DeviceIDPattern is a device ID: 16 bytes as lowercase hex.
 	DeviceIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	// DeviceNamePattern refuses control characters in a new name.
-	DeviceNamePattern = regexp.MustCompile(`^[^\p{Cc}]*$`)
+	// DeviceNamePattern refuses control characters and bidi controls in a
+	// new name. Bidi marks and overrides could make one name read as
+	// another.
+	DeviceNamePattern = regexp.MustCompile(`^[^\p{Cc}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]*$`)
 	// PairCodeIDPattern is the public ID of a pairing code.
 	PairCodeIDPattern = regexp.MustCompile(`^[A-Z2-7]{4}$`)
 	// PairCodeTextPattern is a full pairing code as shown: six groups of

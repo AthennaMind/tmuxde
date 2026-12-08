@@ -27,10 +27,11 @@ func (s *Store) HubKey() (*seal.PrivateKey, error) { return s.key(HubKeyFile) }
 // The backup is removed once that rename is durable. A crash in between
 // leaves the backup, and the next rotation replaces it. A damaged or
 // exposed key file is replaced too, since rotation is how to recover it.
+// A symbolic link is an error: rotation follows no link.
 func (s *Store) RotateHubKey() (old *seal.PublicKey, key *seal.PrivateKey, err error) {
 	err = s.locked(func() error {
 		path := s.path(HubKeyFile)
-		prev, err := readFile(path)
+		prev, err := readNoFollow(path)
 		switch {
 		case err == nil:
 			defer clear(prev)
@@ -65,6 +66,17 @@ func (s *Store) RotateHubKey() (old *seal.PublicKey, key *seal.PrivateKey, err e
 	return old, key, nil
 }
 
+// readNoFollow reads path without the owner and mode checks of readFile.
+// It still follows no symbolic link.
+func readNoFollow(path string) ([]byte, error) {
+	f, err := openNoFollow(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readOpen(f, path)
+}
+
 // key loads name, or creates it under the lock when it is missing. A file
 // that exists but cannot be read is an error and is never replaced, since
 // a new key breaks every pin.
@@ -93,21 +105,15 @@ func (s *Store) key(name string) (*seal.PrivateKey, error) {
 }
 
 // loadKey reads a key file. Like the agent token file it must be a regular
-// file that only its owner can read.
+// file that only its owner can read. It must not be a symbolic link and
+// must be owned by the effective user.
 func (s *Store) loadKey(name string) (*seal.PrivateKey, error) {
 	path := s.path(name)
-	f, err := os.Open(path)
+	f, _, err := openTrusted(path, 0o077)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("trust: %s must be a regular file with mode 0600 or 0400", path)
-	}
 	b, err := readOpen(f, path)
 	if err != nil {
 		return nil, err

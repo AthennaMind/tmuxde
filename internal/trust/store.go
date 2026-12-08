@@ -6,6 +6,11 @@
 // share the directory. Readers take no lock. They see the old file or the
 // new one, never a mix. Files have mode 0600. A directory the store creates
 // has mode 0700.
+//
+// Reads follow no symbolic link. The store refuses a trust file that is
+// not a regular file, not owned by the effective user or writable by group
+// or others, since such a file may hold a device or key someone else put
+// there. Key files must not grant group or others any access at all.
 package trust
 
 import (
@@ -14,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -43,20 +49,71 @@ const maxFileSize = 4 << 20
 // Store is the trust state in one config dir. A Store is safe for
 // concurrent use. Several stores and processes may share one directory.
 type Store struct {
-	dir string
-	now func() time.Time
+	dir    string
+	now    func() time.Time
+	logger *slog.Logger
 
 	mu      sync.Mutex
 	devices devicesCache
 }
 
-// New returns the store for dir. dir must be absolute. Nothing is read or
-// created until a method needs it.
-func New(dir string) (*Store, error) {
+// Option configures a Store.
+type Option func(*Store)
+
+// WithLogger sets the logger for warnings. The default discards them.
+func WithLogger(l *slog.Logger) Option {
+	return func(s *Store) {
+		if l != nil {
+			s.logger = l
+		}
+	}
+}
+
+// New returns the store for dir. dir must be absolute. Nothing is created
+// until a method needs it. An existing dir that others could change gets a
+// warning, not an error, since other state such as machines.json lives
+// there too. The trust files in it are still checked on every read.
+func New(dir string, opts ...Option) (*Store, error) {
 	if dir == "" || !filepath.IsAbs(dir) {
 		return nil, fmt.Errorf("trust: config dir %q must be an absolute path", dir)
 	}
-	return &Store{dir: filepath.Clean(dir), now: time.Now}, nil
+	s := &Store{dir: filepath.Clean(dir), now: time.Now, logger: slog.New(slog.DiscardHandler)}
+	for _, opt := range opts {
+		opt(s)
+	}
+	if err := checkDir(s.dir); err != nil {
+		s.logger.Warn("config dir may be changed by other users", "dir", s.dir, "error", err)
+	}
+	return s, nil
+}
+
+// checkDir reports an existing dir that is not owned by the effective user
+// or that group or others may write. A missing dir is fine: the store
+// creates it with mode 0700.
+func checkDir(dir string) error {
+	info, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if uid, ok := fileOwner(info); ok && uid != os.Geteuid() {
+		return fmt.Errorf("trust: %s is owned by user %d, not %d", dir, uid, os.Geteuid())
+	}
+	if perm := info.Mode().Perm(); perm&0o022 != 0 {
+		return fmt.Errorf("trust: %s has mode %#o, group or others may write", dir, perm)
+	}
+	return nil
+}
+
+// fileOwner returns the user ID that owns a file.
+func fileOwner(info fs.FileInfo) (int, bool) {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(st.Uid), true
 }
 
 // Dir returns the config dir.
@@ -71,7 +128,7 @@ func (s *Store) locked(fn func() error) error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(s.path(LockFile), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(s.path(LockFile), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
 	}
@@ -153,14 +210,63 @@ func (s *Store) readJSON(name string, v any) (bool, error) {
 	return true, nil
 }
 
-// readFile reads a regular file of at most maxFileSize bytes.
+// readFile reads a trust file of at most maxFileSize bytes. It refuses
+// what openTrusted refuses.
 func readFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, _, err := openTrusted(path, 0o022)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	return readOpen(f, path)
+}
+
+// openNoFollow opens path read only. A symbolic link is an error, never
+// a missing file, so a link is never replaced as if nothing were there.
+func openNoFollow(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		return f, err
+	}
+	// Systems differ in the error for a link: ELOOP, EMLINK or EFTYPE.
+	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil, fmt.Errorf("trust: %s must not be a symbolic link", path)
+	}
+	return nil, err
+}
+
+// openTrusted opens a trust file and checks it. It refuses a symbolic
+// link, a file that is not regular or not owned by the effective user,
+// and a file with any permission bit in deny. It returns the file and its
+// stat.
+func openTrusted(path string, deny fs.FileMode) (*os.File, fs.FileInfo, error) {
+	f, err := openNoFollow(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil {
+		err = checkFile(path, info, deny)
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+// checkFile checks the stat of an open trust file as openTrusted does.
+func checkFile(path string, info fs.FileInfo, deny fs.FileMode) error {
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("trust: %s must be a regular file", path)
+	}
+	if uid, ok := fileOwner(info); ok && uid != os.Geteuid() {
+		return fmt.Errorf("trust: %s must be owned by user %d, not %d", path, os.Geteuid(), uid)
+	}
+	if perm := info.Mode().Perm(); perm&deny != 0 {
+		return fmt.Errorf("trust: %s has mode %#o, run chmod 600 on it", path, perm)
+	}
+	return nil
 }
 
 // readOpen reads an open file of at most maxFileSize bytes.

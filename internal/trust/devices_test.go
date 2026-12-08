@@ -127,6 +127,13 @@ func TestAddDeviceRefusesBadInput(t *testing.T) {
 		{"empty name", pk, "   ", ""},
 		{"long name", pk, strings.Repeat("é", maxNameLen+1), ""},
 		{"control character", pk, "a\nb", ""},
+		{"arabic letter mark", pk, "a\u061cb", ""},
+		{"left to right mark", pk, "a\u200eb", ""},
+		{"right to left mark", pk, "a\u200fb", ""},
+		{"left to right embedding", pk, "a\u202ab", ""},
+		{"right to left override", pk, "Laptop\u202egnp.exe", ""},
+		{"left to right isolate", pk, "a\u2066b", ""},
+		{"pop directional isolate", pk, "a\u2069b", ""},
 		{"invalid UTF-8", pk, "a\xffb", ""},
 		{"long added by", pk, "x", strings.Repeat("a", maxByLen+1)},
 		{"control character in added by", pk, "x", "a\tb"},
@@ -140,6 +147,13 @@ func TestAddDeviceRefusesBadInput(t *testing.T) {
 	}
 	if _, err := s.AddDevice(pk, strings.Repeat("é", maxNameLen), ""); err != nil {
 		t.Errorf("64 character name refused: %v", err)
+	}
+	// Right to left text itself is fine. Only the invisible controls are
+	// refused. U+202F and U+206A sit just past the refused ranges.
+	for _, name := range []string{"מחשב נייד", "حاسوب", "a\u202fb", "a\u206ab", "a\u200db"} {
+		if _, err := CleanDeviceName(name); err != nil {
+			t.Errorf("CleanDeviceName(%q) refused: %v", name, err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir(), DevicesFile)); err != nil {
 		t.Fatal(err)

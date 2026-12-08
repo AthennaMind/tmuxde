@@ -25,6 +25,22 @@
   },
   {
     "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968", "name": "Laptop\u202egnp.exe" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968", "name": "a\u2066b\u2069" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968", "name": "a\u200fb" }
+  },
+  {
+    "field": "name",
+    "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968", "name": "a\u061cb" }
+  },
+  {
+    "field": "name",
     "message": { "type": "device:rename", "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968" }
   }
 ]

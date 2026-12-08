@@ -16,12 +16,18 @@ export const DEVICES_MAX = 256;
 /** A device ID: 16 bytes as lowercase hex. */
 export const DeviceId = z.string().regex(/^[0-9a-f]{32}$/);
 
-/** A new device name. The node trims it and refuses a blank one. */
+/**
+ * A new device name. The node trims it and refuses a blank one. It holds
+ * no control characters and no bidi controls (U+061C, U+200E, U+200F,
+ * U+202A to U+202E, U+2066 to U+2069), which could make one name read as
+ * another. Go checks the same list in DeviceNamePattern and the trust
+ * store.
+ */
 export const DeviceName = z
   .string()
   .min(1)
   .max(DEVICE_NAME_MAX)
-  .regex(/^[^\p{Cc}]*$/u);
+  .regex(/^[^\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]*$/u);
 
 /** Public ID of a pairing code: four base32 characters. */
 export const PairCodeId = z.string().regex(/^[A-Z2-7]{4}$/);

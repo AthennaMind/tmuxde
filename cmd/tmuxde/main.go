@@ -316,7 +316,7 @@ type app struct {
 func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Time) (*app, error) {
 	var n *local.Node
 	var endpoint *sealed.Endpoint
-	store, err := trust.New(cfg.ConfigDir)
+	store, err := trust.New(cfg.ConfigDir, trust.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("trust store: %w", err)
 	}

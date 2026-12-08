@@ -104,7 +104,9 @@ func (s *Store) Device(id string) (Device, error) {
 // not be changed.
 func (s *Store) cachedDevices() ([]Device, error) {
 	path := s.path(DevicesFile)
-	f, err := os.Open(path)
+	// The checks run before the cache, so a file made writable later or
+	// swapped for a link trusts no device either.
+	f, info, err := openTrusted(path, 0o022)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -112,10 +114,6 @@ func (s *Store) cachedDevices() ([]Device, error) {
 		return nil, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
 	s.mu.Lock()
 	c := s.devices
 	s.mu.Unlock()
@@ -323,14 +321,29 @@ func (s *Store) deviceIDs() map[string]bool {
 func CleanDeviceName(name string) (string, error) { return cleanName(name) }
 
 // cleanName trims a device name and checks it: 1 to 64 characters of
-// valid UTF-8 without control characters.
+// valid UTF-8 without control characters or bidi controls.
 func cleanName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	n := utf8.RuneCountInString(name)
-	if n == 0 || n > maxNameLen || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+	if n == 0 || n > maxNameLen || !utf8.ValidString(name) || strings.ContainsFunc(name, badNameRune) {
 		return "", fmt.Errorf("trust: device name must be 1 to %d characters without control characters", maxNameLen)
 	}
 	return name, nil
+}
+
+// badNameRune reports a control character or a Unicode bidi control. A
+// bidi control can make one name read as another. The UI refuses the
+// same list.
+func badNameRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r):
+		return true
+	case r == '\u061c', r == '\u200e', r == '\u200f':
+		return true
+	case r >= '\u202a' && r <= '\u202e', r >= '\u2066' && r <= '\u2069':
+		return true
+	}
+	return false
 }
 
 // validBy checks an addedBy or creator value: valid UTF-8 of at most

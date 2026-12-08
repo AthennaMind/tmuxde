@@ -1,11 +1,16 @@
 package trust
 
 import (
+	"bytes"
+	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -134,6 +139,162 @@ func TestExistingDirKeepsMode(t *testing.T) {
 		t.Errorf("dir mode = %o, want 750", got)
 	}
 }
+
+// A config dir that others may change gets a warning. The store still
+// works, since other state lives there too.
+func TestNewWarnsOnLooseDir(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		mode os.FileMode
+		warn bool
+	}{
+		{"private", 0o700, false},
+		{"group readable", 0o750, false},
+		{"group writable", 0o770, true},
+		{"other writable", 0o703, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Chmod(dir, tt.mode); err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			s, err := New(dir, WithLogger(slog.New(slog.NewTextHandler(&buf, nil))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(buf.String(), "level=WARN"); got != tt.warn {
+				t.Fatalf("warned %v, want %v: %q", got, tt.warn, buf.String())
+			}
+			if _, err := s.NodeKey(); err != nil {
+				t.Fatalf("store refused to work: %v", err)
+			}
+		})
+	}
+	t.Run("missing", func(t *testing.T) {
+		var buf bytes.Buffer
+		if _, err := New(filepath.Join(t.TempDir(), "config"), WithLogger(slog.New(slog.NewTextHandler(&buf, nil)))); err != nil {
+			t.Fatal(err)
+		}
+		if buf.Len() != 0 {
+			t.Fatalf("warned on a missing dir: %q", buf.String())
+		}
+	})
+}
+
+// devices.json and pairing.json that someone else could have written are
+// refused, by reads and by writes. They stay as they are.
+func TestTrustFilesRefused(t *testing.T) {
+	for _, name := range []string{DevicesFile, PairingFile} {
+		for _, tt := range []struct {
+			name string
+			mode os.FileMode
+			link bool
+		}{
+			{"group writable", 0o620, false},
+			{"other writable", 0o602, false},
+			{"symbolic link", 0o600, true},
+		} {
+			t.Run(name+" "+tt.name, func(t *testing.T) {
+				s, _ := newStore(t)
+				if _, err := s.AddDevice(publicKey(t), "Laptop", "test"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.CreatePairing(CLICreator); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(s.Dir(), name)
+				if tt.link {
+					target := filepath.Join(t.TempDir(), name)
+					if err := os.Rename(path, target); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(target, path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Chmod(path, tt.mode); err != nil {
+					t.Fatal(err)
+				}
+				before, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var readErr, writeErr error
+				if name == DevicesFile {
+					_, readErr = reopen(t, s).Devices()
+					_, writeErr = s.AddDevice(publicKey(t), "Other", "test")
+				} else {
+					_, readErr = reopen(t, s).LookupPairing("ABCD")
+					_, writeErr = s.CreatePairing(CLICreator)
+				}
+				if readErr == nil || errors.Is(readErr, ErrBadCode) {
+					t.Errorf("read error = %v, want a refusal", readErr)
+				}
+				if writeErr == nil {
+					t.Error("write went through")
+				}
+				info, err := os.Lstat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if tt.link != (info.Mode()&fs.ModeSymlink != 0) {
+					t.Error("file replaced")
+				}
+				if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
+					t.Errorf("file changed: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// A dangling link is refused, not read as a missing file.
+func TestDanglingLinkRefused(t *testing.T) {
+	s, _ := newStore(t)
+	if err := os.MkdirAll(s.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	if err := os.Symlink(missing, filepath.Join(s.Dir(), DevicesFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Devices(); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Devices error = %v, want a refusal", err)
+	}
+}
+
+// Files of another owner are refused. Tests cannot chown, so this checks
+// the stat check itself.
+func TestCheckFileOwner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkFile(path, info, 0o077); err != nil {
+		t.Fatalf("own file refused: %v", err)
+	}
+	st := *info.Sys().(*syscall.Stat_t)
+	st.Uid++
+	if err := checkFile(path, statInfo{info, &st}, 0o077); err == nil || !strings.Contains(err.Error(), "owned by") {
+		t.Fatalf("foreign file error = %v", err)
+	}
+	if err := checkDir(t.TempDir()); err != nil {
+		t.Fatalf("own dir refused: %v", err)
+	}
+}
+
+// statInfo is a FileInfo with another stat behind it.
+type statInfo struct {
+	fs.FileInfo
+	st *syscall.Stat_t
+}
+
+func (i statInfo) Sys() any { return i.st }
 
 // Reads never create the directory.
 func TestReadsCreateNothing(t *testing.T) {

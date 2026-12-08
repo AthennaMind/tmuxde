@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,8 +22,9 @@ Works without a running server or agent. Run it as the user that runs
 them. Uses TMUXDE_CONFIG_DIR, default ~/.config/tmuxde.
 `
 
-// pairCreator marks codes made on the command line.
-const pairCreator = "cli"
+// pairCreator marks codes made on the command line. The node keeps one
+// code slot free for it.
+const pairCreator = trust.CLICreator
 
 func runPair(args []string, stdout, stderr io.Writer) int {
 	if code, ok := parseFlags("pair", pairUsage, args, stderr); !ok {
@@ -69,10 +71,16 @@ func trustStore(stderr io.Writer) (*trust.Store, bool) {
 		fmt.Fprintln(stderr, "TMUXDE_CONFIG_DIR must be an absolute path")
 		return nil, false
 	}
-	store, err := trust.New(dir)
+	store, err := trust.New(dir, trust.WithLogger(cliLogger(stderr)))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return nil, false
 	}
 	return store, true
+}
+
+// cliLogger writes warnings of command line tools, such as a config dir
+// that other users may change, to stderr.
+func cliLogger(stderr io.Writer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(stderr, nil))
 }
