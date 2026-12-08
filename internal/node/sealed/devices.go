@@ -2,7 +2,6 @@ package sealed
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"strings"
 	"time"
@@ -16,11 +15,16 @@ import (
 )
 
 // Device management. A paired device lists, renames and revokes the
-// devices of this machine, makes pairing codes and registers invites. The
-// Endpoint answers these messages itself, never the inner node, since they
-// act on the trust store and on the identity of the calling device. Every
-// action names the calling device in the log, and new codes name it as
-// their creator, so a device paired with one names it in addedBy.
+// devices of this machine and makes pairing codes. The Endpoint answers
+// these messages itself, never the inner node, since they act on the trust
+// store and on the identity of the calling device. Every action names the
+// calling device in the log, and new codes name it as their creator, so a
+// device paired with one names it in addedBy.
+//
+// Devices pair with the server only. An agent's Endpoint reads its devices
+// from a read only source and refuses these messages. The server's own
+// Endpoint also answers node-key:list with the node keys the hub pinned,
+// so a browser paired with the server learns the key of every agent.
 
 // Error codes of failed device messages. CodeHandlerError covers a trust
 // store that cannot be read or written.
@@ -29,10 +33,8 @@ const (
 	CodeDeviceNotFound = "DEVICE_NOT_FOUND"
 	// CodeInvalidName answers a rename to a blank name.
 	CodeInvalidName = "INVALID_NAME"
-	// CodeBusy answers a pairing code or invite past the node limits.
+	// CodeBusy answers a pairing code past the node limits.
 	CodeBusy = "BUSY"
-	// CodeCodeInUse answers an invite whose code ID a live code holds.
-	CodeCodeInUse = "CODE_IN_USE"
 )
 
 // Texts of failed device messages. They are safe to show and name no file.
@@ -40,13 +42,23 @@ const (
 	textDeviceNotFound = "This machine has no paired device with this ID."
 	textInvalidName    = "A device name needs 1 to 64 characters without control characters."
 	textBusy           = "This machine made too many pairing codes. Try again in a few minutes."
-	textCodeInUse      = "This machine has another live code with the same ID. Make a new invite."
 	textDevicesFailed  = "This machine could not read or change its paired devices."
+	textServerDevices  = "Devices pair with the server. This machine trusts the devices paired there."
+	textNoNodeKeys     = "Only the server lists the node keys of its machines."
+	textNodeKeysFailed = "The server could not read its machine registry."
 )
 
 // deviceMessage answers a device management message and reports true. It
 // reports false for every other message.
 func (c *conn) deviceMessage(ctx context.Context, msg client.Message) (bool, error) {
+	switch msg.(type) {
+	case *client.NodeKeyList:
+		return true, c.sendNodeKeys(ctx)
+	case *client.DeviceList, *client.DeviceRename, *client.DeviceRevoke, *client.PairCreate:
+		if c.e.readOnly {
+			return true, c.reply(ctx, CodeInvalidMessage, textServerDevices)
+		}
+	}
 	switch m := msg.(type) {
 	case *client.DeviceList:
 		return true, c.sendDevices(ctx)
@@ -56,8 +68,6 @@ func (c *conn) deviceMessage(ctx context.Context, msg client.Message) (bool, err
 		return true, c.revokeDevice(ctx, m)
 	case *client.PairCreate:
 		return true, c.createPairing(ctx)
-	case *client.DeviceInvite:
-		return true, c.addInvite(ctx, m)
 	}
 	return false, nil
 }
@@ -108,6 +118,7 @@ func (c *conn) renameDevice(ctx context.Context, m *client.DeviceRename) error {
 		return c.storeFailed(ctx, "rename device", err)
 	}
 	c.e.logger.Info("device renamed", "device", m.ID, "by", self)
+	c.e.changed()
 	return c.sendDevices(ctx)
 }
 
@@ -128,6 +139,7 @@ func (c *conn) revokeDevice(ctx context.Context, m *client.DeviceRevoke) error {
 		return c.storeFailed(ctx, "revoke device", err)
 	}
 	c.e.logger.Info("device revoked", "device", m.ID, "by", self)
+	c.e.changed()
 	err = c.sendDevices(ctx)
 	c.e.closeDevice(m.ID)
 	return err
@@ -163,28 +175,25 @@ func (c *conn) createPairing(ctx context.Context) error {
 	})
 }
 
-func (c *conn) addInvite(ctx context.Context, m *client.DeviceInvite) error {
+// sendNodeKeys answers node-key:list with the node keys the hub pinned for
+// its agents. Only an Endpoint made WithNodeKeys answers it.
+func (c *conn) sendNodeKeys(ctx context.Context) error {
 	self, err := c.actor()
 	if err != nil {
 		return err
 	}
-	// Validate checked the length: 32 bytes.
-	psk, err := base64.StdEncoding.DecodeString(m.PSK)
-	if err != nil {
-		return c.reply(ctx, CodeInvalidMessage, "psk is not base64")
+	if c.e.nodeKeys == nil {
+		return c.reply(ctx, CodeInvalidMessage, textNoNodeKeys)
 	}
-	defer clear(psk)
-	p, err := c.e.store.AddInvite(m.CodeID, psk, "invite from device "+self)
+	keys, err := c.e.nodeKeys()
 	if err != nil {
-		return c.storeFailed(ctx, "register invite", err)
+		c.e.logger.Error("node keys unavailable", "by", self, "error", err)
+		return c.reply(ctx, CodeHandlerError, textNodeKeysFailed)
 	}
-	clear(p.PSK)
-	c.e.logger.Info("invite registered", "code", m.CodeID, "by", self)
-	return c.answer(ctx, &server.DeviceInvited{
-		Type:    "device:invited",
-		CodeID:  m.CodeID,
-		Expires: p.Expires.UTC().Format(time.RFC3339),
-	})
+	if keys == nil {
+		keys = []protocol.NodeKeyInfo{}
+	}
+	return c.answer(ctx, &server.NodeKeyListed{Type: "node-key:listed", Keys: keys})
 }
 
 // storeFailed answers a trust store error with its code. Errors without
@@ -195,8 +204,6 @@ func (c *conn) storeFailed(ctx context.Context, action string, err error) error 
 		return c.reply(ctx, CodeDeviceNotFound, textDeviceNotFound)
 	case errors.Is(err, trust.ErrBusy):
 		return c.reply(ctx, CodeBusy, textBusy)
-	case errors.Is(err, trust.ErrCodeInUse):
-		return c.reply(ctx, CodeCodeInUse, textCodeInUse)
 	}
 	c.e.logger.Error("device message failed", "action", action, "error", err)
 	return c.reply(ctx, CodeHandlerError, textDevicesFailed)

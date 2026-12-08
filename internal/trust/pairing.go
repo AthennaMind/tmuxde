@@ -71,8 +71,8 @@ const (
 	// live code. Creators other than CLICreator leave the last one free.
 	MaxCreated = 20
 	// CLICreator marks codes made by tmuxde pair. Paired devices make codes
-	// and invites too. They may never take the last live code slot or the
-	// last code of the window, so tmuxde pair always works on the host.
+	// too. They may never take the last live code slot or the last code of
+	// the window, so tmuxde pair always works on the host.
 	CLICreator = "cli"
 	// codeIDTries bounds the draws for a code ID that is not in use.
 	codeIDTries = 16

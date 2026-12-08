@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"tmuxde/internal/machine"
+	"tmuxde/internal/seal"
 	"tmuxde/internal/trust"
 )
 
@@ -167,5 +170,74 @@ func TestMachineAddKeepsDamagedHubKey(t *testing.T) {
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "damaged" {
 		t.Fatal("damaged hub key was replaced")
+	}
+}
+
+// list shows the pinned node key by fingerprint. forget-key clears only
+// the pin, prints no credential and refuses an unknown machine.
+func TestMachineForgetKey(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMUXDE_CONFIG_DIR", dir)
+	var stdout, stderr bytes.Buffer
+	if code := runMachine([]string{"add", "laptop"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("add exit %d: %s", code, stderr.String())
+	}
+	records, err := machine.Records(dir)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("records = %+v, %v", records, err)
+	}
+	id := records[0].ID
+	list := func() string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if code := runMachine([]string{"list"}, &out, &errs); code != 0 {
+			t.Fatalf("list exit %d: %s", code, errs.String())
+		}
+		return out.String()
+	}
+	if got, want := list(), id+"\tenabled\tlaptop\tunpinned\n"; got != want {
+		t.Fatalf("list %q, want %q", got, want)
+	}
+
+	// The hub pins a key on the agent's first connect.
+	key, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	records[0].NodeKey = base64.StdEncoding.EncodeToString(key.PublicKey().Bytes())
+	b, err := json.Marshal(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "machines.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := list(), id+"\tenabled\tlaptop\t"+key.PublicKey().DisplayFingerprint()+"\n"; got != want {
+		t.Fatalf("list %q, want %q", got, want)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := runMachine([]string{"forget-key", id}, &stdout, &stderr); code != 0 {
+		t.Fatalf("forget-key exit %d: %s", code, stderr.String())
+	}
+	if strings.HasPrefix(stdout.String(), trust.CredentialPrefix) || !strings.Contains(stdout.String(), "Node key forgotten") {
+		t.Fatalf("forget-key printed %q", stdout.String())
+	}
+	after, err := machine.Records(dir)
+	if err != nil || len(after) != 1 || after[0].NodeKey != "" || after[0].Hash != records[0].Hash || after[0].Revoked {
+		t.Fatalf("records after forget-key = %+v, %v", after, err)
+	}
+	if got := list(); !strings.HasSuffix(got, "\tunpinned\n") {
+		t.Fatalf("list after forget-key %q", got)
+	}
+	if code := runMachine([]string{"forget-key", "missing"}, &stdout, &stderr); code != 1 {
+		t.Fatalf("forget-key of an unknown machine exit %d", code)
+	}
+	if code := runMachine([]string{"forget-key"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("forget-key without an ID exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, trust.HubKeyFile)); err != nil {
+		t.Fatalf("hub key from add: %v", err)
 	}
 }

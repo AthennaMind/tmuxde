@@ -2,15 +2,16 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"tmuxde/internal/protocol"
 )
 
 var deviceTypes = map[string]func() Message{
-	"device:listed":  func() Message { return &DeviceListed{} },
-	"device:invited": func() Message { return &DeviceInvited{} },
-	"pair:created":   func() Message { return &PairCreated{} },
+	"device:listed":   func() Message { return &DeviceListed{} },
+	"pair:created":    func() Message { return &PairCreated{} },
+	"node-key:listed": func() Message { return &NodeKeyListed{} },
 }
 
 // DeviceListed answers device:list, device:rename and device:revoke with
@@ -57,19 +58,40 @@ func (m *PairCreated) LogValue() slog.Value {
 	return slog.GroupValue(slog.String("type", m.Type), slog.String("expires", m.Expires))
 }
 
-// DeviceInvited answers device:invite once the invite is stored. Expires is
-// an RFC 3339 timestamp.
-type DeviceInvited struct {
-	Type    string `json:"type"`
-	CodeID  string `json:"codeId"`
-	Expires string `json:"expires"`
+// NodeKeyListed answers node-key:list on the sealed endpoint of the server.
+// It holds one entry per registered agent that is not revoked and whose
+// node key the hub pinned, ordered by machine ID. The server itself,
+// "local", is not listed. A machine ID appears at most once.
+type NodeKeyListed struct {
+	Type string                 `json:"type"`
+	Keys []protocol.NodeKeyInfo `json:"keys"`
 }
 
-func (*DeviceInvited) WireType() string { return "device:invited" }
-func (m *DeviceInvited) Validate() error {
+func (*NodeKeyListed) WireType() string { return "node-key:listed" }
+func (m *NodeKeyListed) Validate() error {
 	return errors.Join(
-		protocol.Literal("type", m.Type, "device:invited"),
-		protocol.Pattern("codeId", m.CodeID, protocol.PairCodeIDPattern),
-		protocol.LengthBetween("expires", m.Expires, 1, protocol.DeviceTimeMax),
+		protocol.Literal("type", m.Type, "node-key:listed"),
+		protocol.RequiredSlice("keys", m.Keys),
+		protocol.MaxItems("keys", m.Keys, protocol.NodeKeysMax),
+		protocol.Each("keys", m.Keys),
+		uniqueMachines(m.Keys),
 	)
+}
+
+// uniqueMachines refuses a machine ID that an earlier entry holds.
+func uniqueMachines(keys []protocol.NodeKeyInfo) error {
+	var errs []error
+	seen := make(map[string]bool, len(keys))
+	for i, k := range keys {
+		if seen[k.MachineID] {
+			errs = append(errs, &protocol.FieldError{Field: fmt.Sprintf("keys[%d].machineId", i), Reason: "must not repeat a machine"})
+		}
+		seen[k.MachineID] = true
+	}
+	return errors.Join(errs...)
+}
+
+// LogValue leaves out names and keys.
+func (m *NodeKeyListed) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("type", m.Type), slog.Int("keys", len(m.Keys)))
 }

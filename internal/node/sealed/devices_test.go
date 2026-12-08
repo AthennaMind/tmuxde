@@ -2,14 +2,10 @@ package sealed
 
 import (
 	"bytes"
-	"crypto/hkdf"
-	"crypto/sha256"
-	"encoding/base32"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -284,90 +280,6 @@ func (w *world) pairDevice(t *testing.T, id node.ConnID, text string) *seal.Priv
 	return d
 }
 
-// inviteCode derives the share of an invite for one machine as the
-// trusted device does: secret_m = HKDF(K, "tmuxde v2 invite", machine ID,
-// 16), and the pair code from the code ID and secret_m. The node never
-// sees K or secret_m, only psk_pair of this code.
-func inviteCode(t *testing.T, codeID string, k []byte, machineID string) seal.PairCode {
-	t.Helper()
-	secret, err := hkdf.Key(sha256.New, k, []byte("tmuxde v2 invite"), machineID, 16)
-	if err != nil {
-		t.Fatal(err)
-	}
-	code, err := seal.ParsePairCode(codeID + base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(secret))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return code
-}
-
-// TestInviteVector checks the invite derivation against the vector in
-// PROTOCOL.md and ui/src/features/e2ee/invite.test.ts.
-func TestInviteVector(t *testing.T) {
-	k := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
-	for machine, want := range map[string]string{
-		"local": "5f5e988de868217e599293472bdaba86e6a076d856b60424640b8f0ab5af67f6",
-		"alpha": "3bbd1cb7ca7557588696fb95b7f80d69a5bb78b49613f536e6bb81ce3953894e",
-	} {
-		if got := hex.EncodeToString(inviteCode(t, "QR7T", k, machine).PSK()); got != want {
-			t.Errorf("%s: psk %s, want %s", machine, got, want)
-		}
-	}
-}
-
-func TestDeviceInvite(t *testing.T) {
-	w := newWorld(t)
-	d := w.addDevice(t)
-	b := w.connect(t, 1, d)
-	k := bytes.Repeat([]byte{0x5a}, 16)
-	code := inviteCode(t, "QR7T", k, "alpha")
-	invite := &client.DeviceInvite{Type: "device:invite", CodeID: code.ID(), PSK: base64.StdEncoding.EncodeToString(code.PSK())}
-	if err := b.send(t, invite); err != nil {
-		t.Fatal(err)
-	}
-	msg := b.receive(t)
-	invited, ok := msg.(*server.DeviceInvited)
-	if !ok || invited.CodeID != code.ID() {
-		t.Fatalf("got %+v, want device:invited", msg)
-	}
-	// A retry after a lost answer gets the same code.
-	if err := b.send(t, invite); err != nil {
-		t.Fatal(err)
-	}
-	if again, ok := b.receive(t).(*server.DeviceInvited); !ok || again.Expires != invited.Expires {
-		t.Fatalf("retry got %+v", again)
-	}
-	// The share of another machine does not fit this one.
-	other := inviteCode(t, "QR7T", k, "beta")
-	if err := b.send(t, &client.DeviceInvite{Type: "device:invite", CodeID: other.ID(), PSK: base64.StdEncoding.EncodeToString(other.PSK())}); err != nil {
-		t.Fatal(err)
-	}
-	b.wantError(t, CodeCodeInUse)
-	wrong, err := w.pair(t, 2, other.Text())
-	if err == nil {
-		t.Fatal("share of another machine paired")
-	}
-	wrong.out.wantAlert(t, seal.AlertBadCode)
-	w.ep.CloseSealed(2)
-
-	// The new device enters the same code text and pairs.
-	added := w.pairDevice(t, 3, code.Text())
-	got, err := w.store.Device(added.PublicKey().DeviceID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "code QR7T by invite from device " + d.PublicKey().DeviceID(); got.AddedBy != want {
-		t.Fatalf("addedBy %q, want %q", got.AddedBy, want)
-	}
-	// Single use.
-	again, err := w.pair(t, 4, code.Text())
-	if err == nil {
-		t.Fatal("used invite paired again")
-	}
-	again.out.wantAlert(t, seal.AlertBadCode)
-	w.noInner(t)
-}
-
 func TestDeviceLimits(t *testing.T) {
 	w := newWorld(t)
 	b := w.connect(t, 1, w.addDevice(t))
@@ -384,25 +296,19 @@ func TestDeviceLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.wantError(t, CodeBusy)
-	invite := &client.DeviceInvite{Type: "device:invite", CodeID: "AB2C", PSK: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))}
-	if err := b.send(t, invite); err != nil {
-		t.Fatal(err)
-	}
-	b.wantError(t, CodeBusy)
 	if _, err := w.store.CreatePairing(trust.CLICreator); err != nil {
 		t.Fatalf("tmuxde pair after a device filled its slots: %v", err)
 	}
 
-	// A PSK of the wrong size fails the schema.
-	short := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 31))
-	frame, err := b.sess.Seal([]byte(`{"type":"device:invite","codeId":"AB2C","psk":"` + short + `"}`))
+	// A device ID of the wrong form fails the schema.
+	frame, err := b.sess.Seal([]byte(`{"type":"device:revoke","id":"AB2C"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := w.ep.HandleSealed(t.Context(), 1, frame); err != nil {
 		t.Fatal(err)
 	}
-	if e := b.wantError(t, CodeInvalidMessage); !strings.Contains(e.Message, "psk") {
+	if e := b.wantError(t, CodeInvalidMessage); !strings.Contains(e.Message, "id: ") {
 		t.Fatalf("error %q", e.Message)
 	}
 	if b.out.isClosed() {
@@ -423,4 +329,44 @@ func TestFitText(t *testing.T) {
 			t.Errorf("fitText(%q) = %q", tc.in, got)
 		}
 	}
+}
+
+// WithDevicesChanged reports each change the endpoint makes to its paired
+// devices: a pairing, a rename and a revoke. A list and a failed change
+// report nothing.
+func TestDevicesChangedReported(t *testing.T) {
+	w := newWorld(t)
+	var reports atomic.Int32
+	WithDevicesChanged(func() { reports.Add(1) })(w.ep)
+	want := func(n int32) {
+		t.Helper()
+		if got := reports.Load(); got != n {
+			t.Fatalf("%d reports, want %d", got, n)
+		}
+	}
+	b := w.connect(t, 1, w.addDevice(t))
+	b.devices(t)
+	want(0)
+
+	code, err := w.store.CreatePairing(trust.CLICreator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := w.pairDevice(t, 2, code.Text).PublicKey().DeviceID()
+	want(1)
+	if err := b.send(t, &client.DeviceRename{Type: "device:rename", ID: other, Name: "Tablet"}); err != nil {
+		t.Fatal(err)
+	}
+	b.wantDevices(t)
+	want(2)
+	if err := b.send(t, &client.DeviceRename{Type: "device:rename", ID: "00112233445566778899aabbccddeeff", Name: "Tablet"}); err != nil {
+		t.Fatal(err)
+	}
+	b.wantError(t, CodeDeviceNotFound)
+	want(2)
+	if err := b.send(t, &client.DeviceRevoke{Type: "device:revoke", ID: other}); err != nil {
+		t.Fatal(err)
+	}
+	b.wantDevices(t)
+	want(3)
 }

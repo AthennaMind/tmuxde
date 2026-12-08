@@ -21,6 +21,11 @@
 //
 // The Endpoint answers file:open and file:close itself and serves the open
 // files to the hub as sealed chunks by file ID, see file.go.
+//
+// The server's own Endpoint, machine ID local, keeps its paired devices in
+// its trust store and is the one pairing target. An agent's Endpoint reads
+// the devices paired with the server from a read only source the hub fills,
+// see WithReadOnlyDevices. It never pairs and refuses device messages.
 package sealed
 
 import (
@@ -94,7 +99,7 @@ func WithLogger(l *slog.Logger) Option {
 }
 
 // WithPollInterval sets how often open device connections are checked
-// against devices.json. The default is trust.PollInterval.
+// against the paired devices. The default is trust.PollInterval.
 func WithPollInterval(d time.Duration) Option {
 	return func(e *Endpoint) {
 		if d > 0 {
@@ -103,13 +108,77 @@ func WithPollInterval(d time.Duration) Option {
 	}
 }
 
+// Devices is where an Endpoint finds paired devices. *trust.Store is one.
+// *trust.DeviceSet is the read only one of an agent.
+type Devices interface {
+	// Device returns the paired device with id, or trust.ErrUnknownDevice.
+	Device(id string) (trust.Device, error)
+	// Devices returns every paired device.
+	Devices() ([]trust.Device, error)
+	// DeviceCount returns how many devices are paired.
+	DeviceCount() (int, error)
+}
+
+var (
+	_ Devices = (*trust.Store)(nil)
+	_ Devices = (*trust.DeviceSet)(nil)
+)
+
+// WithReadOnlyDevices makes devices the paired devices of the Endpoint, in
+// place of the trust store. An agent runs this way: it trusts the devices
+// paired with the server, which the hub sends it. The Endpoint then never
+// pairs. Every pair hello gets the decoy reply and fails with bad-code.
+// device:list, device:rename, device:revoke and pair:create get
+// INVALID_MESSAGE. The node key still comes from the trust store, and the
+// sweep reads devices.
+func WithReadOnlyDevices(devices Devices) Option {
+	return func(e *Endpoint) {
+		if devices != nil {
+			e.devices = devices
+			e.readOnly = true
+		}
+	}
+}
+
+// WithNodeKeys lets the Endpoint answer node-key:list with what list
+// returns: the pinned node keys of the agents. Only the server's own
+// Endpoint, machine ID local, has it. Every other Endpoint answers
+// node-key:list with INVALID_MESSAGE.
+func WithNodeKeys(list func() ([]protocol.NodeKeyInfo, error)) Option {
+	return func(e *Endpoint) {
+		e.nodeKeys = list
+	}
+}
+
+// WithDevicesChanged makes the Endpoint call changed after it paired,
+// renamed or revoked a device itself. The server's own Endpoint tells the
+// hub this way, so agents get the new device list at once instead of at
+// the next poll. changed must not block. A read only Endpoint changes no
+// device and never calls it.
+func WithDevicesChanged(changed func()) Option {
+	return func(e *Endpoint) {
+		e.devicesChanged = changed
+	}
+}
+
 // Endpoint implements node.Sealed over an inner node.Node.
 type Endpoint struct {
-	inner    node.Node
-	store    *trust.Store
-	name     string
-	logger   *slog.Logger
-	interval time.Duration
+	inner node.Node
+	// store holds the node key. Unless readOnly, it also holds the paired
+	// devices and pairing codes.
+	store *trust.Store
+	// devices are the paired devices: store, or a read only source.
+	devices Devices
+	// readOnly turns pairing and device messages off.
+	readOnly bool
+	// nodeKeys answers node-key:list. Nil refuses it.
+	nodeKeys func() ([]protocol.NodeKeyInfo, error)
+	// devicesChanged runs after the Endpoint changed the paired devices.
+	// Nil does nothing.
+	devicesChanged func()
+	name           string
+	logger         *slog.Logger
+	interval       time.Duration
 
 	keyMu sync.Mutex
 	key   *seal.PrivateKey
@@ -132,6 +201,7 @@ func New(inner node.Node, store *trust.Store, opts ...Option) *Endpoint {
 	e := &Endpoint{
 		inner:    inner,
 		store:    store,
+		devices:  store,
 		name:     "tmuxde",
 		logger:   slog.New(slog.DiscardHandler),
 		interval: trust.PollInterval,
@@ -229,14 +299,14 @@ func (e *Endpoint) watch() {
 	}
 }
 
-// sweepFailures is how many failed devices.json reads in a row close every
+// sweepFailures is how many failed device reads in a row close every
 // device connection. One failed read, such as a brief EMFILE, closes none.
 const sweepFailures = 2
 
-// sweep closes every open device connection whose device is no longer in
-// devices.json. It runs while device connections are open. A file that
-// cannot be read sweepFailures times in a row trusts no device, as
-// handshakes do.
+// sweep closes every open device connection whose device is no longer
+// paired: gone from devices.json, or from the list the hub sent an agent.
+// It runs while device connections are open. Devices that cannot be read
+// sweepFailures times in a row trust no device, as handshakes do.
 //
 // It reads the full list each time instead of using trust WatchDevices.
 // WatchDevices reports only devices it saw at an earlier poll, so a device
@@ -263,11 +333,11 @@ func (e *Endpoint) sweep() {
 	}
 }
 
-// sweepOnce reads devices.json once and closes the connections in open
-// whose device is gone. failed counts the failed reads in a row before
-// this one. It returns the new count: zero after a good read.
+// sweepOnce reads the paired devices once and closes the connections in
+// open whose device is gone. failed counts the failed reads in a row
+// before this one. It returns the new count: zero after a good read.
 func (e *Endpoint) sweepOnce(open []*conn, failed int) int {
-	list, err := e.store.Devices()
+	list, err := e.devices.Devices()
 	if err != nil {
 		failed++
 		if failed < sweepFailures {
@@ -433,25 +503,29 @@ func (c *conn) hello(ctx context.Context, frame []byte) error {
 		c.alert(ctx, seal.AlertHandshake)
 		return err
 	}
-	devices, err := c.e.store.DeviceCount()
+	devices, err := c.e.devices.DeviceCount()
 	if err != nil {
 		// A damaged devices.json trusts no device.
 		c.e.logger.Error("paired devices unreadable", "error", err)
 		devices = 0
 	}
-	store := c.e.store
-	resp, err := seal.NewNodeResponder(seal.NodeConfig{
+	source, store := c.e.devices, c.e.store
+	cfg := seal.NodeConfig{
 		Key:     key,
 		Devices: devices,
 		LookupDevice: func(id string) (*seal.PublicKey, bool) {
-			d, err := store.Device(id)
+			d, err := source.Device(id)
 			if err != nil {
 				return nil, false
 			}
 			pk, err := d.Key()
 			return pk, err == nil
 		},
-		LookupCode: func(id string) ([]byte, error) {
+	}
+	// Without LookupCode every code ID is not live, so a read only
+	// Endpoint answers each pair hello with the decoy reply.
+	if !c.e.readOnly {
+		cfg.LookupCode = func(id string) ([]byte, error) {
 			p, err := store.LookupPairing(id)
 			if err != nil {
 				if !errors.Is(err, trust.ErrBadCode) {
@@ -462,16 +536,17 @@ func (c *conn) hello(ctx context.Context, frame []byte) error {
 			// ReadHello runs under c.mu.
 			c.creator = p.Creator
 			return p.PSK, nil
-		},
-		PairFailed: func(id string) {
+		}
+		cfg.PairFailed = func(id string) {
 			burned, err := store.FailPairing(id)
 			if err != nil {
 				c.e.logger.Error("pairing failure not counted", "code", id, "error", err)
 				return
 			}
 			c.e.logger.Info("pairing attempt failed", "code", id, "burned", burned)
-		},
-	})
+		}
+	}
+	resp, err := seal.NewNodeResponder(cfg)
 	if err != nil {
 		c.alert(ctx, seal.AlertHandshake)
 		return err
@@ -516,6 +591,13 @@ func (c *conn) confirm(ctx context.Context, frame []byte) error {
 		c.alert(ctx, err)
 		return fmt.Errorf("confirm: %w", err)
 	}
+	if mode == seal.ModePair && c.e.readOnly {
+		// The decoy reply makes every pair confirm fail. This is a guard.
+		c.state = stateDone
+		c.mu.Unlock()
+		sess.Close()
+		return errors.New("confirm: pairing is off on this machine")
+	}
 	c.sess = sess
 	if mode == seal.ModePair {
 		c.codeID = codeID
@@ -543,7 +625,7 @@ func (c *conn) confirm(ctx context.Context, frame []byte) error {
 
 	// Registered before the check, so a revocation after it is swept.
 	c.e.watch()
-	if _, err := c.e.store.Device(deviceID); err != nil {
+	if _, err := c.e.devices.Device(deviceID); err != nil {
 		return fmt.Errorf("device %s: %w", deviceID, err)
 	}
 	if err := c.e.inner.Open(c.ctx, c.id, sink{c}); err != nil {
@@ -596,6 +678,7 @@ func (c *conn) pairDevice(ctx context.Context, frame []byte) error {
 		return fmt.Errorf("store device: %w", err)
 	}
 	c.e.logger.Info("device paired", "device", d.ID, "name", d.Name, "code", codeID)
+	c.e.changed()
 	b, err := json.Marshal(pairDone{Type: typePairDone, DeviceID: d.ID})
 	if err != nil {
 		return err
@@ -638,7 +721,8 @@ func (c *conn) message(ctx context.Context, frame []byte) error {
 		c.e.closeFile(c, m.FileID)
 		return nil
 	}
-	// Device messages act on the trust store, see devices.go.
+	// Device messages act on the trust store, see devices.go. So does
+	// node-key:list.
 	if handled, err := c.deviceMessage(ctx, msg); handled {
 		return err
 	}
@@ -646,10 +730,23 @@ func (c *conn) message(ctx context.Context, frame []byte) error {
 		if ctx.Err() != nil || c.isClosed() {
 			return nil
 		}
-		c.e.logger.Error("message handler failed", "conn", uint64(c.id), "type", msg.WireType(), "error", err)
+		// The trust-only local endpoint refuses every node message. That
+		// is expected, so it must not fill the log.
+		if errors.Is(err, node.ErrDisabled) {
+			c.e.logger.Debug("message refused, no local machine", "conn", uint64(c.id), "type", msg.WireType())
+		} else {
+			c.e.logger.Error("message handler failed", "conn", uint64(c.id), "type", msg.WireType(), "error", err)
+		}
 		return c.reply(ctx, CodeHandlerError, err.Error())
 	}
 	return nil
+}
+
+// changed reports a change of the paired devices, see WithDevicesChanged.
+func (e *Endpoint) changed() {
+	if e.devicesChanged != nil {
+		e.devicesChanged()
+	}
 }
 
 func (c *conn) isClosed() bool {

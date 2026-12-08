@@ -88,23 +88,28 @@ func realNode(t *testing.T) (*local.Node, string) {
 	return n, root
 }
 
-// testAgent is an agent with its own trust store and one paired device.
+// testAgent is an agent as tmuxde agent runs it: a node key in its own
+// trust store and the devices paired with the server in memory. device is
+// one device paired with the server.
 type testAgent struct {
 	*Agent
-	store  *trust.Store
-	device *seal.PrivateKey
-	key    *seal.PublicKey
+	store   *trust.Store
+	devices *trust.DeviceSet
+	device  *seal.PrivateKey
+	key     *seal.PublicKey
 }
 
-// sealedNode puts a sealed endpoint with a fresh trust store in front of
-// n and pairs one device with it.
-func sealedNode(t *testing.T, n node.Node, name string) (*sealed.Endpoint, *trust.Store, *seal.PrivateKey, *seal.PublicKey) {
+// sealedNode gives a the sealed endpoint of an agent in front of n: a
+// fresh node key, and the devices the hub sends. It pairs one new device
+// with the server in hub.Dir, never with the agent.
+func sealedNode(t *testing.T, hub *Hub, a *Agent, n node.Node, name string) *testAgent {
 	t.Helper()
 	store, err := trust.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	ep := sealed.New(n, store, sealed.WithName(name), sealed.WithPollInterval(50*time.Millisecond))
+	set := &trust.DeviceSet{}
+	ep := sealed.New(n, store, sealed.WithName(name), sealed.WithPollInterval(50*time.Millisecond), sealed.WithReadOnlyDevices(set))
 	key, err := ep.PublicKey()
 	if err != nil {
 		t.Fatal(err)
@@ -113,33 +118,29 @@ func sealedNode(t *testing.T, n node.Node, name string) (*sealed.Endpoint, *trus
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.AddDevice(device.PublicKey(), "test browser", "test"); err != nil {
+	if _, err := serverDevices(t, hub).AddDevice(device.PublicKey(), "test browser", "test"); err != nil {
 		t.Fatal(err)
 	}
-	return ep, store, device, key
+	a.Node, a.NodeKey, a.Devices = ep, key, set
+	return &testAgent{Agent: a, store: store, devices: set, device: device, key: key}
+}
+
+// waitDevice waits until the hub sent the agent its device.
+func (a *testAgent) waitDevice(t *testing.T) {
+	t.Helper()
+	waitFor(t, func() bool {
+		_, err := a.devices.Device(a.device.PublicKey().DeviceID())
+		return err == nil
+	})
 }
 
 func startAgent(t *testing.T, hub *Hub, site *httptest.Server, n *local.Node, name string) (Record, *testAgent, context.CancelFunc) {
 	t.Helper()
-	record, token, err := Edit(hub.Dir, "add", name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ep, store, device, key := sealedNode(t, n, name)
-	a := &Agent{
-		URL:    site.URL,
-		Token:  token,
-		HubKey: hub.key.PublicKey(),
-		Node:   ep,
-		Info: Info{
-			Hostname: name,
-			Platform: "linux",
-			Version:  "test",
-			Features: []string{},
-		},
-	}
+	a, record := newAgent(t, hub, site.URL, name)
+	agent := sealedNode(t, hub, a, n, name)
 	stop := connectAgent(t, hub, site, a, record.ID)
-	return record, &testAgent{Agent: a, store: store, device: device, key: key}, stop
+	agent.waitDevice(t)
+	return record, agent, stop
 }
 
 // browserConn drives one sealed connection as a paired browser does. It
@@ -191,6 +192,12 @@ func (b *browserConn) next(t *testing.T) []byte {
 	case f := <-b.frames:
 		return f
 	case <-b.closed:
+		// A node sends its last frame before it closes the socket.
+		select {
+		case f := <-b.frames:
+			return f
+		default:
+		}
 		t.Fatal("socket closed")
 	case <-time.After(5 * time.Second):
 		t.Fatal("timeout waiting for a frame")
@@ -284,6 +291,15 @@ func (b *browserConn) Handle(t *testing.T, msg client.Message) error {
 	return b.n.HandleSealed(t.Context(), b.id, frame)
 }
 
+func (b *browserConn) isClosed() bool {
+	select {
+	case <-b.closed:
+		return true
+	default:
+		return false
+	}
+}
+
 func (b *browserConn) waitClosed(t *testing.T) {
 	t.Helper()
 	select {
@@ -339,8 +355,19 @@ func TestIntegrationTwoAgentsAndReconnect(t *testing.T) {
 		receive(t, sink, "session:attached")
 	}
 
-	// A device paired with alpha is unknown to beta.
-	stray, err := seal.NewDeviceInitiator(agentA.device, agentB.key)
+	// Devices pair with the server once. Every agent trusts them, so the
+	// device that came with alpha opens beta too.
+	shared, sharedSink := dialDevice(t, nodes[1], 8, agentA.device, agentB.key)
+	if err := shared.Handle(t, &client.SessionList{Type: "session:list"}); err != nil {
+		t.Fatal(err)
+	}
+	receive(t, sharedSink, "session:list")
+	// A device the server never paired is unknown to every agent.
+	strayKey, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stray, err := seal.NewDeviceInitiator(strayKey, agentB.key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +377,7 @@ func TestIntegrationTwoAgentsAndReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := stray.ReadReply(strayConn.next(t)); !isAlert(err, seal.AlertUnknownDevice) {
-		t.Fatalf("other machine's device: %v", err)
+		t.Fatalf("device the server never paired: %v", err)
 	}
 	strayConn.waitClosed(t)
 
@@ -459,14 +486,23 @@ func TestIntegrationTwoAgentsAndReconnect(t *testing.T) {
 		t.Fatalf("uploaded download: status %d, %d sealed bytes", code, len(got))
 	}
 
-	// Revoking the device on the agent closes its socket.
-	if _, err := agentA.store.RevokeDevice(agentA.device.PublicKey().DeviceID()); err != nil {
+	// Revoking the device on the server closes its sockets on every agent.
+	serverStore := serverDevices(t, hub)
+	if _, err := serverStore.RevokeDevice(agentA.device.PublicKey().DeviceID()); err != nil {
 		t.Fatal(err)
 	}
 	conns[0].waitClosed(t)
-	if _, err := agentA.store.AddDevice(agentA.device.PublicKey(), "test browser", "test"); err != nil {
+	shared.waitClosed(t)
+	if conns[1].isClosed() {
+		t.Fatal("revoking alpha's device closed beta's")
+	}
+	if _, err := serverStore.AddDevice(agentA.device.PublicKey(), "test browser", "test"); err != nil {
 		t.Fatal(err)
 	}
+	waitFor(t, func() bool {
+		n, _ := agentA.devices.DeviceCount()
+		return n == 2
+	})
 
 	stopA()
 	waitFor(t, func() bool {
@@ -511,23 +547,19 @@ func TestIntegrationTwoAgentsAndReconnect(t *testing.T) {
 	}
 }
 
-// Pairing runs end to end through the hub, which copies frames it cannot
-// read. The browser then connects in device mode.
-func TestIntegrationRemotePairing(t *testing.T) {
-	hub := newTestHub(t)
-	site := httptest.NewTLSServer(hub)
-	t.Cleanup(site.Close)
-	n, _ := realNode(t)
-	record, agent, _ := startAgent(t, hub, site, n, "alpha")
-	remote, _, _, _, err := hub.Resolve(record.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	created, err := agent.store.CreatePairing("cli")
-	if err != nil {
-		t.Fatal(err)
-	}
-	code, err := seal.ParsePairCode(created.Text)
+// pairNode is the first pair mode message of a node.
+type pairNode struct {
+	Type      string `json:"type"`
+	PublicKey []byte `json:"publicKey"`
+	Name      string `json:"name"`
+}
+
+// pairWith runs a pairing with code text on n, as the pairing dialog does,
+// for a new device named Phone. It returns the device, the pair:node
+// message and the raw frames, or the error of the confirm.
+func pairWith(t *testing.T, n node.Sealed, id node.ConnID, text string) (*seal.PrivateKey, pairNode, *browserConn, error) {
+	t.Helper()
+	code, err := seal.ParsePairCode(text)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -536,36 +568,29 @@ func TestIntegrationRemotePairing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ini.Close()
-	conn := openBrowser(t, remote, 1)
-	if err := remote.HandleSealed(t.Context(), 1, ini.Hello()); err != nil {
+	conn := openBrowser(t, n, id)
+	if err := n.HandleSealed(t.Context(), id, ini.Hello()); err != nil {
 		t.Fatal(err)
 	}
 	confirm, _, err := ini.ReadReply(conn.next(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := remote.HandleSealed(t.Context(), 1, confirm); err != nil {
+	if err := n.HandleSealed(t.Context(), id, confirm); err != nil {
 		t.Fatal(err)
 	}
 	sess, err := ini.ReadConfirm(conn.next(t))
 	if err != nil {
-		t.Fatal(err)
+		return nil, pairNode{}, conn, err
 	}
 	defer sess.Close()
 	plaintext, err := sess.Open(conn.next(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var pairNode struct {
-		Type      string `json:"type"`
-		PublicKey []byte `json:"publicKey"`
-		Name      string `json:"name"`
-	}
-	if err := json.Unmarshal(plaintext, &pairNode); err != nil {
+	var hello pairNode
+	if err := json.Unmarshal(plaintext, &hello); err != nil {
 		t.Fatal(err)
-	}
-	if pairNode.Type != "pair:node" || pairNode.Name != "alpha" || !bytes.Equal(pairNode.PublicKey, agent.key.Bytes()) {
-		t.Fatalf("pair:node = %+v", pairNode)
 	}
 	device, err := seal.GenerateKey()
 	if err != nil {
@@ -579,7 +604,7 @@ func TestIntegrationRemotePairing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := remote.HandleSealed(t.Context(), 1, frame); err != nil {
+	if err := n.HandleSealed(t.Context(), id, frame); err != nil {
 		t.Fatal(err)
 	}
 	plaintext, err = sess.Open(conn.next(t))
@@ -593,17 +618,91 @@ func TestIntegrationRemotePairing(t *testing.T) {
 	if done["type"] != "pair:done" || done["deviceId"] != device.PublicKey().DeviceID() {
 		t.Fatalf("pair:done = %v", done)
 	}
-	// The agent ends the stream, and with it the browser socket.
 	conn.waitClosed(t)
-	if conn.rawContains("pair:") || conn.rawContains(created.Text) {
-		t.Fatal("pairing plaintext crossed the hub")
+	return device, hello, conn, nil
+}
+
+// A browser pairs once, with the server. It reads the agent's node key
+// from the server and then opens the agent, which never paired it. A code
+// from the agent's own config dir pairs nothing: the agent gives every
+// pair hello the decoy reply.
+func TestIntegrationPairWithServerOnly(t *testing.T) {
+	hub := newTestHub(t)
+	serverStore := serverDevices(t, hub)
+	local := sealed.New(node.Disabled{}, serverStore, sealed.WithName("server"), sealed.WithNodeKeys(hub.NodeKeys))
+	serverKey, err := local.PublicKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.Local = local
+	site := httptest.NewTLSServer(hub)
+	t.Cleanup(site.Close)
+	n, _ := realNode(t)
+	record, agent, _ := startAgent(t, hub, site, n, "alpha")
+	remote, _, _, _, err := hub.Resolve(record.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	paired, sink := dialDevice(t, remote, 2, device, agent.key)
+	stale, err := agent.store.CreatePairing("cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, conn, err := pairWith(t, remote, 1, stale.Text); !isAlert(err, seal.AlertBadCode) {
+		t.Fatalf("pairing with the agent: %v", err)
+	} else {
+		conn.waitClosed(t)
+	}
+	if p, err := agent.store.LookupPairing(stale.ID); err != nil || p.Attempts != 0 {
+		t.Fatalf("agent code after a refused pairing: %+v, %v", p, err)
+	}
+
+	created, err := serverStore.CreatePairing("cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	device, hello, conn, err := pairWith(t, local, 2, created.Text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hello.Type != "pair:node" || hello.Name != "server" || !bytes.Equal(hello.PublicKey, serverKey.Bytes()) {
+		t.Fatalf("pair:node = %+v", hello)
+	}
+	if conn.rawContains(created.Text) {
+		t.Fatal("pairing code crossed in plaintext")
+	}
+
+	// The paired browser reads the agent's node key from the server.
+	keys, sink := dialDevice(t, local, 3, device, serverKey)
+	if err := keys.Handle(t, &client.NodeKeyList{Type: "node-key:list"}); err != nil {
+		t.Fatal(err)
+	}
+	listed := receive(t, sink, "node-key:listed").(*server.NodeKeyListed)
+	if len(listed.Keys) != 1 || listed.Keys[0].MachineID != record.ID || listed.Keys[0].Name != "alpha" {
+		t.Fatalf("node-key:listed = %+v", listed.Keys)
+	}
+	raw, err := base64.StdEncoding.DecodeString(listed.Keys[0].PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned, err := seal.ParsePublicKey(raw)
+	if err != nil || !pinned.Equal(agent.key) {
+		t.Fatalf("listed node key is not the agent's: %v", err)
+	}
+
+	// The hub sends the new device to the agent. The agent accepts it.
+	waitFor(t, func() bool {
+		_, err := agent.devices.Device(device.PublicKey().DeviceID())
+		return err == nil
+	})
+	paired, pairedSink := dialDevice(t, remote, 4, device, pinned)
 	if err := paired.Handle(t, &client.SessionList{Type: "session:list"}); err != nil {
 		t.Fatal(err)
 	}
-	receive(t, sink, "session:list")
+	receive(t, pairedSink, "session:list")
+	if paired.rawContains("session:list") {
+		t.Fatal("plaintext crossed the hub")
+	}
 }
 
 // Separate tmux servers reuse pane IDs. Search must return each machine's

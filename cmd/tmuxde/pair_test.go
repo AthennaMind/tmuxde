@@ -27,13 +27,33 @@ func configDir(t *testing.T) string {
 	return dir
 }
 
+// serverDir points TMUXDE_CONFIG_DIR at a fresh server config dir: one
+// with a hub key, as tmuxde serve leaves it.
+func serverDir(t *testing.T) string {
+	t.Helper()
+	dir := configDir(t)
+	makeHubKey(t, dir)
+	return dir
+}
+
+func makeHubKey(t *testing.T, dir string) {
+	t.Helper()
+	store, err := trust.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.HubKey(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 var pairOutput = regexp.MustCompile(`^Code:        ([A-Z2-7]{5}(?:-[A-Z2-7]{5}){5})
 Expires:     \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \S+, in 10 minutes
 Fingerprint: ((?:[0-9a-f]{4} ){7}[0-9a-f]{4})
 $`)
 
 func TestPair(t *testing.T) {
-	dir := configDir(t)
+	dir := serverDir(t)
 	code, stdout, stderr := runCLI(t, "pair")
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
@@ -101,6 +121,7 @@ func TestPairDefaultConfigDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TMUXDE_CONFIG_DIR", "")
+	makeHubKey(t, filepath.Join(home, ".config", "tmuxde"))
 	if code, _, stderr := runCLI(t, "pair"); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
@@ -110,7 +131,7 @@ func TestPairDefaultConfigDir(t *testing.T) {
 }
 
 func TestPairRateLimit(t *testing.T) {
-	configDir(t)
+	serverDir(t)
 	for i := range trust.MaxActiveCodes {
 		if code, _, stderr := runCLI(t, "pair"); code != 0 {
 			t.Fatalf("pair %d: exit %d, stderr %q", i, code, stderr)
@@ -119,5 +140,53 @@ func TestPairRateLimit(t *testing.T) {
 	code, stdout, stderr := runCLI(t, "pair")
 	if code != 1 || stdout != "" || !strings.Contains(stderr, "Too many pairing codes") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+// Devices pair with the server only. pair and devices refuse a config dir
+// without a hub key and leave it as it was. That is an agent's config dir,
+// or a server's before tmuxde serve started once. The refusal names the
+// dir and what to do.
+func TestPairAndDevicesNeedServer(t *testing.T) {
+	for _, args := range [][]string{
+		{"pair"},
+		{"devices", "list"},
+		{"devices", "rename", "00112233445566778899aabbccddeeff", "Phone"},
+		{"devices", "revoke", "00112233445566778899aabbccddeeff"},
+	} {
+		for _, agent := range []bool{true, false} {
+			dir := configDir(t)
+			want := map[string]bool{}
+			if agent {
+				// An agent's config dir holds its node key.
+				store, err := trust.New(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.NodeKey(); err != nil {
+					t.Fatal(err)
+				}
+				want = map[string]bool{trust.NodeKeyFile: true, trust.LockFile: true}
+			}
+			code, stdout, stderr := runCLI(t, args...)
+			if code != 1 || stdout != "" || stderr != notServer(dir)+"\n" {
+				t.Errorf("%v, agent %v: exit %d, stdout %q, stderr %q", args, agent, code, stdout, stderr)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if !want[e.Name()] {
+					t.Errorf("%v, agent %v: made %s", args, agent, e.Name())
+				}
+			}
+		}
+	}
+	refusal := notServer("/srv/tmuxde")
+	for _, part := range []string{"No hub key in /srv/tmuxde.", "Run this on the server host", "after tmuxde serve started once"} {
+		if !strings.Contains(refusal, part) {
+			t.Fatalf("refusal %q lacks %q", refusal, part)
+		}
 	}
 }
