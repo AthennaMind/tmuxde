@@ -66,14 +66,27 @@ This is also the most fun and the most stressful building software has been in y
 
 ```mermaid
 flowchart LR
-    browser[Browser IDE] <--> server[TmuxDE server]
-    server <--> local[Local tmux]
-    agent[TmuxDE agent] <-->|Connects to server| server
-    agent <--> remote[Remote tmux]
-    server --> speech[Speech service, optional]
+    browser["Browser or desktop app<br/>on your laptop or phone"]
+
+    subgraph main["Server machine"]
+        server["TmuxDE server<br/>serves the UI, signs you in"]
+        local["tmux, files and Git"]
+        stt["Speech service<br/>optional"]
+    end
+
+    subgraph remote["Each remote machine"]
+        agent["TmuxDE agent"]
+        rtmux["tmux, files and Git"]
+    end
+
+    browser <-->|HTTPS and WebSocket| server
+    server --- local
+    server -.->|dictation| stt
+    server <-->|agent dials out| agent
+    agent --- rtmux
 ```
 
-Same Go binary runs as server or agent. Server serves browser UI and manages local tmux. Agents connect remote machines, each with its own tmux, files and Git. One browser controls them all. Optional speech service turns dictation into text at your cursor.
+One `tmuxde` binary plays both roles. On the server machine, `tmuxde serve` serves the UI, signs you in and runs that machine's own tmux, files and Git. On every other machine, `tmuxde agent` dials out to the server, so the remote machine needs no open port. One browser tab reaches every machine. Terminals, files and Git travel sealed between your browser and each machine, and the server only relays them for remote machines. The optional speech service turns dictation into text at your cursor.
 
 Prefer a native window? [Desktop app](docs/DESKTOP.md) opens the same UI in the system webview on macOS, with browser shortcuts like Cmd+W free for TmuxDE.
 
