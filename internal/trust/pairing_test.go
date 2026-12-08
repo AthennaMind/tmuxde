@@ -169,7 +169,7 @@ func TestFailPairingBurnsAfterMaxAttempts(t *testing.T) {
 	if err := s.BurnPairing(code.ID); err != ErrBadCode {
 		t.Fatalf("BurnPairing after burn: error = %v", err)
 	}
-	// Unknown codes count against the node but burn nothing.
+	// Unknown codes burn nothing.
 	if burned, err := s.FailPairing("ZZZZ"); err != nil || burned {
 		t.Fatalf("unknown code: burned %v, %v", burned, err)
 	}
@@ -249,39 +249,75 @@ func TestPairingRateLimits(t *testing.T) {
 		}
 	})
 
-	t.Run("failures per window", func(t *testing.T) {
-		s, c := newStore(t)
+	// Paired devices never take the last live code: tmuxde pair works.
+	t.Run("active codes keep one for the CLI", func(t *testing.T) {
+		s, _ := newStore(t)
+		for i := range MaxActiveCodes - 1 {
+			if _, err := s.CreatePairing("device 1"); err != nil {
+				t.Fatalf("device code %d: %v", i, err)
+			}
+		}
+		if _, err := s.CreatePairing("device 1"); err != ErrBusy {
+			t.Fatalf("device took the last slot: %v", err)
+		}
+		if _, err := s.CreatePairing(CLICreator); err != nil {
+			t.Fatalf("CLI code: %v", err)
+		}
+		if _, err := s.CreatePairing(CLICreator); err != ErrBusy {
+			t.Fatalf("CLI code past MaxActiveCodes: %v", err)
+		}
+	})
+
+	// The same holds for the window: devices stop one code short.
+	t.Run("created per window keeps one for the CLI", func(t *testing.T) {
+		s, _ := newStore(t)
+		for i := range MaxCreated - 1 {
+			code, err := s.CreatePairing("device 1")
+			if err != nil {
+				t.Fatalf("device code %d: %v", i, err)
+			}
+			if err := s.BurnPairing(code.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.CreatePairing("device 1"); err != ErrBusy {
+			t.Fatalf("device took the last code of the window: %v", err)
+		}
+		if _, err := s.CreatePairing(CLICreator); err != nil {
+			t.Fatalf("CLI code: %v", err)
+		}
+		if _, err := s.CreatePairing(CLICreator); err != ErrBusy {
+			t.Fatalf("CLI code past MaxCreated: %v", err)
+		}
+	})
+
+	// No node-wide failure limit: a flood of unknown code IDs never blocks
+	// a live code and never writes pairing.json.
+	t.Run("unknown failures block nothing", func(t *testing.T) {
+		s, _ := newStore(t)
 		code, err := s.CreatePairing("cli")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i := range MaxFailures {
-			if _, err := s.FailPairing("ZZZZ"); err != nil {
-				t.Fatalf("failure %d: %v", i, err)
-			}
-		}
-		if _, err := s.LookupPairing(code.ID); err != ErrBusy {
-			t.Fatalf("Lookup past MaxFailures: error = %v", err)
-		}
-		// Past the limit failures change nothing on disk.
 		path := filepath.Join(s.Dir(), PairingFile)
 		before, err := os.Stat(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.FailPairing("ZZZZ"); err != nil {
-			t.Fatal(err)
+		for i := range 200 {
+			if _, err := s.FailPairing("ZZZZ"); err != nil {
+				t.Fatalf("failure %d: %v", i, err)
+			}
 		}
 		after, err := os.Stat(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !os.SameFile(before, after) {
-			t.Error("a failure past the limit rewrote pairing.json")
+			t.Error("a failure on an unknown code rewrote pairing.json")
 		}
-		c.advance(RateWindow)
-		if _, err := s.LookupPairing(code.ID); err != ErrBadCode {
-			t.Fatalf("new window, code expired: error = %v", err)
+		if p, err := s.LookupPairing(code.ID); err != nil || p.Attempts != 0 {
+			t.Fatalf("live code after unknown failures: %+v, %v", p, err)
 		}
 	})
 }

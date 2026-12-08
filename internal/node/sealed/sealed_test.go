@@ -865,7 +865,8 @@ func TestPairingBadCodeBurns(t *testing.T) {
 		b.out.wantAlert(t, seal.AlertBadCode)
 		w.ep.CloseSealed(id)
 	}
-	// Five failures burned the code. The right secret fails at hello.
+	// Five failures burned the code. The right secret now gets a decoy
+	// reply and fails at the confirm, like any code that is not live.
 	b, err := w.pair(t, 100, code.Text)
 	if err == nil {
 		t.Fatal("burned code accepted")
@@ -906,17 +907,36 @@ func TestPairingAbandonedCounts(t *testing.T) {
 	}
 }
 
+// An unknown code ID gets a decoy reply and fails at the confirm. It counts
+// nowhere, so a flood of unknown IDs leaves live codes working.
 func TestPairingUnknownCode(t *testing.T) {
 	w := newWorld(t)
-	other, err := seal.GeneratePairCode()
+	live, err := w.store.CreatePairing("cli")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := w.pair(t, 1, other.Text())
-	if err == nil {
-		t.Fatal("unknown code accepted")
+	for i := range 3 * trust.MaxAttempts {
+		other, err := seal.GeneratePairCode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other.ID() == live.ID {
+			continue
+		}
+		id := node.ConnID(i + 1)
+		b, err := w.pair(t, id, other.Text())
+		if err == nil {
+			t.Fatal("unknown code accepted")
+		}
+		b.out.wantAlert(t, seal.AlertBadCode)
+		w.ep.CloseSealed(id)
 	}
-	b.out.wantAlert(t, seal.AlertBadCode)
+	if p, err := w.store.LookupPairing(live.ID); err != nil || p.Attempts != 0 {
+		t.Fatalf("live code after unknown codes: %+v, %v", p, err)
+	}
+	if _, err := w.pair(t, 100, live.Text); err != nil {
+		t.Fatalf("live code refused after unknown codes: %v", err)
+	}
 }
 
 func TestHandleUnknownConnection(t *testing.T) {

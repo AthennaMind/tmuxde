@@ -117,6 +117,28 @@ func TestAddInviteLimits(t *testing.T) {
 			t.Fatalf("invite past MaxActiveCodes: %v", err)
 		}
 	})
+	// Invites from paired devices leave the last slot to tmuxde pair.
+	t.Run("active codes keep one for the CLI", func(t *testing.T) {
+		s, _ := newStore(t)
+		for range MaxActiveCodes - 2 {
+			if _, err := s.CreatePairing("device 1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.AddInvite("AB2C", invitePSK(1), "invite"); err != nil {
+			t.Fatalf("invite in the last device slot: %v", err)
+		}
+		if _, err := s.AddInvite("AB2D", invitePSK(2), "invite"); !errors.Is(err, ErrBusy) {
+			t.Fatalf("invite took the CLI slot: %v", err)
+		}
+		// The same invite again is no new code, so it still answers.
+		if _, err := s.AddInvite("AB2C", invitePSK(1), "invite"); err != nil {
+			t.Fatalf("invite retry: %v", err)
+		}
+		if _, err := s.CreatePairing(CLICreator); err != nil {
+			t.Fatalf("CLI code: %v", err)
+		}
+	})
 	t.Run("created per window", func(t *testing.T) {
 		s, c := newStore(t)
 		for range MaxCreated {

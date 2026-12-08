@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/cipher"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -421,16 +422,18 @@ type NodeConfig struct {
 	// LookupDevice returns a paired device key by hex device ID. The key
 	// must derive that ID.
 	LookupDevice func(deviceID string) (*PublicKey, bool)
-	// LookupCode returns psk_pair for a live pairing code ID. An error
-	// answers with AlertBadCode, or with the alert it carries, for example
-	// AlertBusy itself when a rate limit is reached. Nil rejects every pair
-	// hello with AlertBadCode.
+	// LookupCode returns psk_pair for a live pairing code ID. Any error
+	// means no live code. The responder then answers with a decoy reply
+	// under a random PSK, and the confirm fails with AlertBadCode as for a
+	// wrong secret. So a hello never tells whether a code ID is live. Nil
+	// treats every code ID as not live.
 	LookupCode func(codeID string) (psk []byte, err error)
-	// PairFailed counts one failed pairing attempt. The responder calls it
-	// once for every pair hello that ends without a valid initiator
-	// confirm: unknown code, malformed hello, wrong tag or Close before
-	// ReadConfirm. It is skipped when LookupCode failed with AlertBusy.
-	// Always Close the responder, so abandoned attempts count too.
+	// PairFailed counts one failed attempt on a live code. The responder
+	// calls it once for every pair hello on a live code that ends without a
+	// valid initiator confirm: malformed key, wrong tag or Close before
+	// ReadConfirm. Decoy hellos never call it, so a flood of unknown code
+	// IDs writes nothing and blocks no live code. Always Close the
+	// responder, so abandoned attempts count too.
 	PairFailed func(codeID string)
 }
 
@@ -598,19 +601,22 @@ func (r *Responder) helloPair(frame, payload []byte) ([]byte, error) {
 		return nil, frameError("pair code ID is not base32")
 	}
 	r.codeID = codeID
-	if r.lookupCode == nil {
-		r.pairCount = true
-		return nil, &alertError{alert: AlertBadCode, err: fmt.Errorf("seal: unknown pairing code %s", codeID)}
+	var psk []byte
+	live := false
+	if r.lookupCode != nil {
+		p, err := r.lookupCode(codeID)
+		psk, live = p, err == nil
 	}
-	psk, err := r.lookupCode(codeID)
-	if err != nil {
-		alert, ok := AlertFor(err)
-		if !ok {
-			alert = AlertBadCode
+	if !live {
+		// Decoy: same reply shape and work as a live code, so the hello
+		// shows nothing. Nobody holds this PSK, so the confirm fails with
+		// AlertBadCode. Nothing is counted, since no live code is at risk.
+		decoy := make([]byte, secretSize)
+		defer clear(decoy)
+		if _, err := rand.Read(decoy); err != nil {
+			return nil, err
 		}
-		// A busy node writes nothing, so a flood stays cheap.
-		r.pairCount = alert != AlertBusy
-		return nil, withAlert(alert, fmt.Errorf("seal: pairing code %s: %w", codeID, err))
+		return r.helloPSK(frame, payload[1+PairCodeIDLength:], decoy)
 	}
 	r.pairCount = true
 	if len(psk) != secretSize {

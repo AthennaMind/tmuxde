@@ -432,10 +432,10 @@ func (c *conn) hello(ctx context.Context, frame []byte) error {
 		},
 		LookupCode: func(id string) ([]byte, error) {
 			p, err := store.LookupPairing(id)
-			if errors.Is(err, trust.ErrBusy) {
-				return nil, seal.AlertBusy
-			}
 			if err != nil {
+				if !errors.Is(err, trust.ErrBadCode) {
+					c.e.logger.Error("pairing codes unreadable", "error", err)
+				}
 				return nil, err
 			}
 			// ReadHello runs under c.mu.

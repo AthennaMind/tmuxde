@@ -371,7 +371,8 @@ func TestDeviceInvite(t *testing.T) {
 func TestDeviceLimits(t *testing.T) {
 	w := newWorld(t)
 	b := w.connect(t, 1, w.addDevice(t))
-	for range trust.MaxActiveCodes {
+	// A device stops one code short. The last slot is for tmuxde pair.
+	for range trust.MaxActiveCodes - 1 {
 		if err := b.send(t, &client.PairCreate{Type: "pair:create"}); err != nil {
 			t.Fatal(err)
 		}
@@ -388,6 +389,9 @@ func TestDeviceLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.wantError(t, CodeBusy)
+	if _, err := w.store.CreatePairing(trust.CLICreator); err != nil {
+		t.Fatalf("tmuxde pair after a device filled its slots: %v", err)
+	}
 
 	// A PSK of the wrong size fails the schema.
 	short := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 31))

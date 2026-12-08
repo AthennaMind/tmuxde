@@ -373,23 +373,42 @@ func TestPairAlerts(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
+	// decoy checks that a hello on a code ID that is not live gets a reply
+	// like a live one and fails only at the confirm, as a wrong secret does.
+	decoy := func(t *testing.T, r *Responder, code PairCode) {
+		t.Helper()
+		ini, _ := NewPairInitiator(code)
+		defer ini.Close()
+		reply, err := r.ReadHello(ini.Hello())
+		if err != nil {
+			t.Fatalf("decoy hello: %v", err)
+		}
+		if r.CodeID() != code.ID() {
+			t.Fatalf("code ID %q", r.CodeID())
+		}
+		if len(reply) != HeaderSize+replySize(ModePair) {
+			t.Fatalf("decoy reply is %d bytes, want %d", len(reply), HeaderSize+replySize(ModePair))
+		}
+		confirm, s, err := ini.ReadReply(reply)
+		if err != nil || s != nil {
+			t.Fatalf("initiator reply: %v", err)
+		}
+		_, _, err = r.ReadConfirm(confirm)
+		wantAlert(t, err, AlertBadCode)
+		if !errors.Is(err, ErrConfirm) {
+			t.Fatalf("got %v", err)
+		}
+	}
 	t.Run("unknown code", func(t *testing.T) {
 		other, _ := GeneratePairCode()
 		for other.ID() == f.code.ID() {
 			other, _ = GeneratePairCode()
 		}
-		ini, _ := NewPairInitiator(other)
-		r := f.responder(t, ModePair)
-		_, err := r.ReadHello(ini.Hello())
-		wantAlert(t, err, AlertBadCode)
-		if r.CodeID() != other.ID() {
-			t.Fatalf("code ID %q", r.CodeID())
-		}
+		decoy(t, f.responder(t, ModePair), other)
 	})
 	t.Run("no pairing", func(t *testing.T) {
 		r, _ := NewNodeResponder(NodeConfig{Key: f.node})
-		_, err := r.ReadHello(f.initiator(t, ModePair).Hello())
-		wantAlert(t, err, AlertBadCode)
+		decoy(t, r, f.code)
 	})
 	t.Run("lowercase code ID", func(t *testing.T) {
 		hello := f.initiator(t, ModePair).Hello()
@@ -672,23 +691,31 @@ func TestPairFailedCounts(t *testing.T) {
 			t.Fatalf("counted %v", *got)
 		}
 	})
-	t.Run("unknown code counts", func(t *testing.T) {
+	t.Run("unknown code does not count", func(t *testing.T) {
 		cfg, got := count(f.nodeConfig())
 		cfg.LookupCode = func(string) ([]byte, error) { return nil, errors.New("gone") }
 		r, _ := NewNodeResponder(cfg)
-		_, err := r.ReadHello(f.initiator(t, ModePair).Hello())
+		ini := f.initiator(t, ModePair)
+		defer ini.Close()
+		reply, err := r.ReadHello(ini.Hello())
+		if err != nil {
+			t.Fatal(err)
+		}
+		confirm, _, _ := ini.ReadReply(reply)
+		_, _, err = r.ReadConfirm(confirm)
 		wantAlert(t, err, AlertBadCode)
 		r.Close()
-		if len(*got) != 1 {
+		if len(*got) != 0 {
 			t.Fatalf("counted %v", *got)
 		}
 	})
-	t.Run("busy sends busy and does not count", func(t *testing.T) {
+	t.Run("abandoned unknown code does not count", func(t *testing.T) {
 		cfg, got := count(f.nodeConfig())
-		cfg.LookupCode = func(string) ([]byte, error) { return nil, AlertBusy }
+		cfg.LookupCode = func(string) ([]byte, error) { return nil, errors.New("gone") }
 		r, _ := NewNodeResponder(cfg)
-		_, err := r.ReadHello(f.initiator(t, ModePair).Hello())
-		wantAlert(t, err, AlertBusy)
+		if _, err := r.ReadHello(f.initiator(t, ModePair).Hello()); err != nil {
+			t.Fatal(err)
+		}
 		r.Close()
 		if len(*got) != 0 {
 			t.Fatalf("counted %v", *got)

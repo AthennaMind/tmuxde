@@ -397,10 +397,10 @@ export class TestPeer {
   async #pairHello(frame: Frame): Promise<void> {
     const pairing = this.#options.pairing;
     const codeId = decoder.decode(frame.payload.subarray(1, 5));
-    if (!pairing || codeId !== pairing.codeId) {
-      this.#alertAndClose(Channel.node, Alert.badCode);
-      return;
-    }
+    // Like the Go node: a code ID that is not live gets a decoy reply under
+    // a random PSK, so the confirm fails with bad-code as for a wrong secret.
+    const psk =
+      pairing?.codeId === codeId ? pairing.psk : crypto.getRandomValues(new Uint8Array(32));
     const pkE = frame.payload.subarray(5);
     const enc = await encapsulate(pkE);
     const reply = buildFrame(
@@ -410,7 +410,7 @@ export class TestPeer {
     );
     this.#nodeKeys = await schedule(
       concatBytes(utf8(LABEL), frame.bytes, reply),
-      concatBytes(enc.sharedSecret, pairing.psk),
+      concatBytes(enc.sharedSecret, psk),
     );
     this.#nodeMode = "pair";
     this.#out(reply);

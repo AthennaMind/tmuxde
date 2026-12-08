@@ -32,9 +32,8 @@ type Code struct {
 
 // pairingFile is the layout of pairing.json.
 type pairingFile struct {
-	Codes    []Pairing `json:"codes"`
-	Created  window    `json:"created"`
-	Failures window    `json:"failures"`
+	Codes   []Pairing `json:"codes"`
+	Created window    `json:"created"`
 }
 
 // window counts events in a fixed time window.
@@ -61,15 +60,20 @@ const (
 	PairingTTL = 10 * time.Minute
 	// MaxAttempts is how many failed attempts burn a code.
 	MaxAttempts = 5
-	// MaxActiveCodes bounds the live codes of one node.
+	// MaxActiveCodes bounds the live codes of one node. Creators other
+	// than CLICreator leave the last one free.
 	MaxActiveCodes = 10
-	// RateWindow is the window of both node rate limits.
+	// RateWindow is the window of the code creation limit.
 	RateWindow = 10 * time.Minute
-	// MaxCreated bounds new codes per node in one window.
+	// MaxCreated bounds new codes per node in one window. With MaxAttempts
+	// it bounds failed attempts too, so no node-wide failure limit exists.
+	// Such a limit would let anyone who can send pair hellos block every
+	// live code. Creators other than CLICreator leave the last one free.
 	MaxCreated = 20
-	// MaxFailures bounds failed attempts per node in one window. Beyond it
-	// every code is refused until the window ends.
-	MaxFailures = 50
+	// CLICreator marks codes made by tmuxde pair. Paired devices make codes
+	// and invites too. They may never take the last live code slot or the
+	// last code of the window, so tmuxde pair always works on the host.
+	CLICreator = "cli"
 	// codeIDTries bounds the draws for a code ID that is not in use.
 	codeIDTries = 16
 )
@@ -77,8 +81,10 @@ const (
 var (
 	// ErrBadCode means the code is unknown, expired, burned or used.
 	ErrBadCode = errors.New("trust: unknown, expired or used pairing code")
-	// ErrBusy means a node rate limit is reached. Try again later.
-	ErrBusy = errors.New("trust: too many pairing requests, try again later")
+	// ErrBusy means the node holds MaxActiveCodes live codes or made
+	// MaxCreated codes in the current window, one less of each for a
+	// creator other than CLICreator. Try again later.
+	ErrBusy = errors.New("trust: too many pairing codes, try again later")
 )
 
 // readPairing reads pairing.json. A missing file is empty.
@@ -112,6 +118,17 @@ func (s *Store) editPairing(edit func(file *pairingFile, now time.Time) (bool, e
 	})
 }
 
+// full reports whether creator may add no code now. Creators other than
+// CLICreator stop one live code and one window code short of the limits.
+func (f *pairingFile) full(creator string, now time.Time) bool {
+	codes, created := MaxActiveCodes, MaxCreated
+	if creator != CLICreator {
+		codes--
+		created--
+	}
+	return len(f.Codes) >= codes || f.Created.full(now, created)
+}
+
 // prune drops expired codes and returns how many.
 func prune(file *pairingFile, now time.Time) int {
 	before := len(file.Codes)
@@ -119,16 +136,17 @@ func prune(file *pairingFile, now time.Time) int {
 	return before - len(file.Codes)
 }
 
-// CreatePairing makes a new code for creator, such as "cli". It fails with
-// ErrBusy when the node has MaxActiveCodes live codes or made MaxCreated
-// codes in the current window.
+// CreatePairing makes a new code for creator, such as CLICreator. It fails
+// with ErrBusy when the node has MaxActiveCodes live codes or made
+// MaxCreated codes in the current window. A creator other than CLICreator
+// gets ErrBusy one code earlier for each.
 func (s *Store) CreatePairing(creator string) (Code, error) {
 	if creator == "" || !validBy(creator) {
 		return Code{}, fmt.Errorf("trust: creator must be 1 to %d bytes without control characters", maxByLen)
 	}
 	var code Code
 	err := s.editPairing(func(file *pairingFile, now time.Time) (bool, error) {
-		if len(file.Codes) >= MaxActiveCodes || file.Created.full(now, MaxCreated) {
+		if file.full(creator, now) {
 			return false, ErrBusy
 		}
 		for range codeIDTries {
@@ -158,17 +176,14 @@ func (s *Store) CreatePairing(creator string) (Code, error) {
 }
 
 // LookupPairing returns the live code with codeID for a pair hello. It
-// takes no lock. ErrBusy means the node failure limit is reached.
-// ErrBadCode means the code is unknown, expired or out of attempts.
+// takes no lock. ErrBadCode means the code is unknown, expired or out of
+// attempts.
 func (s *Store) LookupPairing(codeID string) (Pairing, error) {
 	file, err := s.readPairing()
 	if err != nil {
 		return Pairing{}, err
 	}
 	now := s.now().UTC()
-	if file.Failures.full(now, MaxFailures) {
-		return Pairing{}, ErrBusy
-	}
 	i := slices.IndexFunc(file.Codes, func(p Pairing) bool { return p.CodeID == codeID })
 	if i < 0 {
 		return Pairing{}, ErrBadCode
@@ -180,19 +195,15 @@ func (s *Store) LookupPairing(codeID string) (Pairing, error) {
 	return p, nil
 }
 
-// FailPairing records a pair hello without a valid confirm. It counts
-// against the node failure limit even when codeID is unknown. The code
-// burns at MaxAttempts failures, and burned reports that. Callers skip it
-// when LookupPairing gave ErrBusy, so a flood writes nothing.
+// FailPairing records a pair hello on a live code without a valid confirm.
+// The code burns at MaxAttempts failures, and burned reports that. An
+// unknown codeID changes nothing, so it writes nothing. The responder only
+// calls it for codes that were live at the hello.
 func (s *Store) FailPairing(codeID string) (burned bool, err error) {
-	err = s.editPairing(func(file *pairingFile, now time.Time) (bool, error) {
-		full := file.Failures.full(now, MaxFailures)
-		if !full {
-			file.Failures.add(now)
-		}
+	err = s.editPairing(func(file *pairingFile, _ time.Time) (bool, error) {
 		i := slices.IndexFunc(file.Codes, func(p Pairing) bool { return p.CodeID == codeID })
 		if i < 0 {
-			return !full, nil
+			return false, nil
 		}
 		file.Codes[i].Attempts++
 		if file.Codes[i].Attempts >= MaxAttempts {

@@ -24,7 +24,8 @@ var ErrCodeInUse = errors.New("trust: pairing code ID is in use")
 // psk_pair, never the secret. The code then works like one from
 // CreatePairing: it lives PairingTTL, pairs one device and burns after
 // MaxAttempts failures. It counts against MaxActiveCodes and MaxCreated,
-// which give ErrBusy.
+// which give ErrBusy. Unless creator is CLICreator it leaves the last of
+// each to tmuxde pair.
 //
 // Sending the same invite again returns the stored code unchanged, so a
 // device may retry after a lost answer. A live code with the same ID and
@@ -49,7 +50,7 @@ func (s *Store) AddInvite(codeID string, psk []byte, creator string) (Pairing, e
 			stored = p
 			return false, nil
 		}
-		if len(file.Codes) >= MaxActiveCodes || file.Created.full(now, MaxCreated) {
+		if file.full(creator, now) {
 			return false, ErrBusy
 		}
 		stored = Pairing{
