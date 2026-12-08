@@ -20,7 +20,7 @@ import (
 	"tmuxde/internal/seal"
 )
 
-const wiringToken = "wiring-test-token-0123456789"
+const wiringToken = "wiring-test-token-0123456789abcdef"
 
 // hubClient is a logged in machine=hub socket on a hub without a local
 // node.

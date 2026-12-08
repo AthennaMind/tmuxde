@@ -72,7 +72,7 @@ Environment:
   TMUXDE_LISTEN       host:port or unix:/path. Default 127.0.0.1:24200.
                       Host is a loopback or private IP, or localhost.
   TMUXDE_LOCAL_NODE   false runs central server without local tmux. Default true.
-  AUTH_TOKEN          shared secret, at least 16 characters. Required.
+  AUTH_TOKEN          shared secret, at least 32 characters. Required.
   ALLOWED_PATHS       comma separated absolute paths for file access. Required.
   CORS_ORIGINS        comma separated browser origins. Required.
   MACHINE_NAME        name the sidebar shows for this machine, 1 to 64

@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-const token = "0123456789abcdef"
+// token is exactly minTokenLength characters long.
+const token = "0123456789abcdef0123456789abcdef"
 
 // base is a valid minimal environment. Cases change or remove keys.
 func base() map[string]string {
@@ -183,7 +184,8 @@ func TestLoad(t *testing.T) {
 		{name: "no home", env: map[string]string{"HOME": ""}, errVar: []string{"HOME"}, errMsg: "is required"},
 		{name: "relative home", env: map[string]string{"HOME": "home"}, errVar: []string{"HOME"}, errMsg: "absolute"},
 		{name: "no token", env: map[string]string{"AUTH_TOKEN": ""}, errVar: []string{"AUTH_TOKEN"}, errMsg: "is required"},
-		{name: "short token", env: map[string]string{"AUTH_TOKEN": "0123456789abcde"}, errVar: []string{"AUTH_TOKEN"}, errMsg: "at least 16"},
+		{name: "short token", env: map[string]string{"AUTH_TOKEN": token[1:]}, errVar: []string{"AUTH_TOKEN"}, errMsg: "at least 32 characters. Generate one with: openssl rand -hex 32"},
+		{name: "old minimum token", env: map[string]string{"AUTH_TOKEN": "0123456789abcdef"}, errVar: []string{"AUTH_TOKEN"}, errMsg: "at least 32"},
 		{name: "example token", env: map[string]string{"AUTH_TOKEN": "change-me-in-production"}, errVar: []string{"AUTH_TOKEN"}, errMsg: "example"},
 		{name: "token with newline", env: map[string]string{"AUTH_TOKEN": token + "\n"}, errVar: []string{"AUTH_TOKEN"}, errMsg: "whitespace"},
 		{name: "no paths", env: map[string]string{"ALLOWED_PATHS": " , "}, errVar: []string{"ALLOWED_PATHS"}, errMsg: "is required"},

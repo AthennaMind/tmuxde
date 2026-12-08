@@ -38,7 +38,7 @@ import (
 )
 
 const (
-	token  = "e2e-token-0123456789"
+	token  = "e2e-token-0123456789abcdef0123456789"
 	origin = "http://tmuxde.e2e"
 	// waitLimit bounds every wait for a reply or a tmux state. Nothing
 	// should come close to it.
