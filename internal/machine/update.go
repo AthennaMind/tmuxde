@@ -2,9 +2,12 @@ package machine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -189,43 +192,19 @@ func (a *Agent) serveUpdate(ctx context.Context, c *websocket.Conn, s *seal.Sess
 	var err error
 	switch request.Operation {
 	case "stage":
-		if request.Package.Asset.Size <= 0 || request.Package.Asset.Size > 1<<30 {
-			err = errors.New("invalid update archive size")
+		// One stage at a time: an archive is received and verified before
+		// another can start, so the hub cannot make the agent hold several.
+		if !a.staging.CompareAndSwap(false, true) {
+			err = errors.New("another update is staging")
 			break
 		}
-		if err = update.Verify(request.Package); err != nil {
+		defer a.staging.Store(false)
+		var archive string
+		if archive, err = a.receiveArchive(ctx, c, s, request.Package); err != nil {
 			break
 		}
-		archive, createErr := os.CreateTemp("", "tmuxde-update-*")
-		if createErr != nil {
-			err = createErr
-			break
-		}
-		defer os.Remove(archive.Name())
-		defer archive.Close()
-		if err := writeSealed(ctx, c, s, reply); err != nil {
-			return
-		}
-		c.SetReadLimit(chunkSize + seal.Overhead)
-		remaining := request.Package.Asset.Size
-		for remaining > 0 {
-			readCtx, stop := context.WithTimeout(ctx, operationTimeout)
-			frame, readErr := readBinary(readCtx, c)
-			stop()
-			if readErr != nil {
-				return
-			}
-			// Archive bytes may end in zeros, so they are opened raw.
-			bytes, openErr := s.OpenRaw(frame)
-			if openErr != nil || len(bytes) == 0 || int64(len(bytes)) > remaining {
-				return
-			}
-			if _, err := archive.Write(bytes); err != nil {
-				return
-			}
-			remaining -= int64(len(bytes))
-		}
-		request.Package.Archive = archive.Name()
+		defer os.Remove(archive)
+		request.Package.Archive = archive
 		err = a.Updater.Stage(ctx, request.ID, request.Package)
 	case "apply":
 		err = a.Updater.Apply(ctx, request.ID)
@@ -241,4 +220,114 @@ func (a *Agent) serveUpdate(ctx context.Context, c *websocket.Conn, s *seal.Sess
 		reply.NotFound = errors.Is(err, os.ErrNotExist)
 	}
 	_ = writeSealed(ctx, c, s, reply)
+}
+
+// receiveArchive takes the archive of a stage request into a temporary
+// file in the update directory and returns its name. Before the first byte
+// it checks the size and the release signature. It hashes the bytes as it
+// writes them and keeps the file only when they match the signed checksum.
+// On any failure the file is gone. After success the caller removes it.
+func (a *Agent) receiveArchive(ctx context.Context, c *websocket.Conn, s *seal.Session, p update.Package) (name string, err error) {
+	if p.Asset.Size <= 0 || p.Asset.Size > 1<<30 {
+		return "", errors.New("invalid update archive size")
+	}
+	if err := update.Verify(p); err != nil {
+		return "", err
+	}
+	digest := signedDigest
+	if a.digest != nil {
+		digest = a.digest
+	}
+	want, err := digest(p)
+	if err != nil {
+		return "", err
+	}
+	dir, err := a.updateDir()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(dir, receivePattern)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if closeErr := f.Close(); err == nil && closeErr != nil {
+			err = closeErr
+		}
+		if err != nil {
+			os.Remove(f.Name())
+			name = ""
+		}
+	}()
+	// An empty reply asks the hub for the archive.
+	if err := writeSealed(ctx, c, s, updateReply{}); err != nil {
+		return "", err
+	}
+	c.SetReadLimit(chunkSize + seal.Overhead)
+	hash := sha256.New()
+	for remaining := p.Asset.Size; remaining > 0; {
+		readCtx, stop := context.WithTimeout(ctx, operationTimeout)
+		frame, err := readBinary(readCtx, c)
+		stop()
+		if err != nil {
+			return "", err
+		}
+		// Archive bytes may end in zeros, so they are opened raw.
+		b, err := s.OpenRaw(frame)
+		if err != nil {
+			return "", err
+		}
+		if len(b) == 0 || int64(len(b)) > remaining {
+			return "", errors.New("invalid update archive chunk")
+		}
+		hash.Write(b)
+		if _, err := f.Write(b); err != nil {
+			return "", err
+		}
+		remaining -= int64(len(b))
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != want {
+		return "", errors.New("update archive checksum mismatch")
+	}
+	return f.Name(), nil
+}
+
+// signedDigest returns the SHA-256 of the asset from the checksums file
+// that update.Verify checked.
+func signedDigest(p update.Package) (string, error) { return update.Digest(p) }
+
+// receivePattern names the temporary archive files of receiveArchive.
+const receivePattern = ".receive-*"
+
+// updateDir is where update archives arrive: the directory update.Host
+// stages in, next to the agent binary. It is made with mode 0700 when
+// missing. Anything but a directory there is refused. Callers hold
+// a.staging, so any receive file already there is left by an agent that
+// stopped mid receive. Those are removed.
+func (a *Agent) updateDir() (string, error) {
+	dir := a.stageDir
+	if dir == "" {
+		host, ok := a.Updater.(*update.Host)
+		if !ok || !filepath.IsAbs(host.Binary) {
+			return "", errors.New("no update directory")
+		}
+		dir = host.Directory()
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return "", err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", errors.New("unsafe update directory")
+	}
+	stale, _ := filepath.Glob(filepath.Join(dir, receivePattern))
+	for _, name := range stale {
+		if info, err := os.Lstat(name); err == nil && info.Mode().IsRegular() {
+			_ = os.Remove(name)
+		}
+	}
+	return dir, nil
 }

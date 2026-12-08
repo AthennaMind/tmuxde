@@ -45,6 +45,17 @@ type Agent struct {
 	Node   node.Sealed
 	Logger *slog.Logger
 	seq    atomic.Uint64
+
+	// staging is set while an update archive is received and staged. One
+	// stage runs at a time, see serveUpdate.
+	staging atomic.Bool
+	// stageDir receives update archives. Empty means the update directory
+	// of an *update.Host updater. Tests set it.
+	stageDir string
+	// digest returns the SHA-256 an update archive must have, in lower case
+	// hex. Nil means the line for the asset in the signed checksums. Tests
+	// set it, since no signed release asset is small enough for a test.
+	digest func(update.Package) (string, error)
 }
 
 func (a *Agent) Run(ctx context.Context) error {

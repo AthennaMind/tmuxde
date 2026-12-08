@@ -70,6 +70,10 @@ func verifySignature(tag string, checksums, signatureData []byte) error {
 	return nil
 }
 
+// Digest returns the SHA-256 of the package asset, lower case hex, from its
+// checksums file. Call Verify first: it checks that file's signature.
+func Digest(p Package) (string, error) { return checksum(p.Checksums, p.Asset.Name) }
+
 func checksum(data []byte, name string) (string, error) {
 	var found string
 	for line := range strings.SplitSeq(string(data), "\n") {

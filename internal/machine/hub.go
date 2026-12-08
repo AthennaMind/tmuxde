@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,7 +28,11 @@ const (
 	reasonHandshake  = "Handshake failed"
 	reasonCredential = "Machine credential rejected"
 	reasonBinary     = "Binary frames only"
-	reasonConnected  = "Machine already connected"
+	// reasonReplaced closes a link once a newer link for the same machine
+	// passed the token check. Two agents that share one credential see it
+	// in turn.
+	reasonReplaced = "Replaced by a newer link for this machine"
+	reasonClosed   = "Hub shutting down"
 )
 
 // Hub manages live agents. Local node remains optional.
@@ -60,11 +65,25 @@ type link struct {
 	record Record
 	info   Info
 	ws     *websocket.Conn
+	// raw is the connection under ws. Closing it drops the link at once.
+	raw net.Conn
+	// addr is the client address, for logs.
+	addr string
 	// sess seals the control link. Its exporter keys update streams.
-	sess   *seal.Session
+	sess *seal.Session
+	// ctx ends with the link. Streams, invitations and browser sockets of
+	// the machine watch it.
 	ctx    context.Context
 	cancel context.CancelFunc
 	slots  chan struct{}
+}
+
+// end ends the link: the context first, so nothing new reaches it and its
+// streams end, then the socket. The agent gets code and reason, and
+// closeGrace to answer them.
+func (l *link) end(code websocket.StatusCode, reason string) {
+	l.cancel()
+	admit.CloseWithin(l.ws, l.raw, closeGrace, code, reason)
 }
 
 // pending is one invitation waiting for its stream upgrade.
@@ -173,7 +192,9 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // serveControl runs one control link. The upgrade is unauthenticated, so
 // the handshake runs under a cap on waiting sockets, a short deadline and
-// small frames until the token checks out.
+// small frames until the token checks out. The handshake slot goes back
+// before any close handshake, so a socket that fails and never answers
+// the close holds no slot.
 func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 	addr := admit.ClientAddr(r)
 	release, ok := h.pending.Enter()
@@ -184,7 +205,8 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	c, err := websocket.Accept(w, r, nil)
+	hw := &admit.HijackWriter{ResponseWriter: w}
+	c, err := websocket.Accept(hw, r, nil)
 	if err != nil {
 		return
 	}
@@ -202,11 +224,15 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 			h.noteOutdated(r)
 		}
 		h.log().Warn("agent refused", "remoteAddr", addr, "error", err)
+		var refused *refusal
+		if errors.As(err, &refused) {
+			admit.CloseWithin(c, hw.Conn, closeGrace, refused.code, refused.reason)
+		}
 		return
 	}
 	defer sess.Close()
 	if len(hi.Info.Hostname) > 255 || len(hi.Info.DefaultPath) > 4096 || len(hi.Info.Version) > 128 || len(hi.Info.Platform) > 64 || len(hi.Info.Features) > 64 {
-		_ = c.Close(websocket.StatusPolicyViolation, "Invalid agent hello")
+		admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusPolicyViolation, "Invalid agent hello")
 		return
 	}
 	if hi.Info.Features == nil {
@@ -215,7 +241,7 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 	if hi.Info.Update != nil {
 		component := hi.Info.Update
 		if component.Kind != "agent" || len(component.Reason) > 512 || (component.Arch != "amd64" && component.Arch != "arm64") {
-			_ = c.Close(websocket.StatusPolicyViolation, "Invalid agent hello")
+			admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusPolicyViolation, "Invalid agent hello")
 			return
 		}
 		component.ID = rec.ID
@@ -235,16 +261,32 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 		record: rec,
 		info:   hi.Info,
 		ws:     c,
+		raw:    hw.Conn,
+		addr:   addr,
 		sess:   sess,
 		ctx:    ctx,
 		cancel: cancel,
 		slots:  make(chan struct{}, maxStreams),
 	}
-	h.mu.Lock()
-	if h.closed || h.links[rec.ID] != nil {
-		h.mu.Unlock()
-		_ = c.Close(websocket.StatusPolicyViolation, reasonConnected)
+	// The welcome goes out before the link is registered, so no invitation
+	// can be sealed ahead of it.
+	if err := writeSealed(ctx, c, sess, hello{Protocol: ProtocolVersion, Info: hi.Info}); err != nil {
 		return
+	}
+	// A newer link that passed the token check replaces the old one in one
+	// step under the lock: the machine never has two links, and never
+	// none while a live one waits. The old context ends before the lock is
+	// released, so a request that looked up the old link fails at once
+	// instead of waiting on a dead agent. Nothing is replayed.
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusGoingAway, reasonClosed)
+		return
+	}
+	old := h.links[rec.ID]
+	if old != nil {
+		old.cancel()
 	}
 	h.links[rec.ID] = l
 	delete(h.outdated, rec.ID)
@@ -257,18 +299,41 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 		h.mu.Unlock()
 		h.log().Info("agent disconnected", "machine", rec.ID)
 	}()
-	if err := writeSealed(ctx, c, sess, hello{Protocol: ProtocolVersion, Info: hi.Info}); err != nil {
-		return
+	if old != nil {
+		// After a half open drop this is the real agent coming back. When it
+		// repeats, two agents share one credential, or a stolen one is in use.
+		h.log().Warn("agent link replaced by a newer one", "machine", rec.ID, "name", rec.Name, "remoteAddr", addr, "previousAddr", old.addr)
+		go old.end(websocket.StatusPolicyViolation, reasonReplaced)
 	}
 	h.log().Info("agent connected", "machine", rec.ID, "name", rec.Name, "remoteAddr", addr)
 	go l.monitor()
-	// Control socket accepts only WebSocket ping/pong after hello.
-	_, _, _ = c.Read(ctx)
+	// Control socket accepts only WebSocket ping/pong after hello. The read
+	// does not watch the link context: end sends its close frame after the
+	// context ended. Every end of the link closes the socket too.
+	_, _, _ = c.Read(r.Context())
+}
+
+// refusal is a failed control handshake together with the close the agent
+// gets for it. serveControl sends that close once the handshake slot is
+// back.
+type refusal struct {
+	code   websocket.StatusCode
+	reason string
+	err    error
+}
+
+func (e *refusal) Error() string { return e.err.Error() }
+
+func (e *refusal) Unwrap() error { return e.err }
+
+func refuse(code websocket.StatusCode, reason string, err error) (*seal.Session, Record, hello, error) {
+	return nil, Record{}, hello{}, &refusal{code: code, reason: reason, err: err}
 }
 
 // handshake answers the control hello, checks the confirm, opens the
-// agent hello and checks its token. A failure closes c with a reason. The
-// hub sends an alert only before keys exist.
+// agent hello and checks its token. A failure that owes the agent a close
+// reason returns a *refusal and leaves the close to the caller. The hub
+// sends an alert only before keys exist.
 func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, Record, hello, error) {
 	typ, frame, err := c.Read(ctx)
 	if err != nil {
@@ -278,17 +343,15 @@ func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, 
 		// Agents before wire version 2 send a bearer and a JSON hello.
 		var old hello
 		if json.Unmarshal(frame, &old) == nil && old.Protocol != 0 {
-			_ = c.Close(websocket.StatusPolicyViolation, fmt.Sprintf("Agent protocol %d is not supported. Upgrade the agent and reissue its credential", old.Protocol))
-			return nil, Record{}, hello{}, &oldAgentError{protocol: old.Protocol}
+			return refuse(websocket.StatusPolicyViolation, fmt.Sprintf("Agent protocol %d is not supported. Upgrade the agent and reissue its credential", old.Protocol), &oldAgentError{protocol: old.Protocol})
 		}
-		_ = c.Close(websocket.StatusUnsupportedData, reasonBinary)
-		return nil, Record{}, hello{}, errors.New("text frame")
+		return refuse(websocket.StatusUnsupportedData, reasonBinary, errors.New("text frame"))
 	}
 	fail := func(alert seal.Alert, err error) (*seal.Session, Record, hello, error) {
-		if werr := c.Write(ctx, websocket.MessageBinary, seal.AlertFrame(seal.ChannelControl, alert)); werr == nil {
-			_ = c.Close(websocket.StatusPolicyViolation, reasonHandshake)
+		if werr := c.Write(ctx, websocket.MessageBinary, seal.AlertFrame(seal.ChannelControl, alert)); werr != nil {
+			return nil, Record{}, hello{}, err
 		}
-		return nil, Record{}, hello{}, err
+		return refuse(websocket.StatusPolicyViolation, reasonHandshake, err)
 	}
 	if h.key == nil {
 		return fail(seal.AlertHandshake, errors.New("hub key unavailable"))
@@ -316,26 +379,22 @@ func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, 
 	}
 	_, sess, err := resp.ReadConfirm(frame)
 	if err != nil {
-		_ = c.Close(websocket.StatusPolicyViolation, reasonHandshake)
-		return nil, Record{}, hello{}, err
+		return refuse(websocket.StatusPolicyViolation, reasonHandshake, err)
 	}
 	var hi agentHello
 	if err := readSealed(ctx, c, sess, &hi); err != nil {
 		sess.Close()
-		_ = c.Close(websocket.StatusPolicyViolation, reasonHandshake)
-		return nil, Record{}, hello{}, err
+		return refuse(websocket.StatusPolicyViolation, reasonHandshake, err)
 	}
 	rec, err := h.record(hi.Token)
 	hi.Token = ""
 	if err != nil {
 		sess.Close()
-		_ = c.Close(websocket.StatusPolicyViolation, reasonCredential)
-		return nil, Record{}, hello{}, errors.New("invalid machine credential")
+		return refuse(websocket.StatusPolicyViolation, reasonCredential, errors.New("invalid machine credential"))
 	}
 	if hi.Protocol != ProtocolVersion {
 		sess.Close()
-		_ = c.Close(websocket.StatusPolicyViolation, fmt.Sprintf("Agent protocol %d is not supported, the hub speaks %d", hi.Protocol, ProtocolVersion))
-		return nil, Record{}, hello{}, fmt.Errorf("agent protocol %d", hi.Protocol)
+		return refuse(websocket.StatusPolicyViolation, fmt.Sprintf("Agent protocol %d is not supported, the hub speaks %d", hi.Protocol, ProtocolVersion), fmt.Errorf("agent protocol %d", hi.Protocol))
 	}
 	return sess, rec, hi.hello, nil
 }
@@ -361,6 +420,7 @@ func (l *link) monitor() {
 				cancel()
 				if err != nil {
 					l.cancel()
+					l.ws.CloseNow()
 					return
 				}
 			}

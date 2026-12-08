@@ -3,6 +3,8 @@ package machine
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -203,10 +205,6 @@ func TestControlLink(t *testing.T) {
 	if err != nil || len(infos) != 1 || infos[0].ID != record.ID || !infos[0].Online || infos[0].Hostname != "alpha" {
 		t.Fatalf("inventory = %+v, %v", infos, err)
 	}
-	// One link per machine.
-	if err := connectOnce(t, a, site); closeReason(t, err).Reason != reasonConnected {
-		t.Fatalf("second link: %v", err)
-	}
 	stop()
 	waitFor(t, func() bool { return !linked(hub, record.ID) })
 	// Rotation ends the link within the monitor interval.
@@ -215,6 +213,102 @@ func TestControlLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return !linked(hub, record.ID) })
+}
+
+// currentLink returns the registered link of a machine, or nil.
+func currentLink(hub *Hub, id string) *link {
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	return hub.links[id]
+}
+
+// A newer link that passed the token check replaces the old one. The old
+// agent gets the reason, the old link's context and streams end, and the
+// machine resolves to the new link at once. Nothing on the old link is
+// replayed on the new one.
+func TestControlLinkReplaced(t *testing.T) {
+	hub := newTestHub(t)
+	site := httptest.NewServer(hub)
+	t.Cleanup(site.Close)
+	record, token, err := Edit(hub.Dir, "add", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := controlHandshake(t, site, hub.key.PublicKey(), token)
+	waitFor(t, func() bool { return linked(hub, record.ID) })
+	old := currentLink(hub, record.ID)
+
+	// A stream open on the old link.
+	opened := make(chan *stream, 1)
+	go func() {
+		s, err := old.open(t.Context(), "node")
+		if err != nil {
+			t.Error(err)
+		}
+		opened <- s
+	}()
+	var inv invitation
+	if err := readSealed(t.Context(), first.c, first.sess, &inv); err != nil {
+		t.Fatal(err)
+	}
+	if _, status := dialStream(t, site, http.Header{ticketHeader: []string{inv.Ticket}}); status != http.StatusSwitchingProtocols {
+		t.Fatalf("stream refused with %d", status)
+	}
+	s := <-opened
+
+	controlHandshake(t, site, hub.key.PublicKey(), token)
+	// The welcome goes out just before the link is registered.
+	waitFor(t, func() bool {
+		l := currentLink(hub, record.ID)
+		return l != nil && l != old
+	})
+	l := currentLink(hub, record.ID)
+	if old.ctx.Err() == nil {
+		t.Fatal("old link context still live")
+	}
+	select {
+	case <-s.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("old link stream still open")
+	}
+	_, _, err = first.c.Read(t.Context())
+	if ce := closeReason(t, err); ce.Code != websocket.StatusPolicyViolation || ce.Reason != reasonReplaced {
+		t.Fatalf("old link closed with %v", ce)
+	}
+	if _, err := old.open(t.Context(), "node"); err == nil {
+		t.Fatal("old link opened a stream after it was replaced")
+	}
+	_, _, info, done, err := hub.Resolve(record.ID)
+	if err != nil || info.Hostname != "raw" || done != l.ctx.Done() {
+		t.Fatalf("resolve = %+v, %v", info, err)
+	}
+	// The old handler ended without taking the new link with it.
+	<-time.After(2 * closeGrace)
+	if currentLink(hub, record.ID) != l {
+		t.Fatal("old link removed the new one")
+	}
+}
+
+// A replaced link whose agent never answers, as after a half open drop,
+// is dropped within closeGrace. The real agent links at once.
+func TestControlLinkReplacesSilentLink(t *testing.T) {
+	hub := newTestHub(t)
+	site := httptest.NewServer(hub)
+	t.Cleanup(site.Close)
+	a, record := newAgent(t, hub, site.URL, "alpha")
+	// This link never reads again, so it never answers the close.
+	controlHandshake(t, site, hub.key.PublicKey(), a.Token)
+	waitFor(t, func() bool { return linked(hub, record.ID) })
+	old := currentLink(hub, record.ID)
+	connectAgent(t, hub, site, a, record.ID)
+	waitFor(t, func() bool { return currentLink(hub, record.ID) != old })
+	if old.ctx.Err() == nil {
+		t.Fatal("old link context still live")
+	}
+	infos, err := hub.List()
+	if err != nil || len(infos) != 1 || !infos[0].Online || infos[0].Hostname != "alpha" {
+		t.Fatalf("inventory = %+v, %v", infos, err)
+	}
 }
 
 // The hub reads its key once at start. After tmuxde machine hub-key
@@ -396,6 +490,42 @@ func TestControlPendingCap(t *testing.T) {
 	if hub.pending.Waiting() != 1 {
 		t.Fatalf("Waiting = %d after a finished handshake, want 1", hub.pending.Waiting())
 	}
+}
+
+// A control socket that fails before its token check gives its handshake
+// slot back before the close handshake, so a peer that never answers the
+// close holds no slot. A socket that sends nothing holds its slot no
+// longer than handshakeTimeout.
+func TestControlFailureFreesSlot(t *testing.T) {
+	hub := newTestHub(t)
+	site := httptest.NewServer(hub)
+	t.Cleanup(site.Close)
+	t.Run("refused hello", func(t *testing.T) {
+		c := dialControl(t, site, nil)
+		start := time.Now()
+		// The client never reads, so it never answers the close.
+		if err := c.Write(t.Context(), websocket.MessageBinary, seal.AlertFrame(seal.ChannelControl, seal.AlertAuth)); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, func() bool { return hub.pending.Waiting() == 0 })
+		// The library alone waits 5 s for the close reply.
+		if d := time.Since(start); d > time.Second {
+			t.Fatalf("slot came back after %v", d)
+		}
+	})
+	t.Run("no first frame", func(t *testing.T) {
+		c := dialControl(t, site, nil)
+		start := time.Now()
+		ctx, cancel := context.WithTimeout(t.Context(), 2*handshakeTimeout)
+		defer cancel()
+		if _, _, err := c.Read(ctx); err == nil || ctx.Err() != nil {
+			t.Fatalf("idle socket read %v, want the hub to drop it", err)
+		}
+		waitFor(t, func() bool { return hub.pending.Waiting() == 0 })
+		if d := time.Since(start); d > handshakeTimeout+time.Second {
+			t.Fatalf("slot came back after %v", d)
+		}
+	})
 }
 
 // A hub from before wire version 2 answers 401 to an upgrade without a
@@ -602,12 +732,14 @@ func TestStreamTicketOnly(t *testing.T) {
 	}
 }
 
-// updateFixture is an agent updater. Stage keeps the archive it got.
+// updateFixture is an agent updater. Stage keeps the archive it got and
+// where it was.
 type updateFixture struct {
 	applies atomic.Int32
 	stages  atomic.Int32
 	mu      sync.Mutex
 	archive []byte
+	path    string
 }
 
 func (f *updateFixture) Info(context.Context) update.Component {
@@ -622,6 +754,7 @@ func (f *updateFixture) Stage(_ context.Context, _ string, pkg update.Package) e
 	}
 	f.mu.Lock()
 	f.archive = b
+	f.path = pkg.Archive
 	f.mu.Unlock()
 	return nil
 }
@@ -645,17 +778,31 @@ func (f *updateFixture) staged() []byte {
 	return f.archive
 }
 
+func (f *updateFixture) stagedFrom() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.path
+}
+
 // updateAgent readies a for update streams with fixture as its updater.
+// Archives arrive in a temporary update directory. No signed release asset
+// is small enough for a test, so the archive digest comes from the
+// package, which signedPackage sets.
 func updateAgent(t *testing.T, a *Agent, fixture *updateFixture) {
 	t.Helper()
 	info := fixture.Info(t.Context())
 	a.Updater = fixture
 	a.Info.Features = []string{update.Feature}
 	a.Info.Update = &info
+	a.stageDir = t.TempDir()
+	a.digest = func(p update.Package) (string, error) {
+		return strings.TrimPrefix(p.Asset.Digest, "sha256:"), nil
+	}
 }
 
 // signedPackage is the published v0.0.6 release metadata with a test
-// archive of the given bytes. Verify accepts it offline.
+// archive of the given bytes. Verify accepts it offline. Asset.Digest is
+// the digest of the test archive.
 func signedPackage(t *testing.T, archive []byte) update.Package {
 	t.Helper()
 	checksums, err := os.ReadFile(filepath.Join("..", "update", "testdata", "v0.0.6-checksums.txt"))
@@ -670,9 +817,10 @@ func signedPackage(t *testing.T, archive []byte) update.Package {
 	if err := os.WriteFile(path, archive, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	sum := sha256.Sum256(archive)
 	return update.Package{
 		Tag:       "v0.0.6",
-		Asset:     update.Asset{Name: "tmuxde_0.0.6_linux_amd64.tar.gz", Size: int64(len(archive))},
+		Asset:     update.Asset{Name: "tmuxde_0.0.6_linux_amd64.tar.gz", Size: int64(len(archive)), Digest: "sha256:" + hex.EncodeToString(sum[:])},
 		Checksums: checksums,
 		Bundle:    bundle,
 		Archive:   path,
@@ -722,4 +870,134 @@ func TestUpdateStreamSealed(t *testing.T) {
 	updateAgent(t, a, fixture)
 	connectAgent(t, hub, site, a, record.ID)
 	updateRoundTrip(t, hub, fixture, testArchive("update-archive-marker "))
+	// The archive arrived in the update directory and is gone after Stage.
+	if dir := filepath.Dir(fixture.stagedFrom()); dir != a.stageDir {
+		t.Fatalf("archive staged from %s, want %s", dir, a.stageDir)
+	}
+	expectEmptyDir(t, a.stageDir)
+}
+
+func expectEmptyDir(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("%s holds %d files, first %s", dir, len(entries), entries[0].Name())
+	}
+}
+
+// The agent checks the archive against the signed checksum while it
+// receives it. A mismatch never reaches the updater and leaves no file.
+// One stage runs at a time. Neither failure ends the control link.
+func TestUpdateArchiveChecked(t *testing.T) {
+	hub := newTestHub(t)
+	site := httptest.NewServer(hub)
+	t.Cleanup(site.Close)
+	a, record := newAgent(t, hub, site.URL, "updater")
+	fixture := &updateFixture{}
+	updateAgent(t, a, fixture)
+	// The real check: the signed v0.0.6 checksum, which no test archive
+	// matches.
+	a.digest = nil
+	connectAgent(t, hub, site, a, record.ID)
+	target := hub.UpdateTargets()[0]
+	pkg := signedPackage(t, testArchive("mismatch "))
+	if err := target.Stage(t.Context(), "transaction", pkg); err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("stage = %v, want a checksum mismatch", err)
+	}
+	if fixture.stages.Load() != 0 {
+		t.Fatal("archive with a wrong checksum reached the updater")
+	}
+	expectEmptyDir(t, a.stageDir)
+
+	a.staging.Store(true)
+	if err := target.Stage(t.Context(), "transaction", pkg); err == nil || !strings.Contains(err.Error(), "another update is staging") {
+		t.Fatalf("stage while staging = %v", err)
+	}
+	a.staging.Store(false)
+	expectEmptyDir(t, a.stageDir)
+	if !target.Info(t.Context()).Online {
+		t.Fatal("failed stage ended the control link")
+	}
+}
+
+func TestSignedDigest(t *testing.T) {
+	sum := strings.Repeat("ab", 32)
+	for _, tt := range []struct {
+		name      string
+		checksums string
+		want      string
+	}{
+		{"plain", "00  other.tar.gz\n" + sum + "  a.tar.gz\n", sum},
+		{"binary mode", sum + " *a.tar.gz\n", sum},
+		{"upper case", strings.ToUpper(sum) + "  a.tar.gz", sum},
+		{"missing", sum + "  b.tar.gz\n", ""},
+		{"twice", sum + "  a.tar.gz\n" + sum + "  a.tar.gz\n", ""},
+		{"short", "abcd  a.tar.gz\n", ""},
+		{"not hex", strings.Repeat("zz", 32) + "  a.tar.gz\n", ""},
+	} {
+		got, err := signedDigest(update.Package{Asset: update.Asset{Name: "a.tar.gz"}, Checksums: []byte(tt.checksums)})
+		if got != tt.want || (err == nil) != (tt.want != "") {
+			t.Errorf("%s: got %q, %v, want %q", tt.name, got, err, tt.want)
+		}
+	}
+	pkg := signedPackage(t, []byte("x"))
+	if got, err := signedDigest(pkg); err != nil || got != "5b465a9f92008b87014fe32fffc7b09d01ae07144512a5ce20ccb8fee3327bff" {
+		t.Fatalf("v0.0.6 linux amd64 = %q, %v", got, err)
+	}
+}
+
+// Archives arrive in the update directory next to the binary of an
+// update.Host. It is made with mode 0700. Anything else there is refused.
+func TestUpdateDir(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "tmuxde")
+	a := &Agent{Updater: &update.Host{Binary: bin}}
+	dir, err := a.updateDir()
+	if err != nil || dir != filepath.Join(filepath.Dir(bin), ".tmuxde-update") {
+		t.Fatalf("updateDir = %q, %v", dir, err)
+	}
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Fatalf("update directory = %v, %v", info, err)
+	}
+	if again, err := a.updateDir(); err != nil || again != dir {
+		t.Fatalf("existing directory = %q, %v", again, err)
+	}
+
+	// Receive files left by an agent that stopped mid receive are removed.
+	// Other files, and links that match the pattern, stay.
+	stale := filepath.Join(dir, ".receive-123")
+	keep := filepath.Join(dir, "staged.tar.gz")
+	link0 := filepath.Join(dir, ".receive-link")
+	for _, name := range []string{stale, keep} {
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(keep, link0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.updateDir(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale receive file kept: %v", err)
+	}
+	for _, name := range []string{keep, link0} {
+		if _, err := os.Lstat(name); err != nil {
+			t.Fatalf("%s removed: %v", name, err)
+		}
+	}
+
+	link := &Agent{Updater: &update.Host{Binary: filepath.Join(t.TempDir(), "tmuxde")}}
+	if err := os.Symlink(t.TempDir(), filepath.Join(filepath.Dir(link.Updater.(*update.Host).Binary), ".tmuxde-update")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := link.updateDir(); err == nil {
+		t.Fatal("symlink accepted as update directory")
+	}
+	if _, err := (&Agent{Updater: &updateFixture{}}).updateDir(); err == nil {
+		t.Fatal("updater without a directory accepted")
+	}
 }

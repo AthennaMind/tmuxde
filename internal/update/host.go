@@ -174,6 +174,9 @@ func (h *Host) preflight(ctx context.Context) error {
 	return nil
 }
 
+// Directory is where the host stages updates, next to its binary.
+func (h *Host) Directory() string { return h.directory() }
+
 func (h *Host) directory() string {
 	return filepath.Join(filepath.Dir(h.Binary), "."+filepath.Base(h.Binary)+"-update")
 }

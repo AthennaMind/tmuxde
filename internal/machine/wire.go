@@ -28,8 +28,14 @@ const operationTimeout = 15 * time.Second
 // the token check never reads a large frame.
 const controlLimit = 16<<10 + seal.Overhead
 
-// handshakeTimeout covers the control handshake and the token check.
-const handshakeTimeout = 10 * time.Second
+// handshakeTimeout covers the control handshake and the token check, from
+// the upgrade on. A real agent needs about two round trips. A socket that
+// sends no hello holds a handshake slot no longer than this.
+const handshakeTimeout = 3 * time.Second
+
+// closeGrace is how long a refused or replaced control link waits for the
+// agent to answer its close before the hub drops the connection.
+const closeGrace = 250 * time.Millisecond
 
 // ticketHeader names the stream ticket on /_agent/stream upgrades.
 const ticketHeader = "X-Tmuxde-Ticket"
