@@ -21,12 +21,17 @@ let keystore: Keystore;
 const latest = () => PeerTransport.instances[PeerTransport.instances.length - 1]!;
 const peer = () => latest().peer!;
 
+/**
+ * Waits on real event loop turns. WebCrypto runs on the thread pool, so a
+ * busy machine needs clock time, not a count of turns. Fake timers leave
+ * performance alone. The deadline stays under the 5 second test timeout.
+ */
 async function settle(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 5000; i++) {
-    if (check()) return;
+  const deadline = performance.now() + 4000;
+  while (!check()) {
+    if (performance.now() > deadline) throw new Error("condition not met in time");
     await new Promise((resolve) => setImmediate(resolve));
   }
-  throw new Error("condition not met in time");
 }
 
 /** Lets in-flight crypto and frames finish. */
@@ -113,6 +118,7 @@ describe("sealed connect", () => {
     await openLatest(client);
     client.send({ type: "session:list" });
     vi.advanceTimersByTime(10_000);
+    await settle(() => nodeTypes().length > 0 && peer().types("hub").length > 0);
     await drain();
     expect(peer().types("node")).toEqual(["session:list"]);
     expect(peer().types("hub")).toEqual(["ping"]);
@@ -351,6 +357,7 @@ describe("queue policy", () => {
     // Still in the handshakes: reads wait.
     client.send({ type: "file:stat", path: "/home" });
     await settle(() => client.status === "connected");
+    await settle(() => nodeTypes().length >= 3);
     await drain();
 
     expect(nodeTypes()).toEqual(["session:list", "file:list", "file:stat"]);
@@ -378,7 +385,7 @@ describe("reconnect", () => {
     await openLatest(client);
 
     client.send({ type: "session:attach", name: "work", capture: true, attachId: "a1" });
-    await drain();
+    await settle(() => nodeTypes().length > 0);
     expect(nodeTypes()).toEqual(["session:attach"]);
 
     // Drop the connection and let the backoff timer reconnect.
@@ -404,6 +411,7 @@ describe("reconnect", () => {
     await openLatest(client);
 
     vi.advanceTimersByTime(10_000);
+    await settle(() => peer().types("hub").length > 0);
     await drain();
     expect(peer().types("hub")).toEqual(["ping"]);
     client.disconnect();
@@ -430,13 +438,19 @@ describe("zombie detection", () => {
   });
 
   it("keeps an answered socket", async () => {
-    const client = makeClient();
+    let pongs = 0;
+    const client = makeClient({
+      onMessage: (msg) => {
+        if (msg.type === "pong") pongs++;
+      },
+    });
     client.connect();
     await openLatest(client);
     const socket = latest();
     for (let round = 0; round < 6; round++) {
       vi.advanceTimersByTime(10_000);
-      await drain();
+      // Each ping gets its pong before the clock moves on.
+      await settle(() => pongs === round + 1);
     }
     expect(socket.closed).toBe(false);
     expect(client.status).toBe("connected");
