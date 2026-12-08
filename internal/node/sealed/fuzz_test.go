@@ -66,7 +66,7 @@ func FuzzHandleSealed(f *testing.F) {
 	f.Add(byte(2), []byte(`{"type":"session:list"}`))
 	f.Add(byte(2), []byte(`{"type":"file:open","path":"/etc/passwd"}`))
 	f.Add(byte(2), []byte(`{"type":"device:rename","id":"00","name":"x"}`))
-	f.Add(byte(2), []byte(`{"type":"device:invite","codeId":"ABCD","psk":"AAAA"}`))
+	f.Add(byte(2), []byte(`{"type":"node-key:list"}`))
 	f.Add(byte(2), []byte(`{"type":"pair:create"}`))
 	f.Add(byte(2), []byte("\x00\x00"))
 

@@ -23,9 +23,11 @@ const chunkSize = 64 << 10
 const maxStreams = 64
 const operationTimeout = 15 * time.Second
 
-// controlLimit bounds every control link frame in both directions. The
-// handshake frames, the agent hello and invitations are all smaller, so
-// the token check never reads a large frame.
+// controlLimit bounds every control link frame the hub reads, and every
+// frame the agent reads until the welcome. The handshake frames, the agent
+// hello and the welcome are all smaller, so the token check never reads a
+// large frame. Device lists are larger: the agent raises its limit to
+// maxFrame after the handshake.
 const controlLimit = 16<<10 + seal.Overhead
 
 // handshakeTimeout covers the control handshake and the token check, from
@@ -46,16 +48,46 @@ type hello struct {
 	Info     Info `json:"info"`
 }
 
-// agentHello is the first sealed data frame from the agent: its token
-// plus the hello. The hub answers with a sealed hello, the welcome.
+// agentHello is the first sealed data frame from the agent: its token,
+// its node key and the hello. NodeKey is pk_A in standard base64. The hub
+// pins it, then answers with a sealed hello, the welcome.
 type agentHello struct {
-	Token string `json:"token"`
+	Token   string `json:"token"`
+	NodeKey string `json:"nodeKey"`
 	hello
 }
 
+// invitation asks the agent to open a stream of Kind with Ticket.
 type invitation struct {
 	Ticket string `json:"ticket"`
 	Kind   string `json:"kind"`
+}
+
+// kindDevices marks a device list among the hub messages.
+const kindDevices = "devices"
+
+// deviceList carries the devices paired with the server, the devices every
+// agent trusts. The hub sends one after the welcome, before any
+// invitation, and another after each change.
+type deviceList struct {
+	Kind    string        `json:"kind"`
+	Devices []deviceEntry `json:"devices"`
+}
+
+// deviceEntry is one paired device. ID is device_id(pk_D) in lower case
+// hex. PublicKey is pk_D in standard base64.
+type deviceEntry struct {
+	ID        string `json:"id"`
+	PublicKey string `json:"publicKey"`
+}
+
+// controlMessage is one hub message after the welcome, as the agent reads
+// it: an invitation, or a device list when Kind is kindDevices. Devices is
+// a pointer, so a list that is null or missing is told from an empty one.
+type controlMessage struct {
+	Ticket  string         `json:"ticket"`
+	Kind    string         `json:"kind"`
+	Devices *[]deviceEntry `json:"devices"`
 }
 
 // fileRequest opens a file stream with FileID, then asks for sealed bytes

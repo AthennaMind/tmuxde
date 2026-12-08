@@ -15,9 +15,8 @@ func TestIntegrationUpdateStream(t *testing.T) {
 	site := httptest.NewTLSServer(hub)
 	t.Cleanup(site.Close)
 	n, _ := realNode(t)
-	ep, _, _, _ := sealedNode(t, n, "updater")
 	agent, record := newAgent(t, hub, site.URL, "updater")
-	agent.Node = ep
+	sealedNode(t, hub, agent, n, "updater")
 	fixture := &updateFixture{}
 	updateAgent(t, agent, fixture)
 	connectAgent(t, hub, site, agent, record.ID)

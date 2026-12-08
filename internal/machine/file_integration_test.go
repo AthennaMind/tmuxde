@@ -126,10 +126,11 @@ func TestIntegrationRemoteSealedFile(t *testing.T) {
 	if err := os.WriteFile(path, payload, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ep, _, device, key := sealedNode(t, n, "alpha")
 	agent, record := newAgent(t, hub, proxy.URL(), "alpha")
-	agent.Node = ep
+	paired := sealedNode(t, hub, agent, n, "alpha")
+	device, key := paired.device, paired.key
 	stop := connectAgent(t, hub, site, agent, record.ID)
+	paired.waitDevice(t)
 	remote, _, _, _, err := hub.Resolve(record.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -20,6 +20,7 @@ import (
 	"tmuxde/internal/node"
 	"tmuxde/internal/protocol"
 	"tmuxde/internal/seal"
+	"tmuxde/internal/trust"
 	"tmuxde/internal/update"
 )
 
@@ -42,9 +43,16 @@ type Agent struct {
 	// Node is the sealed endpoint in front of the local node. Node streams
 	// carry channel N frames straight into it. File streams read sealed
 	// chunks from it by file ID when it is also node.SealedFiles.
-	Node   node.Sealed
-	Logger *slog.Logger
-	seq    atomic.Uint64
+	Node node.Sealed
+	// NodeKey is the public node key of Node. The agent hello carries it.
+	// The hub pins it on the first connect and lists it for browsers.
+	NodeKey *seal.PublicKey
+	// Devices receives the devices paired with the server. Node trusts
+	// these and no others. The hub sends a new list after every change,
+	// and the list empties when the link ends. Nil drops the lists.
+	Devices *trust.DeviceSet
+	Logger  *slog.Logger
+	seq     atomic.Uint64
 
 	// staging is set while an update archive is received and staged. One
 	// stage runs at a time, see serveUpdate.
@@ -208,6 +216,10 @@ func handshakeError(err error) error {
 			return &refusedError{"hub rejected the agent token. Reissue the credential with tmuxde machine rotate on the server", err}
 		case strings.HasPrefix(closed.Reason, "Agent protocol"):
 			return &refusedError{"hub speaks another agent protocol. Upgrade server and agent together", err}
+		case closed.Reason == reasonKeyInUse:
+			return &refusedError{"hub refused the node key, the server or another machine has the same key. Give each agent its own TMUXDE_CONFIG_DIR", err}
+		case strings.HasPrefix(closed.Reason, reasonKeyChanged):
+			return &refusedError{"hub pinned another node key for this machine. If the key changed on purpose, run tmuxde machine forget-key on the server", err}
 		case closed.Reason != "":
 			return fmt.Errorf("hub closed the link: %w", err)
 		}
@@ -220,6 +232,9 @@ func handshakeError(err error) error {
 func (a *Agent) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, hello, error) {
 	if a.HubKey == nil {
 		return nil, hello{}, &refusedError{"agent credential has no hub key", errors.New("missing hub key")}
+	}
+	if a.NodeKey == nil {
+		return nil, hello{}, &refusedError{"agent has no node key", errors.New("missing node key")}
 	}
 	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
@@ -242,7 +257,7 @@ func (a *Agent) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session
 	var welcome hello
 	err = c.Write(ctx, websocket.MessageBinary, confirm)
 	if err == nil {
-		err = writeSealed(ctx, c, sess, agentHello{Token: a.Token, hello: hello{Protocol: ProtocolVersion, Info: a.Info}})
+		err = writeSealed(ctx, c, sess, agentHello{Token: a.Token, NodeKey: encodeKey(a.NodeKey), hello: hello{Protocol: ProtocolVersion, Info: a.Info}})
 	}
 	if err == nil {
 		err = readSealed(ctx, c, sess, &welcome)
@@ -274,19 +289,30 @@ func (a *Agent) connect(ctx context.Context, httpClient *http.Client) error {
 	if a.Logger != nil {
 		a.Logger.Info("agent connected", "machine", welcome.Info.ID)
 	}
+	// Device lists are larger than any handshake frame.
+	c.SetReadLimit(maxFrame)
 	go agentHeartbeat(ctx, c, cancel)
 	var wg sync.WaitGroup
 	defer func() {
 		cancel()
 		wg.Wait()
+		// No stream is left, so no browser loses a device it uses.
+		a.clearDevices()
 	}()
 	slots := make(chan struct{}, maxStreams)
 	for {
-		var req invitation
-		if err := readSealed(ctx, c, sess, &req); err != nil {
+		var msg controlMessage
+		if err := readSealed(ctx, c, sess, &msg); err != nil {
 			return err
 		}
-		if !validTicket(req.Ticket) {
+		if msg.Kind == kindDevices {
+			if err := a.takeDevices(msg); err != nil {
+				return err
+			}
+			continue
+		}
+		req := invitation{Ticket: msg.Ticket, Kind: msg.Kind}
+		if msg.Devices != nil || !validTicket(req.Ticket) {
 			return errors.New("invalid stream invitation")
 		}
 		switch req.Kind {

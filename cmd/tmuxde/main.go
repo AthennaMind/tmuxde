@@ -59,10 +59,10 @@ const usage = `Usage: tmuxde <command>
 Commands:
   serve     run the server. Configured by environment variables.
   agent     connect this machine to a central server.
-  machine   add, list, rotate or revoke machine credentials, or rotate
-            the hub key.
-  pair      print a code that pairs a device with this machine.
-  devices   list, rename or revoke paired devices.
+  machine   add, list, rotate or revoke machine credentials, forget a
+            pinned node key, or rotate the hub key.
+  pair      print a code that pairs a device with the server.
+  devices   list, rename or revoke the devices paired with the server.
   version   print the version.
 `
 
@@ -71,7 +71,8 @@ const serveUsage = `Usage: tmuxde serve
 Environment:
   TMUXDE_LISTEN       host:port or unix:/path. Default 127.0.0.1:24200.
                       Host is a loopback or private IP, or localhost.
-  TMUXDE_LOCAL_NODE   false runs central server without local tmux. Default true.
+  TMUXDE_LOCAL_NODE   false runs central server without local tmux. Devices
+                      still pair with it. Default true.
   AUTH_TOKEN          shared secret, at least 32 characters. Required.
   ALLOWED_PATHS       comma separated absolute paths for file access. Required.
   CORS_ORIGINS        comma separated browser origins. Required.
@@ -299,9 +300,12 @@ func localName(configured, hostname string) string {
 // app is standalone mode: the HTTP side, the local node behind it and
 // the dictation bridge to the speech service.
 type app struct {
-	handler   http.Handler
-	relay     *ws.Server
-	node      *local.Node
+	handler http.Handler
+	relay   *ws.Server
+	// node is nil with TMUXDE_LOCAL_NODE=false.
+	node *local.Node
+	// sealed is the local endpoint, machine ID local. It always runs:
+	// devices pair with it and read the agents' node keys from it.
 	sealed    *sealed.Endpoint
 	machines  *machine.Hub
 	dictation *dictation.Bridge
@@ -315,7 +319,6 @@ type app struct {
 // the speech service probe with Bridge.StartProbe.
 func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Time) (*app, error) {
 	var n *local.Node
-	var endpoint *sealed.Endpoint
 	store, err := trust.New(cfg.ConfigDir, trust.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("trust store: %w", err)
@@ -330,24 +333,36 @@ func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Tim
 	logger.Info("hub key", "fingerprint", hubKey.PublicKey().DisplayFingerprint())
 	machines := machine.NewHub(cfg.ConfigDir, hubKey)
 	machines.Logger = logger
+	// Browsers reach the local node only through channel N, with a device
+	// paired in the config dir. Devices pair here and nowhere else: every
+	// agent trusts the devices of this config dir, and a paired browser
+	// reads the agents' node keys here. Without a local node the endpoint
+	// still runs for that, over a node that answers every message with an
+	// error, and the machine list hides it.
+	hostname, _ := os.Hostname()
+	name := localName(cfg.MachineName, hostname)
+	var inner node.Node = node.Disabled{}
+	features := []string{}
 	if !cfg.DisableLocal {
 		n = local.New(nodeConfig(cfg), logger)
-		// Browsers reach the local node only through channel N, with a
-		// device paired in the config dir, as they reach an agent.
-		hostname, _ := os.Hostname()
-		name := localName(cfg.MachineName, hostname)
-		endpoint = sealed.New(n, store, sealed.WithName(name), sealed.WithLogger(logger))
-		machines.Local = endpoint
-		machines.LocalInfo = machine.Info{
-			ID:          "local",
-			Name:        name,
-			Online:      true,
-			Hostname:    hostname,
-			Platform:    runtime.GOOS,
-			DefaultPath: ws.DefaultPath(cfg.AllowedPaths, cfg.Home),
-			Version:     version,
-			Features:    ws.Features(false),
-		}
+		inner = n
+		features = ws.Features(false)
+	}
+	// A device paired, renamed or revoked here reaches every agent at once.
+	// Changes from the command line wait for the next devices.json poll.
+	endpoint := sealed.New(inner, store, sealed.WithName(name), sealed.WithLogger(logger),
+		sealed.WithNodeKeys(machines.NodeKeys), sealed.WithDevicesChanged(machines.DevicesChanged))
+	machines.Local = endpoint
+	machines.HideLocal = cfg.DisableLocal
+	machines.LocalInfo = machine.Info{
+		ID:          "local",
+		Name:        name,
+		Online:      true,
+		Hostname:    hostname,
+		Platform:    runtime.GOOS,
+		DefaultPath: ws.DefaultPath(cfg.AllowedPaths, cfg.Home),
+		Version:     version,
+		Features:    features,
 	}
 	// User documents live beside machines.json. Each save is announced to
 	// every authenticated browser socket on every machine.
@@ -428,16 +443,16 @@ func newApp(cfg config.Config, site fs.FS, logger *slog.Logger, started time.Tim
 }
 
 // startNode loads the node key, so a damaged key file stops the start,
-// then starts the local node.
+// then starts the local node when there is one.
 func (a *app) startNode(ctx context.Context, logger *slog.Logger) error {
-	if a.node == nil {
-		return nil
-	}
 	key, err := a.sealed.PublicKey()
 	if err != nil {
 		return fmt.Errorf("node key: %w", err)
 	}
 	logger.Info("node key", "fingerprint", key.DisplayFingerprint())
+	if a.node == nil {
+		return nil
+	}
 	return a.node.Start(ctx)
 }
 

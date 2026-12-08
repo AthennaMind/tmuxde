@@ -15,11 +15,13 @@ const devicesUsage = `Usage: tmuxde devices <operation> [value]
 Operations:
   list                 list paired devices: ID, time added, name, added by.
   rename <id> <name>   rename a paired device.
-  revoke <id>          unpair a device. A running server or agent closes
+  revoke <id>          unpair a device. The server and every agent close
                        its connections within seconds.
 
-Works without a running server or agent. Run it as the user that runs
-them. Uses TMUXDE_CONFIG_DIR, default ~/.config/tmuxde.
+Devices pair with the server, and every agent trusts them. Run it on the
+server host, as the user that runs the server. The server must have
+started once with this config dir, so it holds the hub key. It need not
+run now. Uses TMUXDE_CONFIG_DIR, default ~/.config/tmuxde.
 `
 
 func runDevices(args []string, stdout, stderr io.Writer) int {
@@ -34,7 +36,7 @@ func runDevices(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, devicesUsage)
 		return 2
 	}
-	store, ok := trustStore(stderr)
+	store, ok := serverStore(stderr)
 	if !ok {
 		return 1
 	}

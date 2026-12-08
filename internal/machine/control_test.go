@@ -25,7 +25,9 @@ import (
 	"tmuxde/internal/update"
 )
 
-// newTestHub returns a hub with a fresh hub key and an empty registry.
+// newTestHub returns a hub with a fresh hub key and an empty registry. It
+// reads devices.json often, so a device paired with the server reaches
+// agents at once. Tests that poll by hand set devicePoll again.
 func newTestHub(t testing.TB) *Hub {
 	t.Helper()
 	key, err := seal.GenerateKey()
@@ -33,6 +35,7 @@ func newTestHub(t testing.TB) *Hub {
 		t.Fatal(err)
 	}
 	hub := NewHub(t.TempDir(), key)
+	hub.devicePoll = 20 * time.Millisecond
 	t.Cleanup(hub.Close)
 	return hub
 }
@@ -59,8 +62,19 @@ func isAlert(err error, alert seal.Alert) bool {
 	return errors.As(err, &pa) && pa.Alert == alert
 }
 
-// newAgent registers a machine and returns an agent with its credential.
-// It has no node, so it serves control and update streams only.
+// newNodeKey returns a fresh public node key for an agent.
+func newNodeKey(t testing.TB) *seal.PublicKey {
+	t.Helper()
+	key, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key.PublicKey()
+}
+
+// newAgent registers a machine and returns an agent with its credential
+// and a fresh node key. It has no node, so it serves control and update
+// streams only.
 func newAgent(t *testing.T, hub *Hub, url, name string) (*Agent, Record) {
 	t.Helper()
 	record, token, err := Edit(hub.Dir, "add", name)
@@ -68,9 +82,10 @@ func newAgent(t *testing.T, hub *Hub, url, name string) (*Agent, Record) {
 		t.Fatal(err)
 	}
 	return &Agent{
-		URL:    url,
-		Token:  token,
-		HubKey: hub.key.PublicKey(),
+		URL:     url,
+		Token:   token,
+		HubKey:  hub.key.PublicKey(),
+		NodeKey: newNodeKey(t),
 		Info: Info{
 			Hostname: name,
 			Platform: "linux",
@@ -138,9 +153,48 @@ type rawControl struct {
 	// sent holds the hello, the confirm and the agent hello frame.
 	sent  [][]byte
 	reply []byte
+	// devices is the first device list, the frame after the welcome.
+	devices []deviceEntry
 }
 
-func controlHandshake(t *testing.T, site *httptest.Server, hubKey *seal.PublicKey, token string) *rawControl {
+// controlHandshake runs a control link by hand as the agent with token and
+// nodeKey, up to the welcome and the first device list.
+func controlHandshake(t *testing.T, site *httptest.Server, hubKey *seal.PublicKey, token string, nodeKey *seal.PublicKey) *rawControl {
+	t.Helper()
+	raw := sendAgentHello(t, site, hubKey, agentHello{Token: token, NodeKey: encodeKey(nodeKey), hello: hello{Protocol: ProtocolVersion, Info: Info{Hostname: "raw", Features: []string{}}}})
+	ctx := t.Context()
+	var welcome hello
+	if err := readSealed(ctx, raw.c, raw.sess, &welcome); err != nil {
+		t.Fatal(err)
+	}
+	if welcome.Protocol != ProtocolVersion || welcome.Info.Hostname != "raw" {
+		t.Fatalf("welcome = %+v", welcome)
+	}
+	// Device lists are larger than a handshake frame.
+	raw.c.SetReadLimit(maxFrame)
+	raw.devices = raw.readDevices(t)
+	return raw
+}
+
+// readDevices reads the next hub message and fails unless it is a device
+// list that comes within 5 seconds.
+func (r *rawControl) readDevices(t *testing.T) []deviceEntry {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var msg controlMessage
+	if err := readSealed(ctx, r.c, r.sess, &msg); err != nil {
+		t.Fatal(err)
+	}
+	if msg.Kind != kindDevices || msg.Ticket != "" || msg.Devices == nil {
+		t.Fatalf("got %+v, want a device list", msg)
+	}
+	return *msg.Devices
+}
+
+// sendAgentHello runs a control handshake by hand up to the agent hello hi
+// and reads nothing after it.
+func sendAgentHello(t *testing.T, site *httptest.Server, hubKey *seal.PublicKey, hi agentHello) *rawControl {
 	t.Helper()
 	ctx := t.Context()
 	c := dialControl(t, site, nil)
@@ -149,8 +203,8 @@ func controlHandshake(t *testing.T, site *httptest.Server, hubKey *seal.PublicKe
 		t.Fatal(err)
 	}
 	defer ini.Close()
-	hi := ini.Hello()
-	if err := c.Write(ctx, websocket.MessageBinary, hi); err != nil {
+	helloFrame := ini.Hello()
+	if err := c.Write(ctx, websocket.MessageBinary, helloFrame); err != nil {
 		t.Fatal(err)
 	}
 	reply, err := readBinary(ctx, c)
@@ -165,7 +219,7 @@ func controlHandshake(t *testing.T, site *httptest.Server, hubKey *seal.PublicKe
 	if err := c.Write(ctx, websocket.MessageBinary, confirm); err != nil {
 		t.Fatal(err)
 	}
-	b, err := json.Marshal(agentHello{Token: token, hello: hello{Protocol: ProtocolVersion, Info: Info{Hostname: "raw", Features: []string{}}}})
+	b, err := json.Marshal(hi)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,14 +230,7 @@ func controlHandshake(t *testing.T, site *httptest.Server, hubKey *seal.PublicKe
 	if err := c.Write(ctx, websocket.MessageBinary, first); err != nil {
 		t.Fatal(err)
 	}
-	var welcome hello
-	if err := readSealed(ctx, c, sess, &welcome); err != nil {
-		t.Fatal(err)
-	}
-	if welcome.Protocol != ProtocolVersion || welcome.Info.Hostname != "raw" {
-		t.Fatalf("welcome = %+v", welcome)
-	}
-	return &rawControl{c: c, sess: sess, sent: [][]byte{hi, confirm, first}, reply: reply}
+	return &rawControl{c: c, sess: sess, sent: [][]byte{helloFrame, confirm, first}, reply: reply}
 }
 
 func closeReason(t *testing.T, err error) websocket.CloseError {
@@ -234,7 +281,8 @@ func TestControlLinkReplaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := controlHandshake(t, site, hub.key.PublicKey(), token)
+	nodeKey := newNodeKey(t)
+	first := controlHandshake(t, site, hub.key.PublicKey(), token, nodeKey)
 	waitFor(t, func() bool { return linked(hub, record.ID) })
 	old := currentLink(hub, record.ID)
 
@@ -256,7 +304,7 @@ func TestControlLinkReplaced(t *testing.T) {
 	}
 	s := <-opened
 
-	controlHandshake(t, site, hub.key.PublicKey(), token)
+	controlHandshake(t, site, hub.key.PublicKey(), token, nodeKey)
 	// The welcome goes out just before the link is registered.
 	waitFor(t, func() bool {
 		l := currentLink(hub, record.ID)
@@ -297,7 +345,7 @@ func TestControlLinkReplacesSilentLink(t *testing.T) {
 	t.Cleanup(site.Close)
 	a, record := newAgent(t, hub, site.URL, "alpha")
 	// This link never reads again, so it never answers the close.
-	controlHandshake(t, site, hub.key.PublicKey(), a.Token)
+	controlHandshake(t, site, hub.key.PublicKey(), a.Token, a.NodeKey)
 	waitFor(t, func() bool { return linked(hub, record.ID) })
 	old := currentLink(hub, record.ID)
 	connectAgent(t, hub, site, a, record.ID)
@@ -396,6 +444,11 @@ func TestControlRefusals(t *testing.T) {
 			change:  func(_ *testing.T, _ *Hub, a *Agent, _ Record) { a.HubKey = nil },
 			refused: "no hub key",
 		},
+		{
+			name:    "missing node key",
+			change:  func(_ *testing.T, _ *Hub, a *Agent, _ Record) { a.NodeKey = nil },
+			refused: "no node key",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			hub := newTestHub(t)
@@ -431,7 +484,7 @@ func TestControlReplayedHello(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := controlHandshake(t, site, hub.key.PublicKey(), token)
+	raw := controlHandshake(t, site, hub.key.PublicKey(), token, newNodeKey(t))
 	waitFor(t, func() bool { return linked(hub, record.ID) })
 	raw.c.CloseNow()
 	waitFor(t, func() bool { return !linked(hub, record.ID) })
@@ -676,7 +729,7 @@ func TestStreamTicketOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := controlHandshake(t, site, hub.key.PublicKey(), token)
+	raw := controlHandshake(t, site, hub.key.PublicKey(), token, newNodeKey(t))
 	waitFor(t, func() bool { return linked(hub, record.ID) })
 	hub.mu.Lock()
 	l := hub.links[record.ID]

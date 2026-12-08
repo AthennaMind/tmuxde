@@ -12,7 +12,14 @@ import {
 import { TerminalSearchMatch } from "./terminalSearch";
 import { UserDocumentName } from "./userDocuments";
 import { HubErrorSchema, HubRequestId, HubResultBody } from "./hub";
-import { DEVICES_MAX, DeviceInfoSchema, DeviceTime, PairCodeId, PairCodeText } from "./devices";
+import {
+  DEVICES_MAX,
+  DeviceInfoSchema,
+  DeviceTime,
+  NODE_KEYS_MAX,
+  NodeKeyInfoSchema,
+  PairCodeText,
+} from "./devices";
 
 import { PreviewFrame } from "./terminalPreview";
 
@@ -360,11 +367,30 @@ export const PairCreatedMessage = z.object({
   expires: DeviceTime,
 });
 
-/** The machine stored an invite. Answers `device:invite`. */
-export const DeviceInvitedMessage = z.object({
-  type: z.literal("device:invited"),
-  codeId: PairCodeId,
-  expires: DeviceTime,
+/**
+ * The node keys of the agents, from the server's own endpoint. Answers
+ * `node-key:list`. One entry per registered agent that is not revoked and
+ * whose node key the hub pinned, ordered by machine ID. `local` is not
+ * listed and no machine ID repeats.
+ */
+export const NodeKeyListedMessage = z.object({
+  type: z.literal("node-key:listed"),
+  keys: z
+    .array(NodeKeyInfoSchema)
+    .max(NODE_KEYS_MAX)
+    .superRefine((keys, ctx) => {
+      const seen = new Set<string>();
+      keys.forEach((key, index) => {
+        if (seen.has(key.machineId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, "machineId"],
+            message: "Duplicate machine",
+          });
+        }
+        seen.add(key.machineId);
+      });
+    }),
 });
 
 export const ServerMessage = z.discriminatedUnion("type", [
@@ -408,7 +434,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
   HubResultMessage,
   DeviceListedMessage,
   PairCreatedMessage,
-  DeviceInvitedMessage,
+  NodeKeyListedMessage,
 ]);
 
 export type ServerMessage = z.infer<typeof ServerMessage>;
@@ -445,6 +471,6 @@ export type SettingsChangedMessage = z.infer<typeof SettingsChangedMessage>;
 export type HubResultMessage = z.infer<typeof HubResultMessage>;
 export type DeviceListedMessage = z.infer<typeof DeviceListedMessage>;
 export type PairCreatedMessage = z.infer<typeof PairCreatedMessage>;
-export type DeviceInvitedMessage = z.infer<typeof DeviceInvitedMessage>;
+export type NodeKeyListedMessage = z.infer<typeof NodeKeyListedMessage>;
 
 export type TerminalSearchResultMessage = z.infer<typeof TerminalSearchResultMessage>;

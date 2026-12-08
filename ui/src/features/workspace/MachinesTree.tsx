@@ -6,6 +6,7 @@ import { SessionTree } from "./SessionTree";
 import { PanelHeader, PanelIconButton } from "./PanelHeader";
 import { openPalette } from "@/features/palette/paletteStore";
 import { useShortcutTitle } from "@/features/keybindings/shortcutLabel";
+import { ServerPairNotice } from "@/features/e2ee/ServerPairNotice";
 
 /**
  * Every machine's session tree. `visible` is false while the trees stay
@@ -61,6 +62,7 @@ export function MachinesTree({
         {loaded && !machines.length && (
           <p className="px-3 py-2 text-ui-md text-text-muted">No machines registered</p>
         )}
+        <ServerPairNotice />
         {machines.map((machine) => (
           <SessionTree
             key={machine.id}

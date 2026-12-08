@@ -33,15 +33,38 @@ const (
 	// in turn.
 	reasonReplaced = "Replaced by a newer link for this machine"
 	reasonClosed   = "Hub shutting down"
+	reasonHello    = "Invalid agent hello"
+	// reasonKeyInUse refuses a node key that the server's own endpoint or
+	// another machine holds.
+	reasonKeyInUse = "Node key in use by another machine"
+	// reasonKeyChanged starts the refusal of a node key that differs from
+	// the pinned one. The machine ID and what to run follow.
+	reasonKeyChanged = "Node key changed."
+	// reasonRegistry closes a link when the registry cannot be read or
+	// written.
+	reasonRegistry = "Machine registry unavailable"
+	// reasonPinChanged ends a live link whose node key is no longer the
+	// pinned one, after tmuxde machine forget-key. It is not a refusal:
+	// the agent reconnects soon, and the pin check runs again.
+	reasonPinChanged = "Node key pin changed on the server"
 )
+
+// keyChangedReason is the full close reason of a changed node key.
+func keyChangedReason(id string) string {
+	return reasonKeyChanged + " Run tmuxde machine forget-key " + id + " on the server"
+}
 
 // Hub manages live agents. Local node remains optional.
 type Hub struct {
 	Dir string
 	// Local is the sealed endpoint of the hub's own node, or nil. GET /file
-	// reads it by file ID when it is also node.SealedFiles.
+	// reads it by file ID when it is also node.SealedFiles. Its node key
+	// is never pinned for an agent.
 	Local     node.Sealed
 	LocalInfo Info
+	// HideLocal leaves Local out of List. Resolve still finds it. A server
+	// without a local machine keeps its endpoint for device trust only.
+	HideLocal bool
 	// Logger reports agent links and refused handshakes. Nil logs nothing.
 	Logger *slog.Logger
 	// key is the hub key H. Agents pin its public half. It is read once at
@@ -58,13 +81,26 @@ type Hub struct {
 	// machine ID, with the time it last tried. Update state names them.
 	outdated map[string]time.Time
 	closed   bool
+	// devices is the device list agents get, see devices.go. It starts
+	// with the first link and stops with Close.
+	devices     *deviceWatch
+	stopDevices context.CancelFunc
+	// devicePoll is how often devices.json is read. Zero means
+	// trust.PollInterval. Tests set it.
+	devicePoll time.Duration
+	// beforeRegister runs in serveControl after the first device list
+	// went out and before the link is registered. Tests set it.
+	beforeRegister func()
 }
 
 type link struct {
 	hub    *Hub
 	record Record
-	info   Info
-	ws     *websocket.Conn
+	// nodeKey is the node key the agent proved and the hub pinned, in the
+	// form the registry keeps. monitor ends the link once the pin differs.
+	nodeKey string
+	info    Info
+	ws      *websocket.Conn
 	// raw is the connection under ws. Closing it drops the link at once.
 	raw net.Conn
 	// addr is the client address, for logs.
@@ -76,6 +112,8 @@ type link struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	slots  chan struct{}
+	// devicesChanged wakes the device push, see pushDevices.
+	devicesChanged chan struct{}
 }
 
 // end ends the link: the context first, so nothing new reaches it and its
@@ -124,6 +162,9 @@ func (h *Hub) Close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed = true
+	if h.stopDevices != nil {
+		h.stopDevices()
+	}
 	for _, l := range h.links {
 		l.cancel()
 		l.ws.CloseNow()
@@ -151,11 +192,38 @@ func (h *Hub) record(token string) (Record, error) {
 	return Record{}, errors.New("invalid machine credential")
 }
 
-// current reports whether rec is still registered with the same
-// credential and not revoked.
-func (h *Hub) current(rec Record) bool {
+// linkState is what a registry read says about a live link.
+type linkState int
+
+const (
+	// linkCurrent keeps the link.
+	linkCurrent linkState = iota
+	// linkGone drops it: the record is revoked, rotated or unreadable.
+	linkGone
+	// linkPinChanged ends it with reasonPinChanged: the record is current,
+	// but its pin is not the key of the link.
+	linkPinChanged
+)
+
+// check reads the registry for a live link. The record must still be
+// registered with the same credential and pin the key the link holds.
+// Without that pin, browsers that sync with the server would hold another
+// key than the agent proves, or none.
+func (h *Hub) check(l *link) linkState {
 	records, err := Records(h.Dir)
-	return err == nil && registered(records, rec)
+	if err != nil {
+		return linkGone
+	}
+	i := slices.IndexFunc(records, func(r Record) bool {
+		return r.ID == l.record.ID && !r.Revoked && r.Hash == l.record.Hash
+	})
+	switch {
+	case i < 0:
+		return linkGone
+	case records[i].NodeKey != l.nodeKey:
+		return linkPinChanged
+	}
+	return linkCurrent
 }
 
 func registered(records []Record, rec Record) bool {
@@ -231,8 +299,9 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sess.Close()
-	if len(hi.Info.Hostname) > 255 || len(hi.Info.DefaultPath) > 4096 || len(hi.Info.Version) > 128 || len(hi.Info.Platform) > 64 || len(hi.Info.Features) > 64 {
-		admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusPolicyViolation, "Invalid agent hello")
+	nodeKey, keyErr := parseNodeKey(hi.NodeKey)
+	if keyErr != nil || len(hi.Info.Hostname) > 255 || len(hi.Info.DefaultPath) > 4096 || len(hi.Info.Version) > 128 || len(hi.Info.Platform) > 64 || len(hi.Info.Features) > 64 {
+		admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusPolicyViolation, reasonHello)
 		return
 	}
 	if hi.Info.Features == nil {
@@ -241,7 +310,7 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 	if hi.Info.Update != nil {
 		component := hi.Info.Update
 		if component.Kind != "agent" || len(component.Reason) > 512 || (component.Arch != "amd64" && component.Arch != "arm64") {
-			admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusPolicyViolation, "Invalid agent hello")
+			admit.CloseWithin(c, hw.Conn, closeGrace, websocket.StatusPolicyViolation, reasonHello)
 			return
 		}
 		component.ID = rec.ID
@@ -253,25 +322,63 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 		component.Available = ""
 		component.Size = 0
 	}
+	// The node key is pinned before the welcome, so a refused agent never
+	// gets one.
+	if err := h.pin(rec, nodeKey); err != nil {
+		code, reason := websocket.StatusInternalError, reasonRegistry
+		switch {
+		case errors.Is(err, errKeyInUse):
+			code, reason = websocket.StatusPolicyViolation, reasonKeyInUse
+		case errors.Is(err, errKeyChanged):
+			code, reason = websocket.StatusPolicyViolation, keyChangedReason(rec.ID)
+		case errors.Is(err, errNotCurrent):
+			code, reason = websocket.StatusPolicyViolation, reasonCredential
+		}
+		h.log().Warn("agent refused", "machine", rec.ID, "remoteAddr", addr, "error", err)
+		admit.CloseWithin(c, hw.Conn, closeGrace, code, reason)
+		return
+	}
+	devices, err := h.watchDevices()
+	if err != nil {
+		code, reason := websocket.StatusInternalError, "Paired devices unavailable"
+		if errors.Is(err, errHubClosed) {
+			code, reason = websocket.StatusGoingAway, reasonClosed
+		} else {
+			h.log().Error("device watch failed", "error", err)
+		}
+		admit.CloseWithin(c, hw.Conn, closeGrace, code, reason)
+		return
+	}
 	hi.Info.ID = rec.ID
 	hi.Info.Name = rec.Name
 	hi.Info.Online = true
 	l := &link{
-		hub:    h,
-		record: rec,
-		info:   hi.Info,
-		ws:     c,
-		raw:    hw.Conn,
-		addr:   addr,
-		sess:   sess,
-		ctx:    ctx,
-		cancel: cancel,
-		slots:  make(chan struct{}, maxStreams),
+		hub:            h,
+		record:         rec,
+		nodeKey:        nodeKey,
+		info:           hi.Info,
+		ws:             c,
+		raw:            hw.Conn,
+		addr:           addr,
+		sess:           sess,
+		ctx:            ctx,
+		cancel:         cancel,
+		slots:          make(chan struct{}, maxStreams),
+		devicesChanged: make(chan struct{}, 1),
 	}
-	// The welcome goes out before the link is registered, so no invitation
-	// can be sealed ahead of it.
+	// The welcome and the first device list go out before the link is
+	// registered, so no invitation can be sealed ahead of them. A change
+	// after this read reaches the link through pushDevices, which compares
+	// versions when it starts.
 	if err := writeSealed(ctx, c, sess, hello{Protocol: ProtocolVersion, Info: hi.Info}); err != nil {
 		return
+	}
+	sent, list := devices.current()
+	if err := writeSealed(ctx, c, sess, deviceList{Kind: kindDevices, Devices: list}); err != nil {
+		return
+	}
+	if h.beforeRegister != nil {
+		h.beforeRegister()
 	}
 	// A newer link that passed the token check replaces the old one in one
 	// step under the lock: the machine never has two links, and never
@@ -307,6 +414,7 @@ func (h *Hub) serveControl(w http.ResponseWriter, r *http.Request) {
 	}
 	h.log().Info("agent connected", "machine", rec.ID, "name", rec.Name, "remoteAddr", addr)
 	go l.monitor()
+	go l.pushDevices(devices, sent)
 	// Control socket accepts only WebSocket ping/pong after hello. The read
 	// does not watch the link context: end sends its close frame after the
 	// context ended. Every end of the link closes the socket too.
@@ -326,18 +434,19 @@ func (e *refusal) Error() string { return e.err.Error() }
 
 func (e *refusal) Unwrap() error { return e.err }
 
-func refuse(code websocket.StatusCode, reason string, err error) (*seal.Session, Record, hello, error) {
-	return nil, Record{}, hello{}, &refusal{code: code, reason: reason, err: err}
+func refuse(code websocket.StatusCode, reason string, err error) (*seal.Session, Record, agentHello, error) {
+	return nil, Record{}, agentHello{}, &refusal{code: code, reason: reason, err: err}
 }
 
 // handshake answers the control hello, checks the confirm, opens the
-// agent hello and checks its token. A failure that owes the agent a close
-// reason returns a *refusal and leaves the close to the caller. The hub
-// sends an alert only before keys exist.
-func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, Record, hello, error) {
+// agent hello and checks its token. It returns the agent hello without the
+// token. A failure that owes the agent a close reason returns a *refusal
+// and leaves the close to the caller. The hub sends an alert only before
+// keys exist.
+func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, Record, agentHello, error) {
 	typ, frame, err := c.Read(ctx)
 	if err != nil {
-		return nil, Record{}, hello{}, err
+		return nil, Record{}, agentHello{}, err
 	}
 	if typ != websocket.MessageBinary {
 		// Agents before wire version 2 send a bearer and a JSON hello.
@@ -347,9 +456,9 @@ func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, 
 		}
 		return refuse(websocket.StatusUnsupportedData, reasonBinary, errors.New("text frame"))
 	}
-	fail := func(alert seal.Alert, err error) (*seal.Session, Record, hello, error) {
+	fail := func(alert seal.Alert, err error) (*seal.Session, Record, agentHello, error) {
 		if werr := c.Write(ctx, websocket.MessageBinary, seal.AlertFrame(seal.ChannelControl, alert)); werr != nil {
-			return nil, Record{}, hello{}, err
+			return nil, Record{}, agentHello{}, err
 		}
 		return refuse(websocket.StatusPolicyViolation, reasonHandshake, err)
 	}
@@ -370,12 +479,12 @@ func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, 
 		return fail(alert, err)
 	}
 	if err := c.Write(ctx, websocket.MessageBinary, reply); err != nil {
-		return nil, Record{}, hello{}, err
+		return nil, Record{}, agentHello{}, err
 	}
 	// From here keys exist. Failures close without an alert.
 	frame, err = readBinary(ctx, c)
 	if err != nil {
-		return nil, Record{}, hello{}, err
+		return nil, Record{}, agentHello{}, err
 	}
 	_, sess, err := resp.ReadConfirm(frame)
 	if err != nil {
@@ -396,7 +505,23 @@ func (h *Hub) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, 
 		sess.Close()
 		return refuse(websocket.StatusPolicyViolation, fmt.Sprintf("Agent protocol %d is not supported, the hub speaks %d", hi.Protocol, ProtocolVersion), fmt.Errorf("agent protocol %d", hi.Protocol))
 	}
-	return sess, rec, hi.hello, nil
+	return sess, rec, hi, nil
+}
+
+// pin checks the node key of an agent of rec against its pin, see
+// pinNodeKey.
+func (h *Hub) pin(rec Record, key string) error {
+	local := ""
+	if keyed, ok := h.Local.(interface {
+		PublicKey() (*seal.PublicKey, error)
+	}); ok {
+		pk, err := keyed.PublicKey()
+		if err != nil {
+			return fmt.Errorf("local node key: %w", err)
+		}
+		local = encodeKey(pk)
+	}
+	return pinNodeKey(h.Dir, rec, key, local)
 }
 
 func (l *link) monitor() {
@@ -408,9 +533,17 @@ func (l *link) monitor() {
 		case <-l.ctx.Done():
 			return
 		case <-ticker.C:
-			if !l.hub.current(l.record) {
+			switch l.hub.check(l) {
+			case linkGone:
 				l.cancel()
 				l.ws.CloseNow()
+				return
+			case linkPinChanged:
+				// tmuxde machine forget-key ran, or another agent with the
+				// same credential pinned its key and never linked. The
+				// agent reconnects and the pin check decides.
+				l.hub.log().Info("agent node key pin changed, ending link", "machine", l.record.ID, "remoteAddr", l.addr)
+				l.end(websocket.StatusTryAgainLater, reasonPinChanged)
 				return
 			}
 			count++
@@ -586,7 +719,7 @@ func (h *Hub) List() ([]Info, error) {
 		return nil, err
 	}
 	infos := []Info{}
-	if h.Local != nil {
+	if h.Local != nil && !h.HideLocal {
 		infos = append(infos, h.LocalInfo)
 	}
 	h.mu.Lock()
@@ -608,7 +741,8 @@ func (h *Hub) List() ([]Info, error) {
 // Resolve never falls back to another machine for an explicit selection.
 // The sealed endpoint of a remote machine copies frames to its agent. Its
 // sealed files read over agent file streams. Files are reached by file ID
-// only: no machine offers a read by path to the hub.
+// only: no machine offers a read by path to the hub. Resolve finds the
+// local endpoint even when List hides it.
 func (h *Hub) Resolve(id string) (node.Sealed, node.SealedFiles, Info, <-chan struct{}, error) {
 	if id == "" {
 		id = "local"

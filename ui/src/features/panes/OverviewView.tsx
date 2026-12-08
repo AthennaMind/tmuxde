@@ -1,5 +1,14 @@
 import { useMemo, useState } from "react";
-import { KeyRound, Loader2, Lock, Plus, PlugZap, ShieldAlert, SquareTerminal } from "lucide-react";
+import {
+  KeyRound,
+  Loader2,
+  Lock,
+  Plus,
+  PlugZap,
+  RefreshCw,
+  ShieldAlert,
+  SquareTerminal,
+} from "lucide-react";
 import type { ClientMessage } from "@/protocol";
 import { Button, cx } from "@/shared/ui/kit";
 import { LivePreview } from "./LivePreview";
@@ -11,6 +20,10 @@ import { isReadOnly, useConnectionStore } from "@/features/connection/connection
 import { useMachineStore } from "@/features/connection/machineStore";
 import { useTrustStore } from "@/features/e2ee/machineTrust";
 import { openPairDialog } from "@/features/e2ee/pairDialogStore";
+import { syncWithServer, useServerTrustStore } from "@/features/e2ee/serverTrust";
+import { trustView, useServerNeedsPairing } from "@/features/e2ee/trustView";
+import { get as getClient } from "@/features/connection/relayRegistry";
+import { getRelayClient } from "@/features/connection/useWebsocket";
 import { TERMINAL_TAB, useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { usePaneStore } from "./paneStore";
 import { useSessionStore } from "@/features/session/sessionStore";
@@ -100,6 +113,7 @@ export function OverviewView({ className }: { className?: string }) {
   const live = useLiveState();
   // Trust is read here so a pairing or a revoke redraws the overview.
   const trust = useTrustStore((s) => s.trust);
+  const needsServerPairing = useServerNeedsPairing();
   const readOnly = useConnectionStore((s) => isReadOnly(s.capabilities));
   const [previewSize, setPreviewSize] = useState("20rem");
   const all = useMemo(
@@ -181,11 +195,24 @@ export function OverviewView({ className }: { className?: string }) {
           />
         )}
         <div className="mt-6 space-y-2 text-xs text-text-muted">
+          {needsServerPairing && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Lock aria-hidden className="h-3.5 w-3.5" />
+              <span>Pair this browser with the server to open its machines.</span>
+              <Button size="sm" variant="primary" icon={KeyRound} onClick={openPairDialog}>
+                Pair with the server
+              </Button>
+            </div>
+          )}
           {all
             .filter((view) => !view.connected || view.sessions.some((session) => session.loading))
             .map((view) =>
               isTrustState(view.state) ? (
-                <TrustRow key={view.machine.id} view={view} />
+                <TrustRow
+                  key={view.machine.id}
+                  view={view}
+                  needsServerPairing={needsServerPairing}
+                />
               ) : (
                 <p key={view.machine.id}>
                   {view.machine.name}:{" "}
@@ -201,39 +228,53 @@ export function OverviewView({ className }: { className?: string }) {
   );
 }
 
-/** A machine stopped for trust: its lock state and the way out. */
-function TrustRow({ view }: { view: OverviewMachine }) {
+/**
+ * A machine stopped for trust: its lock state and the way out. A missing
+ * server pairing has one button above the rows, not one per machine.
+ */
+function TrustRow({
+  view,
+  needsServerPairing,
+}: {
+  view: OverviewMachine;
+  needsServerPairing: boolean;
+}) {
   const { machine, state } = view;
-  const keyChanged = state === "key-changed";
-  const canPair = state === "unpaired" || state === "unknown-device";
-  const Icon = keyChanged || state === "device-key" ? ShieldAlert : Lock;
-  const pair = () =>
-    openPairDialog({
-      machineId: machine.id,
-      name: machine.name,
-      host: machine.hostname,
-      local: machine.id === "local",
-    });
+  const shown = isTrustState(state) ? trustView(machine.id, state, needsServerPairing) : "none";
+  const retrying = useServerTrustStore((s) => s.retrying[machine.id] === true);
+  const keyFailed = shown === "server-key-changed" || shown === "agent-key-changed";
+  const Icon = keyFailed || shown === "device-key" ? ShieldAlert : Lock;
   // The key screens are the machine's workspace.
   const reviewKey = () =>
     openWorkspace({ machineId: machine.id, sessionName: "", tabId: TERMINAL_TAB, messages: [] });
+  // Ask the server for keys again, then reconnect whatever it answered.
+  const retryShared = () => {
+    const client =
+      useMachineStore.getState().activeMachine === machine.id
+        ? getRelayClient()
+        : getClient(`inventory:${machine.id}`);
+    syncWithServer()
+      .catch(() => {})
+      .finally(() => client?.connect());
+  };
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Icon aria-hidden className={cx("h-3.5 w-3.5", keyChanged && "text-signal-failed")} />
+      <Icon aria-hidden className={cx("h-3.5 w-3.5", keyFailed && "text-signal-failed")} />
       <span>
-        {machine.name}: {machineStatusLabel(state, false)}
+        {machine.name}:{" "}
+        {shown === "not-shared" ? "Not shared yet" : machineStatusLabel(state, false)}
       </span>
-      {canPair && (
-        <Button size="sm" variant="primary" icon={KeyRound} onClick={pair}>
-          Pair this machine
+      {shown === "not-shared" && (
+        <Button size="sm" icon={RefreshCw} loading={retrying} onClick={retryShared}>
+          Try again
         </Button>
       )}
-      {keyChanged && (
+      {keyFailed && (
         <Button size="sm" icon={ShieldAlert} onClick={reviewKey}>
           Review key change
         </Button>
       )}
-      {state === "device-key" && (
+      {shown === "device-key" && (
         <Button size="sm" icon={ShieldAlert} onClick={reviewKey}>
           Reset device key
         </Button>

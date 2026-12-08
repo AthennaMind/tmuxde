@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { ServerMessage } from "@/protocol";
 import { Keystore, memoryBackend } from "@/features/e2ee/keystore";
-import { machineTrust, notePinChanged, useTrustStore } from "@/features/e2ee/machineTrust";
+import {
+  machineTrust,
+  notePinChanged,
+  retryMachine,
+  useTrustStore,
+} from "@/features/e2ee/machineTrust";
 import { PeerTransport, type TestPeerOptions } from "@/features/e2ee/sealTestPeer";
 import { deviceIdHex, generateKeyPair } from "@/features/e2ee/xwing";
 import { Alert } from "@/features/e2ee/frame";
@@ -194,6 +199,39 @@ describe("terminal states", () => {
     expect(machineTrust("alpha")).toBe("key-changed");
     vi.advanceTimersByTime(120_000);
     expect(PeerTransport.instances).toHaveLength(2);
+  });
+
+  it("comes back from unknown device on a retry with the same pin", async () => {
+    const device = peerOptions.devices!;
+    const stranger = await generateKeyPair();
+    peerOptions.devices = new Map([[await deviceIdHex(stranger.publicKey), stranger.publicKey]]);
+    const client = makeClient();
+    client.connect();
+    latest().open();
+    await settle(() => client.stopReason !== null);
+    expect(client.stopReason).toBe("unknown-device");
+
+    // The node still does not know this browser. The retry changes nothing
+    // in the store, so a trust screen stays put and nothing reports again.
+    const changes: unknown[] = [];
+    const unwatch = useTrustStore.subscribe((state) => changes.push(state.trust));
+    retryMachine("alpha");
+    expect(PeerTransport.instances).toHaveLength(2);
+    expect(machineTrust("alpha")).toBe("unknown-device");
+    latest().open();
+    await settle(() => client.stopReason !== null);
+    expect(client.stopReason).toBe("unknown-device");
+    expect(changes).toHaveLength(1);
+    unwatch();
+
+    // The server shared this browser by now. The next retry opens.
+    peerOptions.devices = device;
+    retryMachine("alpha");
+    expect(PeerTransport.instances).toHaveLength(3);
+    await openLatest(client);
+    expect(machineTrust("alpha")).toBe("paired");
+    expect(await keystore.pin("alpha")).toBeDefined();
+    client.disconnect();
   });
 
   it("stops on a version alert", async () => {

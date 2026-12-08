@@ -29,7 +29,7 @@ func pairDevice(t *testing.T, dir, name string) trust.Device {
 }
 
 func TestDevicesList(t *testing.T) {
-	dir := configDir(t)
+	dir := serverDir(t)
 	code, stdout, stderr := runCLI(t, "devices", "list")
 	if code != 0 || stdout != "" || !strings.Contains(stderr, "No paired devices") {
 		t.Fatalf("empty list: exit %d, stdout %q, stderr %q", code, stdout, stderr)
@@ -50,7 +50,7 @@ func TestDevicesList(t *testing.T) {
 }
 
 func TestDevicesRenameAndRevoke(t *testing.T) {
-	dir := configDir(t)
+	dir := serverDir(t)
 	a := pairDevice(t, dir, "Work laptop")
 	b := pairDevice(t, dir, "Phone")
 

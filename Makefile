@@ -70,12 +70,9 @@ build: ui ## Build Linux tmuxde with embedded UI in server-dev
 	$(GO_EXEC) mkdir -p dist
 	$(GO_EXEC) env CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -buildid= -X main.version=$(VERSION)' -o dist/tmuxde ./cmd/tmuxde
 
-# Each service pairs with its own TMUXDE_CONFIG_DIR from docker-compose.yml.
-dev-pair: ## Pairing codes for the dev server and both dev agents
-	@for service in server-dev agent-alpha agent-beta; do \
-		echo "$$service:"; \
-		docker compose exec -T -w /workspace $$service go run ./cmd/tmuxde pair || exit 1; \
-	done
+# Devices pair with the dev server only. Both dev agents trust its devices.
+dev-pair: ## Pairing code for the dev server, trusted by every dev agent
+	@docker compose exec -T -w /workspace server-dev go run ./cmd/tmuxde pair
 
 # Desktop app. desktop-check runs in server-dev and builds macOS code without
 # cgo. desktop-mac is the one target that runs on the host: a Mac with Go and

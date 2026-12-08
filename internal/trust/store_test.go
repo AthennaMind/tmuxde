@@ -320,6 +320,9 @@ func TestReadsCreateNothing(t *testing.T) {
 	if n, err := s.PrunePairings(); err != nil || n != 0 {
 		t.Fatalf("PrunePairings = %d, %v", n, err)
 	}
+	if ok, err := s.HasHubKey(); err != nil || ok {
+		t.Fatalf("HasHubKey = %v, %v", ok, err)
+	}
 	if _, err := os.Stat(s.Dir()); !os.IsNotExist(err) {
 		t.Errorf("dir exists after reads: %v", err)
 	}

@@ -1,4 +1,0 @@
-[
-  { "field": "codeId", "message": { "type": "device:invited", "codeId": "AB", "expires": "2026-12-07T10:25:00Z" } },
-  { "field": "expires", "message": { "type": "device:invited", "codeId": "AB2C" } }
-]

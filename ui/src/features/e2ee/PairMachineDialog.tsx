@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { KeyRound, Ticket } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import {
   Button,
   Callout,
@@ -11,9 +11,11 @@ import {
   TextInput,
   toast,
 } from "@/shared/ui/kit";
+import { useMachineStore } from "@/features/connection/machineStore";
 import { wipe } from "./bytes";
 import { Alert, SealError } from "./frame";
 import { type PendingPairing, pairMachine, useMachineTrust } from "./machineTrust";
+import { SERVER_MACHINE } from "./nodeKeySync";
 import { parsePairCode } from "./pairCode";
 import {
   DEVICE_NAME_INVALID,
@@ -22,54 +24,37 @@ import {
   nodeNameDiffers,
   shownMachineName,
 } from "./pairing";
-import { closePairDialog, usePairDialogStore, type PairTarget } from "./pairDialogStore";
-import { InviteJoinDialog } from "./InviteJoinDialog";
-import { openInviteDialog } from "./inviteDialogStore";
+import { closePairDialog, usePairDialogStore } from "./pairDialogStore";
 
 const NAME_MAX = 64;
 const CODE_PLACEHOLDER = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
 const MALFORMED = "This is not a pair code. A code has 30 letters and digits, in groups of five.";
-const GENERIC = "Pairing failed. Run tmuxde pair for a new code and try again.";
+const GENERIC = "Pairing failed. Run tmuxde pair on the server host for a new code and try again.";
 
 /**
- * Pairs this browser with one machine. Mounted once in the workspace layout
- * and opened through `openPairDialog`. There is no way past a failed code.
- * The fingerprint compare closes only through its two buttons, so the key
- * is pinned only when the user says it matches.
+ * Pairs this browser with the server. The server then shares it with every
+ * machine it lists. Mounted once in the workspace layout and opened through
+ * `openPairDialog`. There is no way past a failed code. The fingerprint
+ * compare closes only through its two buttons, so the key is pinned only
+ * when the user says it matches.
  */
 export function PairMachineDialog() {
-  const target = usePairDialogStore((s) => s.target);
+  const open = usePairDialogStore((s) => s.open);
   const [busy, setBusy] = useState(false);
   const [comparing, setComparing] = useState(false);
   return (
-    <>
-      <Dialog
-        open={target !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy && !comparing) closePairDialog();
-        }}
-        size="md"
-        busy={busy}
-        closeButton={!comparing}
-      >
-        {target && (
-          <PairContent
-            key={target.machineId}
-            target={target}
-            onBusyChange={setBusy}
-            onCompareChange={setComparing}
-          />
-        )}
-      </Dialog>
-      <InviteJoinDialog />
-    </>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy && !comparing) closePairDialog();
+      }}
+      size="md"
+      busy={busy}
+      closeButton={!comparing}
+    >
+      {open && <PairContent onBusyChange={setBusy} onCompareChange={setComparing} />}
+    </Dialog>
   );
-}
-
-/** Leaves the code form for the invite dialog. */
-function switchToInvite() {
-  closePairDialog();
-  openInviteDialog();
 }
 
 interface Failure {
@@ -79,7 +64,7 @@ interface Failure {
 }
 
 /** Plain words for a failed pairing. Alerts are hints only, never proof. */
-function describeFailure(error: unknown, name: string): Failure {
+function describeFailure(error: unknown): Failure {
   if (!(error instanceof SealError)) return { code: false, message: GENERIC };
   switch (error.reason) {
     case "bad-code":
@@ -87,7 +72,7 @@ function describeFailure(error: unknown, name: string): Failure {
         code: true,
         message:
           error.alert === Alert.badCode
-            ? "The machine refused this code. It is wrong, expired or already used. Run tmuxde pair for a new one."
+            ? "The server refused this code. It is wrong, expired or already used. Run tmuxde pair for a new one."
             : MALFORMED,
       };
     case "busy":
@@ -95,17 +80,17 @@ function describeFailure(error: unknown, name: string): Failure {
     case "connection":
       return {
         code: false,
-        message: `Could not reach ${name}. Check that it is online, then try again.`,
+        message: "Could not reach the server. Check the connection, then try again.",
       };
     case "timeout":
-      return { code: false, message: `${name} did not answer in time. Try again.` };
+      return { code: false, message: "The server did not answer in time. Try again." };
     case "auth":
       return { code: false, message: "Your sign-in is no longer valid. Sign in again, then pair." };
     case "pin-conflict":
       return {
         code: false,
         message:
-          "This browser already pins the same key for another machine. One key cannot belong to two machines.",
+          "This browser already pins the server's key for another machine. One key cannot belong to two machines.",
       };
     case "unsupported":
       return {
@@ -115,7 +100,7 @@ function describeFailure(error: unknown, name: string): Failure {
     case "version":
       return {
         code: false,
-        message: `${name} runs another TmuxDE version. Update it, then try again.`,
+        message: "The server runs another TmuxDE version. Reload the page, then try again.",
       };
     case "device-key":
       return {
@@ -138,17 +123,19 @@ function Command({ children }: { children: ReactNode }) {
 }
 
 function PairContent({
-  target,
   onBusyChange,
   onCompareChange,
 }: {
-  target: PairTarget;
   onBusyChange: (busy: boolean) => void;
   onCompareChange: (comparing: boolean) => void;
 }) {
   const codeId = useId();
   const nameId = useId();
-  const trust = useMachineTrust(target.machineId);
+  const trust = useMachineTrust(SERVER_MACHINE);
+  // The hub's label for its own node, when it lists one.
+  const serverLabel = useMachineStore(
+    (s) => s.machines.find((machine) => machine.id === SERVER_MACHINE)?.name,
+  );
   const [code, setCode] = useState("");
   const [deviceName, setDeviceName] = useState("");
   const [namePlaceholder] = useState(defaultDeviceName);
@@ -194,11 +181,11 @@ function PairContent({
     }
     working(true);
     try {
-      const result = await pairMachine(target.machineId, typed, deviceName.trim() || undefined);
+      const result = await pairMachine(SERVER_MACHINE, typed, deviceName.trim() || undefined);
       setCode("");
       setPending(result);
     } catch (cause) {
-      const failure = describeFailure(cause, target.name);
+      const failure = describeFailure(cause);
       if (failure.code) setCodeError(failure.message);
       else setError(failure.message);
     } finally {
@@ -207,7 +194,7 @@ function PairContent({
   };
 
   // The user says the fingerprints match. Only now is the key pinned and
-  // do the machine's sockets connect.
+  // do the server's sockets connect. The server then shares its machines.
   const accept = async () => {
     if (busy || !pending) return;
     setError(null);
@@ -215,39 +202,33 @@ function PairContent({
     try {
       await pending.confirm();
       closePairDialog();
-      toast.success(`Paired with ${target.name}`);
+      toast.success("Paired with the server");
     } catch (cause) {
-      setError(describeFailure(cause, target.name).message);
+      setError(describeFailure(cause).message);
     } finally {
       working(false);
     }
   };
 
   // The fingerprint did not match the one the host printed. Nothing was
-  // pinned, so nothing connects. The node may list a new device anyway.
+  // pinned, so nothing connects. The server may list a new device anyway.
   const reject = () => {
     if (busy) return;
     setRejected(pending);
     setPending(null);
   };
 
-  const where = target.local
-    ? "On the server's host"
-    : target.host
-      ? `On ${target.host}`
-      : "On that machine";
-
   if (rejected) {
     return (
       <>
         <DialogHeader>
-          <DialogTitle>Not paired with {target.name}</DialogTitle>
+          <DialogTitle>Not paired with the server</DialogTitle>
           <DialogDescription>
-            This browser saved no key for {target.name} and does not connect to it.
+            This browser saved no key for the server and does not connect to it.
           </DialogDescription>
         </DialogHeader>
         <Callout tone="warning">
-          The machine may now list a device you do not know. {where}, run{" "}
+          The server may now list a device you do not know. On the server&apos;s host, run{" "}
           <Command>tmuxde devices list</Command> and revoke every device you do not recognize with{" "}
           <Command>tmuxde devices revoke &lt;id&gt;</Command>.
         </Callout>
@@ -271,32 +252,33 @@ function PairContent({
         <DialogHeader>
           <DialogTitle>Compare fingerprints</DialogTitle>
           <DialogDescription>
-            This browser connects to {target.name} only after you confirm the fingerprint.
+            This browser connects to the server and its machines only after you confirm the
+            fingerprint.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-1">
-          <p className="font-chrome text-ui-sm text-text-muted">Machine fingerprint</p>
+          <p className="font-chrome text-ui-sm text-text-muted">Server fingerprint</p>
           <p className="font-mono text-ui-lg break-all text-text-strong">{pending.fingerprint}</p>
           <p className="text-ui-sm text-pretty text-text-muted">
             {nodeName ? (
               <>
-                This machine calls itself{" "}
+                The server calls itself{" "}
                 <span className="font-medium break-all text-text">{nodeName}</span>.
               </>
             ) : (
-              "This machine sent no name."
+              "The server sent no name."
             )}
           </p>
         </div>
-        {nodeNameDiffers(pending.nodeName, target.name) && (
+        {serverLabel && nodeNameDiffers(pending.nodeName, serverLabel) && (
           <Callout tone="warning">
-            The server lists it as {target.name}. If you meant another machine, choose It does not
-            match.
+            The machine list names the server {serverLabel}. If you meant another server, choose It
+            does not match.
           </Callout>
         )}
         <Callout tone="info">
           Check that it matches the Fingerprint line from <Command>tmuxde pair</Command>. If it does
-          not, something between this browser and the machine interfered.
+          not, something between this browser and the server interfered.
         </Callout>
         {error && <Callout tone="danger">{error}</Callout>}
         <DialogFooter align="between">
@@ -320,16 +302,17 @@ function PairContent({
       }}
     >
       <DialogHeader>
-        <DialogTitle>Pair {target.name}</DialogTitle>
+        <DialogTitle>Pair with the server</DialogTitle>
         <DialogDescription>
           {trust === "unknown-device"
-            ? `${target.name} no longer knows this browser. It was removed, or the machine lost its device list. Pair again with a new code.`
-            : `This browser needs a code from ${target.name} once. After that it connects on its own.`}
+            ? "The server no longer knows this browser. It was removed, or the server lost its device list. Pair again with a new code."
+            : "This browser needs one code from the server. After that it opens every machine the server lists."}
         </DialogDescription>
       </DialogHeader>
       <ol className="list-decimal space-y-2 ps-5 text-ui-md text-text">
         <li>
-          {where}, run <Command>tmuxde pair</Command> as the user that runs TmuxDE.
+          On the server&apos;s host, run <Command>tmuxde pair</Command> as the user that runs
+          TmuxDE.
           <span className="mt-1 block text-text-muted">
             In Docker: <Command>docker exec &lt;container&gt; tmuxde pair</Command>
           </span>
@@ -355,7 +338,7 @@ function PairContent({
       <TextInput
         id={nameId}
         label="Device name"
-        hint="Optional. The machine lists this browser under it."
+        hint="Optional. The server lists this browser under it."
         value={deviceName}
         onChange={(event) => {
           setDeviceName(event.target.value);
@@ -369,27 +352,16 @@ function PairContent({
       />
       {error && <Callout tone="danger">{error}</Callout>}
       <p className="text-ui-sm text-pretty text-text-muted">
-        Another browser of yours is paired already? It can add this one to all its machines with one
-        invite code.
+        Another browser of yours is paired already? Under Settings, Devices, Add device, it shows a
+        code too.
       </p>
-      <DialogFooter align="between">
-        <Button
-          type="button"
-          variant="ghost"
-          icon={Ticket}
-          disabled={busy}
-          onClick={switchToInvite}
-        >
-          Use an invite code
+      <DialogFooter>
+        <Button type="button" disabled={busy} onClick={closePairDialog}>
+          Cancel
         </Button>
-        <div className="flex gap-2">
-          <Button type="button" disabled={busy} onClick={closePairDialog}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" icon={KeyRound} loading={busy}>
-            {busy ? "Pairing…" : "Pair"}
-          </Button>
-        </div>
+        <Button type="submit" variant="primary" icon={KeyRound} loading={busy}>
+          {busy ? "Pairing…" : "Pair"}
+        </Button>
       </DialogFooter>
     </form>
   );

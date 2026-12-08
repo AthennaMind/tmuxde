@@ -11,8 +11,8 @@ var deviceTypes = map[string]func() Message{
 	"device:list":   func() Message { return &DeviceList{} },
 	"device:rename": func() Message { return &DeviceRename{} },
 	"device:revoke": func() Message { return &DeviceRevoke{} },
-	"device:invite": func() Message { return &DeviceInvite{} },
 	"pair:create":   func() Message { return &PairCreate{} },
+	"node-key:list": func() Message { return &NodeKeyList{} },
 }
 
 // DeviceList asks for the paired devices of the machine. The node answers
@@ -62,29 +62,6 @@ func (m *DeviceRevoke) Validate() error {
 	)
 }
 
-// DeviceInvite registers an invite as a pairing code of this machine.
-// PSK is psk_pair the device derived for this machine, standard base64.
-// The node answers device:invited.
-type DeviceInvite struct {
-	Type   string `json:"type"`
-	CodeID string `json:"codeId"`
-	PSK    string `json:"psk"`
-}
-
-func (*DeviceInvite) WireType() string { return "device:invite" }
-func (m *DeviceInvite) Validate() error {
-	return errors.Join(
-		protocol.Literal("type", m.Type, "device:invite"),
-		protocol.Pattern("codeId", m.CodeID, protocol.PairCodeIDPattern),
-		protocol.Pattern("psk", m.PSK, protocol.InvitePSKPattern),
-	)
-}
-
-// LogValue leaves out the PSK.
-func (m *DeviceInvite) LogValue() slog.Value {
-	return slog.GroupValue(slog.String("type", m.Type), slog.String("codeId", m.CodeID))
-}
-
 // PairCreate asks the machine for a new pairing code. The node answers
 // pair:created.
 type PairCreate struct {
@@ -94,4 +71,16 @@ type PairCreate struct {
 func (*PairCreate) WireType() string { return "pair:create" }
 func (m *PairCreate) Validate() error {
 	return protocol.Literal("type", m.Type, "pair:create")
+}
+
+// NodeKeyList asks the server for the node keys of the agents. Only the
+// sealed endpoint of the server, machine ID "local", answers it, with
+// node-key:listed. Agents answer INVALID_MESSAGE.
+type NodeKeyList struct {
+	Type string `json:"type"`
+}
+
+func (*NodeKeyList) WireType() string { return "node-key:list" }
+func (m *NodeKeyList) Validate() error {
+	return protocol.Literal("type", m.Type, "node-key:list")
 }

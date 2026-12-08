@@ -7,6 +7,7 @@ import {
   machineTrust,
   notePinChanged,
   onPinChange,
+  retryMachine,
   setMachineTrust,
   useTrustStore,
 } from "./machineTrust";
@@ -40,6 +41,19 @@ describe("machine trust store", () => {
     stop();
     notePinChanged("alpha", "unpaired");
     expect(alpha).toEqual([1]);
+  });
+
+  it("tells pin watchers of a retry and keeps trust as it is", () => {
+    setMachineTrust("alpha", "unknown-device");
+    const alpha: number[] = [];
+    const stop = onPinChange("alpha", () => alpha.push(1));
+    retryMachine("beta");
+    expect(alpha).toEqual([]);
+    retryMachine("alpha");
+    expect(alpha).toEqual([1]);
+    expect(machineTrust("alpha")).toBe("unknown-device");
+    expect(useTrustStore.getState().pinRevision.alpha).toBe(1);
+    stop();
   });
 
   it("supports the seal layer where WebCrypto exists", () => {

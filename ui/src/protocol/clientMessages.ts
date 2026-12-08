@@ -6,7 +6,7 @@ import { TerminalSizeSchema } from "./types";
 import { HubRequestId } from "./hub";
 import { UPDATE_TARGETS_MAX, UpdateIDSchema } from "./updates";
 import { UserDocumentName } from "./userDocuments";
-import { DeviceId, DeviceName, InvitePsk, PairCodeId } from "./devices";
+import { DeviceId, DeviceName } from "./devices";
 
 import { PreviewTarget } from "./terminalPreview";
 
@@ -521,20 +521,18 @@ export const DeviceRevokeMessage = z.object({
   id: DeviceId,
 });
 
-/**
- * Register an invite as a pairing code of this machine. `psk` is psk_pair
- * derived for this machine from the invite secret. Answered by
- * `device:invited`.
- */
-export const DeviceInviteMessage = z.object({
-  type: z.literal("device:invite"),
-  codeId: PairCodeId,
-  psk: InvitePsk,
-});
-
 /** Make a pairing code on this machine. Answered by `pair:created`. */
 export const PairCreateMessage = z.object({
   type: z.literal("pair:create"),
+});
+
+/**
+ * Ask the server for the node keys of the agents. Only the server's own
+ * endpoint, machine `local`, answers it, with `node-key:listed`. Agents
+ * answer `INVALID_MESSAGE`.
+ */
+export const NodeKeyListMessage = z.object({
+  type: z.literal("node-key:list"),
 });
 
 const ClientMessageUnion = z.discriminatedUnion("type", [
@@ -609,8 +607,8 @@ const ClientMessageUnion = z.discriminatedUnion("type", [
   DeviceListMessage,
   DeviceRenameMessage,
   DeviceRevokeMessage,
-  DeviceInviteMessage,
   PairCreateMessage,
+  NodeKeyListMessage,
 ]);
 
 /**
@@ -703,5 +701,5 @@ export type HubRequestMessage = z.infer<typeof HubRequestMessage>;
 export type DeviceListMessage = z.infer<typeof DeviceListMessage>;
 export type DeviceRenameMessage = z.infer<typeof DeviceRenameMessage>;
 export type DeviceRevokeMessage = z.infer<typeof DeviceRevokeMessage>;
-export type DeviceInviteMessage = z.infer<typeof DeviceInviteMessage>;
 export type PairCreateMessage = z.infer<typeof PairCreateMessage>;
+export type NodeKeyListMessage = z.infer<typeof NodeKeyListMessage>;

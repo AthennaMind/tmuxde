@@ -17,6 +17,17 @@ func (s *Store) NodeKey() (*seal.PrivateKey, error) { return s.key(NodeKeyFile) 
 // public key.
 func (s *Store) HubKey() (*seal.PrivateKey, error) { return s.key(HubKeyFile) }
 
+// HasHubKey reports whether the hub key file exists. It reads no key and
+// creates nothing. Only a server makes a hub key, so the CLI tells a server
+// config dir from an agent one by it.
+func (s *Store) HasHubKey() (bool, error) {
+	_, err := os.Lstat(s.path(HubKeyFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // RotateHubKey replaces the hub key H with a new one and returns it. old is
 // the public half of the key it replaced, or nil when there was no valid
 // key. Every agent credential pins the old key, so each agent needs a new
