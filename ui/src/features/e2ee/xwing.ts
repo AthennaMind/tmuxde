@@ -176,7 +176,9 @@ export async function encapsulate(
   const pkX = publicKey.subarray(MLKEM_PUBLIC_KEY_LENGTH);
   if (random) expectLength(random.mlkemRandom, MLKEM_RANDOM_LENGTH, "ML-KEM randomness");
 
-  // noble checks the ML-KEM public key encoding and throws on a bad key.
+  // noble runs the FIPS 203 modulus check on pk_M and throws on a
+  // coefficient at or above q, as Go's crypto/mlkem does. xwing.test.ts
+  // covers it.
   const mlkem = random
     ? ml_kem768.encapsulate(pkM, random.mlkemRandom)
     : ml_kem768.encapsulate(pkM);

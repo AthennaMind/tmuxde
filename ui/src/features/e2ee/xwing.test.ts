@@ -22,6 +22,20 @@ import {
 
 const filled = (length: number, value: number) => new Uint8Array(length).fill(value);
 
+/** A copy of publicKey with one 12 bit coefficient of pk_M set to value. */
+function withCoefficient(publicKey: Uint8Array, index: number, value: number): Uint8Array {
+  const out = new Uint8Array(publicKey);
+  const at = Math.floor(index / 2) * 3;
+  if (index % 2 === 0) {
+    out[at] = value & 0xff;
+    out[at + 1] = (out[at + 1]! & 0xf0) | (value >> 8);
+  } else {
+    out[at + 1] = (out[at + 1]! & 0x0f) | ((value & 0x0f) << 4);
+    out[at + 2] = value >> 4;
+  }
+  return out;
+}
+
 describe("hybrid KEM", () => {
   it("derives the RFC 7748 X25519 public key from an imported secret", async () => {
     const key = await importX25519Secret(
@@ -93,6 +107,24 @@ describe("hybrid KEM", () => {
     const { ciphertext } = await encapsulate(pair.publicKey);
     const zeroCt = concatBytes(ciphertext.subarray(0, CIPHERTEXT_LENGTH - 32), new Uint8Array(32));
     await expect(decapsulate(zeroCt, pair.privateKey)).rejects.toThrow();
+  });
+
+  // ML-KEM-768 pk_M holds 768 coefficients of 12 bits, two per three bytes,
+  // then the 32 byte seed. FIPS 203 section 7.2 refuses a coefficient at or
+  // above q = 3329. Go's crypto/mlkem does, and so must this side.
+  it("rejects an ML-KEM public key with a coefficient at or above q", async () => {
+    const pair = await generateKeyPair({ mlkemSeed: filled(64, 9), x25519Secret: filled(32, 5) });
+    for (const index of [0, 1, 400, 767]) {
+      for (const value of [3329, 4095]) {
+        await expect(
+          encapsulate(withCoefficient(pair.publicKey, index, value)),
+          `coefficient ${index} = ${value}`,
+        ).rejects.toThrow(/modulus/);
+      }
+      // q - 1 is still a valid coefficient.
+      const edge = withCoefficient(pair.publicKey, index, 3328);
+      expect((await encapsulate(edge)).ciphertext).toHaveLength(CIPHERTEXT_LENGTH);
+    }
   });
 
   it("rejects wrong lengths", async () => {
