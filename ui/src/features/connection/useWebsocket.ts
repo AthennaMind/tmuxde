@@ -17,7 +17,7 @@ import {
   noteScrollStateReply,
   requestScrollState,
 } from "@/features/terminal/terminalScroll";
-import { TOKEN_KEY, clearStored } from "./storageKeys";
+import { noteTokenRefused } from "./tokenRefused";
 import * as registry from "./relayRegistry";
 import { isMobileViewport } from "@/shared/mobileQuery";
 import { noteSessionAttached, noteSessionDetached } from "@/features/session/sessionTarget";
@@ -358,11 +358,9 @@ export function useWebSocket(url: string, token: string): void {
           machineId: serverId,
           onMessage: handleMessage,
           onStop: (reason) => {
-            if (reason !== "auth") return;
-            // The token is no longer valid. Drop it and go to the login page.
-            // A full navigation, so every store starts empty there.
-            clearStored(TOKEN_KEY);
-            window.location.href = "/login";
+            // The hub refused the token, or the path faked it. The token
+            // stays. See tokenRefused.ts.
+            if (reason === "auth") noteTokenRefused();
           },
           onMessageDropped: (count) => {
             useAlertStore

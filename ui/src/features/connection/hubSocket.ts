@@ -7,7 +7,8 @@ import type {
 } from "@/protocol";
 import * as registry from "./relayRegistry";
 import { resolveRelayWsUrl } from "./relayUrl";
-import { TOKEN_KEY, clearStored, readSelfHostedToken } from "./storageKeys";
+import { readSelfHostedToken } from "./storageKeys";
+import { noteTokenRefused } from "./tokenRefused";
 import { RelayClient } from "./wsClient";
 
 /**
@@ -309,11 +310,9 @@ export function ensureHubSocket(): RelayClient | null {
           for (const handler of statusHandlers) handler(status);
         },
         onStop: (reason) => {
-          if (reason !== "auth") return;
-          // The token is no longer valid. Drop it and go to the login page.
-          // A full navigation, so every store starts empty there.
-          clearStored(TOKEN_KEY);
-          if (typeof window !== "undefined") window.location.href = "/login";
+          // The hub refused the token, or the path faked it. The token
+          // stays. See tokenRefused.ts.
+          if (reason === "auth") noteTokenRefused();
         },
       }),
     token,

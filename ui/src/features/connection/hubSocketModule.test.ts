@@ -67,7 +67,12 @@ const fake = vi.hoisted(() => {
       for (const handler of this.messageHandlers) handler(message);
     }
   }
-  return { FakeClient, token: { value: "tok-1" as string | null }, cleared: [] as string[] };
+  return {
+    FakeClient,
+    token: { value: "tok-1" as string | null },
+    cleared: [] as string[],
+    refused: { count: 0 },
+  };
 });
 
 vi.mock("./wsClient", () => ({ RelayClient: fake.FakeClient }));
@@ -82,6 +87,11 @@ vi.mock("./storageKeys", () => ({
     fake.token.value = null;
   },
 }));
+vi.mock("./tokenRefused", () => ({
+  noteTokenRefused: () => {
+    fake.refused.count += 1;
+  },
+}));
 
 const built = () => fake.FakeClient.built;
 
@@ -89,6 +99,7 @@ beforeEach(() => {
   fake.FakeClient.built = [];
   fake.token.value = "tok-1";
   fake.cleared = [];
+  fake.refused.count = 0;
   resetRegistry();
   resetHubSocketForTests();
 });
@@ -174,11 +185,13 @@ describe("the lasting hub socket", () => {
     expect(get(HUB_SOCKET_KEY)).toBe(second);
   });
 
-  it("drops the token when the hub refuses it", () => {
+  it("keeps the token when the hub refuses it and goes to the login page", () => {
     ensureHubSocket();
     built()[0]!.options.onStop("auth");
-    expect(fake.cleared).toEqual(["tmuxde-token"]);
+    expect(fake.cleared).toEqual([]);
+    expect(fake.token.value).toBe("tok-1");
+    expect(fake.refused.count).toBe(1);
     built()[0]!.options.onStop("busy");
-    expect(fake.cleared).toEqual(["tmuxde-token"]);
+    expect(fake.refused.count).toBe(1);
   });
 });
