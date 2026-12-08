@@ -83,7 +83,7 @@ func run() error {
 		return err
 	}
 	d := &desktop{
-		client:   &http.Client{},
+		client:   shell.NewClient(),
 		path:     path,
 		settings: settings,
 		auto:     settings.Server != "",

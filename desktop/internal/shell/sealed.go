@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 )
 
 const (
@@ -159,8 +160,10 @@ func (f *fileOpener) copyOpen(w io.Writer, r io.Reader) error {
 // DownloadSealed fetches the sealed bytes at rawURL and saves the opened
 // file to dest. It writes through a temporary file next to dest, so a
 // failure leaves neither sealed bytes nor part of the file under dest. The
-// caller checks rawURL first, see ParseMessage.
-func DownloadSealed(ctx context.Context, client *http.Client, rawURL, dest string, file SealedFile) error {
+// caller checks rawURL first, see ParseMessage. An error never holds
+// rawURL, since its ticket must not reach a dialog or a log.
+func DownloadSealed(ctx context.Context, client *http.Client, rawURL, dest string, file SealedFile) (err error) {
+	defer func() { err = withoutURL(err) }()
 	f, err := newFileOpener(file)
 	if err != nil {
 		return err
@@ -186,4 +189,14 @@ func DownloadSealed(ctx context.Context, client *http.Client, rawURL, dest strin
 	return writeFile(dest, func(w io.Writer) error {
 		return f.copyOpen(w, res.Body)
 	})
+}
+
+// withoutURL drops the request URL from an HTTP client error. Its text
+// would show the URL with the ticket.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
 }

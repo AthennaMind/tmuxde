@@ -257,3 +257,107 @@ func TestSaveTextAndProbe(t *testing.T) {
 		t.Fatal("Probe accepted a 502")
 	}
 }
+
+// A save removes the temporary files a crashed save left in its
+// directory, once they are an hour old. Nothing else goes.
+func TestSaveRemovesStaleTemps(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * time.Hour)
+	file := func(name string, when time.Time) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("plaintext"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	stale := []string{
+		file(".tmuxde-download-123", old),
+		file(".tmuxde-download-4294967295", old),
+	}
+	kept := []string{
+		file(".tmuxde-download-456", time.Now()),
+		file(".tmuxde-download-789", time.Now().Add(-50*time.Minute)),
+		file(".tmuxde-download-123x", old),
+		file(".tmuxde-download-", old),
+		file(".tmuxde-download-12345678901", old),
+		file(".tmuxde-download-12.part", old),
+		file("tmuxde-download-123", old),
+		file(".other-download-123", old),
+		file("notes.txt", old),
+	}
+	sub := filepath.Join(dir, ".tmuxde-download-321")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(sub, old, old); err != nil {
+		t.Fatal(err)
+	}
+	target := file("target.txt", old)
+	link := filepath.Join(dir, ".tmuxde-download-654")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	kept = append(kept, sub, target, link)
+	// A temp file in another directory is not this save's business.
+	elsewhere := filepath.Join(t.TempDir(), ".tmuxde-download-123")
+	if err := os.WriteFile(elsewhere, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(elsewhere, old, old); err != nil {
+		t.Fatal(err)
+	}
+	kept = append(kept, elsewhere)
+
+	if err := SaveText(filepath.Join(dir, "saved.json"), "{}"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range stale {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("%s left: %v", filepath.Base(path), err)
+		}
+	}
+	for _, path := range kept {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(path), err)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "saved.json")); err != nil || string(data) != "{}" {
+		t.Fatalf("saved %q, %v", data, err)
+	}
+}
+
+// The client times out a server that hangs but sets no overall timeout,
+// so large downloads may take long.
+func TestNewClient(t *testing.T) {
+	c := NewClient()
+	if c.Timeout != 0 {
+		t.Errorf("overall timeout %v", c.Timeout)
+	}
+	tr, ok := c.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport %T", c.Transport)
+	}
+	if tr.DialContext == nil || tr.TLSHandshakeTimeout != tlsHandshakeTimeout ||
+		tr.ResponseHeaderTimeout != responseHeaderTimeout || tr.IdleConnTimeout != idleConnTimeout {
+		t.Errorf("transport timeouts: TLS %v, header %v, idle %v", tr.TLSHandshakeTimeout, tr.ResponseHeaderTimeout, tr.IdleConnTimeout)
+	}
+	if tr.Proxy == nil {
+		t.Error("proxy settings dropped")
+	}
+
+	// A server that sends no header fails after responseHeaderTimeout.
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	defer srv.Close()
+	defer close(hang)
+	tr.ResponseHeaderTimeout = 50 * time.Millisecond
+	res, err := c.Get(srv.URL)
+	if err == nil {
+		res.Body.Close()
+		t.Fatal("hanging server answered")
+	}
+}

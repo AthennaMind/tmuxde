@@ -333,6 +333,29 @@ func TestDownloadSealed(t *testing.T) {
 	}
 }
 
+// A failed request names no URL, since the URL holds the ticket and the
+// error reaches a dialog.
+func TestDownloadSealedHidesURL(t *testing.T) {
+	file, _ := randomFile(t, 10)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	gone := srv.URL
+	srv.Close()
+	rawURL := gone + "/file?machine=local&id=" + hex.EncodeToString(file.ID) + "&ticket=secret-ticket"
+	dir := t.TempDir()
+	err := DownloadSealed(context.Background(), NewClient(), rawURL, filepath.Join(dir, "a.bin"), file)
+	if err == nil {
+		t.Fatal("download from a closed server worked")
+	}
+	for _, leak := range []string{"secret-ticket", "/file", "machine=", gone} {
+		if strings.Contains(err.Error(), leak) {
+			t.Errorf("error %q holds %q", err, leak)
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("left files behind: %v", entries)
+	}
+}
+
 func TestParseDownloadSealed(t *testing.T) {
 	server := "https://dev.example.com"
 	page := ServerPage

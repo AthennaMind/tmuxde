@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,26 @@ import (
 	"strings"
 	"time"
 )
+
+// Timeouts of the client NewClient returns.
+const (
+	dialTimeout           = 10 * time.Second
+	tlsHandshakeTimeout   = 10 * time.Second
+	responseHeaderTimeout = 30 * time.Second
+	idleConnTimeout       = 90 * time.Second
+)
+
+// NewClient returns the client for probes and sealed downloads. Dial, TLS
+// handshake, response header and idle timeouts stop a server that hangs.
+// It sets no overall timeout, since a large download may take long.
+func NewClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	transport.TLSHandshakeTimeout = tlsHandshakeTimeout
+	transport.ResponseHeaderTimeout = responseHeaderTimeout
+	transport.IdleConnTimeout = idleConnTimeout
+	return &http.Client{Transport: transport}
+}
 
 // Probe checks that server answers /health before the window leaves the
 // start page. A failed probe keeps the user on the start page with the
@@ -78,11 +99,24 @@ func SaveText(dest, text string) error {
 	})
 }
 
+// tempPattern names the temporary file of a save. os.CreateTemp puts a
+// random uint32 in decimal for the star, so tempName matches exactly the
+// names it makes.
+const tempPattern = ".tmuxde-download-*"
+
+var tempName = regexp.MustCompile(`^\.tmuxde-download-[0-9]{1,10}$`)
+
+// staleTempAge is how long a temporary file must stay unchanged before a
+// later save removes it. A save in progress writes to its file all along.
+const staleTempAge = time.Hour
+
 // writeFile fills a temporary file next to dest, then renames it to dest.
 // A failed fill removes the temporary file, so dest never holds half a
-// file.
+// file. The saved file gets mode 0644, as browsers save files.
 func writeFile(dest string, fill func(io.Writer) error) error {
-	tmp, err := os.CreateTemp(filepath.Dir(dest), ".tmuxde-download-*")
+	dir := filepath.Dir(dest)
+	removeStaleTemps(dir, time.Now())
+	tmp, err := os.CreateTemp(dir, tempPattern)
 	if err != nil {
 		return err
 	}
@@ -98,4 +132,27 @@ func writeFile(dest string, fill func(io.Writer) error) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), dest)
+}
+
+// removeStaleTemps removes the temporary files that a crash or a forced
+// quit left in dir during a save. They may hold plaintext. It removes only
+// regular files whose name tempName matches and that did not change for
+// staleTempAge, and never anything else. Errors are ignored, so the save
+// goes on.
+func removeStaleTemps(dir string, now time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !tempName.MatchString(e.Name()) || !e.Type().IsRegular() {
+			continue
+		}
+		// Info does not follow a link.
+		info, err := e.Info()
+		if err != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < staleTempAge {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, e.Name()))
+	}
 }
