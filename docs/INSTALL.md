@@ -102,19 +102,19 @@ TmuxDE caps sign in handshakes and connections in total, never per client addres
 
 ## First sign in and pairing
 
-Sign in with `AUTH_TOKEN`. The token opens the server, not its machines. Each browser pairs once with each machine, this server's own machine included.
+Sign in with `AUTH_TOKEN`. The token opens the server, not its machines. Each browser pairs once, with the server. Every agent of the server then accepts it.
 
 1. On the server host, as the user that runs TmuxDE, run `~/.local/bin/tmuxde pair`.
-2. In the browser, choose Pair this machine and enter the `Code:` line. A code works once, for 10 minutes.
+2. In the browser, choose Pair with the server and enter the `Code:` line. A code works once, for 10 minutes.
 3. Check that the fingerprint in the dialog matches the `Fingerprint:` line, then choose It matches. The browser connects only after that.
 
-Pair remote machines the same way, with `tmuxde pair` on each agent host. A browser that is paired already can add a new one to every machine with one code: Settings, then Devices, then Add device. `tmuxde devices list` and `tmuxde devices revoke <id>` manage paired devices on each host. See [security model](SECURITY-MODEL.md) for keys, revocation and recovery.
+Remote machines need no pairing of their own. The server shares its paired devices with every agent and gives the browser each agent's node key. A browser that is paired already can add a new one with one code: Settings, then Devices, then Add device. `tmuxde devices list` and `tmuxde devices revoke <id>` on the server host manage paired devices. See [security model](SECURITY-MODEL.md) for keys, revocation and recovery.
 
 ## Docker
 
-Server and agent share the `tmuxde` image. Keep the home folder on a volume, for example `-v tmuxde-home:/home/tmuxde`. It holds the config folder with the node key, paired devices, hub key and machine registry. Without it a recreated container makes a new node key and forgets its devices, so every browser shows Key changed and must pair again. Mount the home folder, not the config folder below it: Docker creates a missing mount point owned by root, and the server cannot write there.
+Server and agent share the `tmuxde` image. Keep the home folder on a volume, for example `-v tmuxde-home:/home/tmuxde`. On the server it holds the config folder with the node key, paired devices, hub key and machine registry. Without it a recreated server container makes a new node key and forgets its devices, so every browser shows Key changed and must pair again. A recreated agent container makes a new node key, and the server refuses it until `tmuxde machine forget-key <id>`. Mount the home folder, not the config folder below it: Docker creates a missing mount point owned by root, and the server cannot write there.
 
-Pair through the running container:
+Pair through the running server container:
 
 ```bash
 docker exec <container> tmuxde pair
@@ -177,7 +177,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now tmuxde-agent.service
 ```
 
-Then pair each browser with the agent: run `tmuxde pair` on the agent host as the user that runs the agent.
+The agent needs no pairing. On its first connect the server pins its node key, and browsers paired with the server open it. The agent logs its `node key` fingerprint at start. Check that `tmuxde machine list` on the server shows the same one. After a reinstall or a new config folder the agent has a new key, and the server refuses it until you run `tmuxde machine forget-key <id>` on the server.
 
 The release with wire version 2 changes how agents connect. Upgrade server and agents together by hand, then give each agent a new credential from `tmuxde machine rotate MACHINE_ID`. In-app update refuses this step. An agent with an old token logs that it needs a new credential. See [upgrade notes](UPDATES.md#upgrade-notes).
 

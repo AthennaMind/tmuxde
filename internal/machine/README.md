@@ -78,9 +78,8 @@ both for its local machine too.
 ## Pairing
 
 Browsers reach every machine through sealed frames, end to end. The server
-copies them and cannot read them. Each browser pairs once with each machine,
-the server's local machine included. On that machine, as the user that runs
-the agent or server, run:
+copies them and cannot read them. Each browser pairs once, with the server.
+On the server host, as the user that runs the server, run:
 
 ```sh
 tmuxde pair
@@ -88,11 +87,26 @@ tmuxde pair
 
 Enter the code in the pairing dialog within 10 minutes. Check that the dialog
 shows the same fingerprint. `tmuxde devices list` shows paired devices.
-`tmuxde devices revoke <id>` removes one and closes its connections within
-seconds. Node key and devices live in `TMUXDE_CONFIG_DIR`. In Docker, run
-`docker exec <container> tmuxde pair`. See
-[security model](../../docs/SECURITY-MODEL.md) for invites, key changes and
-recovery.
+`tmuxde devices revoke <id>` removes one and closes its connections on the
+server and every agent within seconds. `pair` and `devices` refuse a config
+dir without `hub-key`, such as an agent's. In Docker, run
+`docker exec <container> tmuxde pair`.
+
+Agents do not pair. The server sends each agent the devices paired with it
+over the sealed control link, and the agent trusts those and no others. It
+keeps them in memory only. A pairing, rename or revoke in the browser reaches
+agents at once. One on the command line waits for the next read of
+`devices.json`, about 2 seconds. The server pins each agent's node key in
+`machines.json` on its first connect and gives it to paired browsers. A
+changed node key is refused until `tmuxde machine forget-key MACHINE_ID`.
+`tmuxde machine rotate MACHINE_ID` forgets the pin too. A connected agent
+whose pin is forgotten is disconnected within seconds, then reconnects and
+pins its key again. At most 256 machines can be enabled, since browsers
+learn at most 256 node keys. With
+`TMUXDE_LOCAL_NODE=false` the server still runs its local endpoint for
+pairing, hidden from the machine list. A compromised server compromises
+every machine. See [security model](../../docs/SECURITY-MODEL.md) for key
+changes and recovery.
 
 Server and agents must use the same protocol version. The server refuses an
 older agent with a close reason in the agent log. This release changes the
@@ -102,16 +116,17 @@ credential with `tmuxde machine rotate MACHINE_ID`. In-app update refuses it.
 ## Control link
 
 Upgrades on `/_agent` and `/_agent/stream` carry no bearer. The agent runs the
-control handshake on channel C with the pinned hub key, then sends its token
-and hello in the first sealed frame. The hub checks the token and answers with
-the welcome. Stream invitations are sealed too. A stream upgrade carries only
-its single use ticket. Node streams carry channel N frames as they are. Update
-streams are sealed with keys from the control link and the ticket. See
-`ui/src/protocol/PROTOCOL.md`, Agent protocol version 2.
+control handshake on channel C with the pinned hub key, then sends its token,
+node key and hello in the first sealed frame. The hub checks the token, pins
+or checks the node key and answers with the welcome, then the device list.
+Stream invitations and later device lists are sealed too. A stream upgrade
+carries only its single use ticket. Node streams carry channel N frames as
+they are. Update streams are sealed with keys from the control link and the
+ticket. See `ui/src/protocol/PROTOCOL.md`, Agent protocol version 2.
 
-The agent log names why a server refused it: hub key mismatch, rejected token,
-other protocol or busy hub. After a refusal it waits 30 seconds before the
-next try. The handshake must finish within 3 seconds from the upgrade, on
+The agent log names why a server refused it: hub key mismatch, rejected
+token, changed or shared node key, other protocol or busy hub. After a
+refusal it waits 30 seconds before the next try. The handshake must finish within 3 seconds from the upgrade, on
 both ends. At most 64 handshakes wait at once. One more gets HTTP 503 before
 the upgrade, and the agent tries again later. A failed handshake gives back
 its slot before the close. No limit keys on the agent address, so one client

@@ -101,16 +101,17 @@ Native `tmuxde` archives target Linux, macOS, FreeBSD, OpenBSD and NetBSD on amd
 TmuxDE seals every message between your browser and a machine itself, inside the WebSocket and independent of TLS. Proxies, TLS terminators and logs carry ciphertext only.
 
 - Key exchange mixes X25519 and ML-KEM-768, so recorded traffic stays safe from a later quantum computer. Messages use AES-256-GCM.
-- Each browser has its own device key and each machine its own node key. A browser pairs once with each machine through a one time code from `tmuxde pair`, then checks the machine's fingerprint. Revoke a lost browser per machine, or add a new one to every machine with one invite code.
+- Each browser has its own device key and each machine its own node key. A browser pairs once, with the server, through a one time code from `tmuxde pair`, then checks the server's fingerprint. Every agent then trusts that browser, and the browser learns each agent's node key from the server. Revoke a lost browser once on the server, or add a new one with one code.
 - Terminals, files and Git travel end to end between the paired browser and the machine. For remote machines the server copies those frames and cannot read them. File downloads are sealed too: the server sees a random file ID and ciphertext, never the path, name or content.
 - The browser proves `AUTH_TOKEN` inside a handshake and never sends it. A stolen token opens the server, not a machine. The token needs at least 32 random characters, since whoever answers that handshake in the server's place can test guesses offline. Use `openssl rand -hex 32`.
-- Agents check the server's key before they send their own token, and only inside a sealed link.
+- Agents check the server's key before they send their own token, and only inside a sealed link. The server pins each agent's node key, so a stolen agent token cannot pose as that machine to browsers.
 
 The server still sees your settings, the machine list with hostnames and versions, which machine a browser opens, and the timing and sizes of messages and files.
 
 Know the limits:
 
 - The server serves the UI. Whoever controls the server, or the proxy in front of it, can serve changed JavaScript that reads what the page sees. The desktop app loads the same UI.
+- Agents trust the devices paired with the server, and browsers trust the agent keys the server lists. A compromised server compromises every machine.
 - The server's own machine runs inside the server process. That process sees its plaintext, even though proxies and logs do not.
 - Dictation goes to the speech service through the server, which decrypts the audio by design.
 - Metadata is not hidden.

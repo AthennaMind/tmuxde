@@ -79,7 +79,7 @@ plutil -lint "$HOME/Library/LaunchAgents/dev.tmuxde.agent.plist"
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.tmuxde.agent.plist"
 ```
 
-Sign in to TmuxDE server. Mac appears in machines sidebar. Pair each browser with it: run `~/.local/bin/tmuxde pair` in Terminal on the Mac, choose Pair this machine in the browser and enter the code. `AbandonProcessGroup` disables launchd cleanup of remaining processes in agent's process group, so restarting agent can leave tmux running. See [Apple's plist reference](https://github.com/apple-oss-distributions/launchd/blob/main/man/launchd.plist.5).
+Sign in to TmuxDE server. Mac appears in machines sidebar. Mac needs no pairing: browsers paired with the server open it. Server pins Mac's node key on first connect. Agent log shows that key's fingerprint as `node key`; `tmuxde machine list` on the server shows the pinned one. After a new config folder on the Mac, run `tmuxde machine forget-key MACHINE_ID` on the server. `AbandonProcessGroup` disables launchd cleanup of remaining processes in agent's process group, so restarting agent can leave tmux running. See [Apple's plist reference](https://github.com/apple-oss-distributions/launchd/blob/main/man/launchd.plist.5).
 
 ## Logs and restart
 

@@ -28,25 +28,26 @@ docker compose logs -f
 
 ## Pairing
 
-Every browser pairs once with each dev machine: the server's own machine, Dev Alpha and Dev Beta. Print a code for each:
+Every browser pairs once, with `server-dev`. Dev Alpha and Dev Beta then accept it too, since agents trust the devices paired with the server. Print a code:
 
 ```bash
 make dev-pair
 ```
 
-Choose Pair this machine in the browser and enter the code of that machine. Each code works once, for 10 minutes. The fingerprint in the dialog must match the one beside the code.
+Choose Pair with the server in the browser and enter the code. It works once, for 10 minutes. The fingerprint in the dialog must match the one beside the code. The browser then reads the node keys of both agents from the server and opens them.
 
 Dev keys live in ignored `.local/dev`:
 
-- `.local/dev/server`: node key, hub key, paired devices, pairing codes and machine registry of `server-dev`.
-- `.local/dev/agents/alpha` and `.local/dev/agents/beta`: node key, paired devices, pairing codes and the credential line of each agent.
+- `.local/dev/server`: node key, hub key, paired devices, pairing codes and machine registry of `server-dev`. The registry pins the node key of each agent.
+- `.local/dev/agents/alpha` and `.local/dev/agents/beta`: node key and the credential line of each agent. Agents keep no devices. A `devices.json` or `pairing.json` left there from an older build is unused.
 - The browser keeps its device key and machine pins in IndexedDB of `localhost:24200`.
 
 Reset:
 
-- One device: `docker compose exec -T server-dev go run ./cmd/tmuxde devices list`, then `devices revoke <id>`. Same in `agent-alpha` or `agent-beta`.
-- One machine's keys: stop its service, delete `node-key`, `devices.json` and `pairing.json` in its folder, start it again. Browsers then show Key changed. Choose Forget pinned key and pair again.
-- Agent credentials: delete `agent-token` in the agent folder and run `docker compose restart agent-alpha agent-beta`. Start up writes a new credential and keeps the machine ID. After a new server `hub-key`, restart `server-dev` first, then do this for both agents.
+- One device: `docker compose exec -T server-dev go run ./cmd/tmuxde devices list`, then `devices revoke <id>`. Both agents drop it within seconds. `pair` and `devices` refuse to run in `agent-alpha` or `agent-beta`.
+- Server keys: stop `server-dev`, delete `node-key`, `devices.json` and `pairing.json` in `.local/dev/server`, start it again. Browsers then show Key changed for the server. Choose Forget pinned key and pair again.
+- An agent's node key: stop the agent, delete `node-key` in its folder, start it again. The server refuses the new key and the agent log says so. Run `docker compose exec -T server-dev go run ./cmd/tmuxde machine list` for the machine ID, then `machine forget-key <id>`. The agent pins its new key on its next try, within 30 seconds.
+- Agent credentials: delete `agent-token` in the agent folder and run `docker compose restart agent-alpha agent-beta`. Start up writes a new credential and keeps the machine ID. That rotate also forgets the pinned node key, and the agent pins it again on connect. After a new server `hub-key`, restart `server-dev` first, then do this for both agents.
 - The browser: Settings, then Connection, then Forget this device. Or clear the site data of `localhost:24200`.
 
 ## Linting and testing

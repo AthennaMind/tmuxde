@@ -169,16 +169,17 @@ answered by the sealed endpoint in arrival order.
 
 ### Devices
 
-The sealed endpoint of the node answers these itself, on a device mode
-socket only. See [Device management](#device-management).
+Devices pair with the server only. Its sealed endpoint, machine `local`,
+answers these itself, on a device mode socket only. An agent answers each
+with `INVALID_MESSAGE`. See [Device management](#device-management).
 
 | Type | Fields | Description |
 | --- | --- | --- |
-| `device:list` | None | Devices paired with this machine |
+| `device:list` | None | Devices paired with the server |
 | `device:rename` | `id`, `name` | Rename a paired device |
-| `device:revoke` | `id` | Unpair a device and close its sockets |
-| `pair:create` | None | Make a pairing code on this machine |
-| `device:invite` | `codeId`, `psk` | Store an invite share as a pairing code |
+| `device:revoke` | `id` | Unpair a device and close its sockets on the server and every agent |
+| `pair:create` | None | Make a pairing code on the server |
+| `node-key:list` | None | Node keys of the agents. Only the server, machine `local`, answers. Agents answer `INVALID_MESSAGE` |
 
 ### Repository viewer
 
@@ -376,7 +377,7 @@ hub sends it and on N when the node sends it. Hub codes are
 | --- | --- | --- |
 | `device:listed` | `devices: DeviceInfo[]` | Answers `device:list`, `device:rename` and `device:revoke` |
 | `pair:created` | `code`, `expires` | Answers `pair:create` |
-| `device:invited` | `codeId`, `expires` | Answers `device:invite` |
+| `node-key:listed` | `keys: { machineId, name, publicKey }[]` | Answers `node-key:list`. One entry per agent whose node key the hub pinned, by machine ID, at most 256. `publicKey` is pk_A in standard base64, 1216 bytes. `local` is not listed. See [Agent node keys](#agent-node-keys) |
 
 ### Repository results
 
@@ -694,9 +695,9 @@ An alert payload is one byte. Its header seq is 0.
 | Value | Alert | Meaning |
 | --- | --- | --- |
 | 1 | `version` | Frame version not supported. Reload at most once per 60 s |
-| 2 | `unpaired` | The node has no paired device |
+| 2 | `unpaired` | The node has no paired device. An agent has none until the hub sends a list that is not empty |
 | 3 | `unknown-device` | Device ID unknown or sealed ID did not open |
-| 4 | `bad-code` | Pairing code unknown, expired, used or wrong. Sent only after the initiator confirm |
+| 4 | `bad-code` | Pairing code unknown, expired, used or wrong. Sent only after the initiator confirm. Every pair attempt on an agent ends with it |
 | 5 | `auth` | Hub confirm failed: wrong `AUTH_TOKEN` |
 | 6 | `node-key` | Hello names another node key: changed or interfered |
 | 7 | `handshake` | Malformed hello, decrypt failure or unknown mode |
@@ -804,18 +805,24 @@ Key update needs no message. Epoch `e = seq >> 16`. `ts_0` is `ts_i` or `ts_r`.
 
 ### Pairing
 
-`tmuxde pair` on the machine prints a code: `ID(4) ‖ secret(26)` in RFC 4648
+Devices pair with the server only, machine `local`. Every agent trusts the
+devices paired there, see [Agent protocol version 2](#agent-protocol-version-2).
+
+`tmuxde pair` on the server host prints a code: `ID(4) ‖ secret(26)` in RFC 4648
 base32, upper case, without padding, shown in groups of five. Input accepts
 lower case, spaces and hyphens. The 2 trailing bits of the secret must be 0.
 The code lives 10 minutes and works once. The node stores the code ID,
 `psk_pair`, expiry and creator in `pairing.json`, never the secret. Five
-hellos without a valid confirm burn the code.
+hellos without a valid confirm burn the code. `tmuxde pair` and
+`tmuxde devices` refuse a config dir without `hub-key`: an agent's, or a
+server's before its first start.
 
 A hello whose code ID is unknown, expired or burned gets a decoy reply: the
 same reply under a random PSK. The confirm then fails with alert `bad-code`,
 as for a wrong secret, so no frame tells a live code ID from another. Decoy
 attempts count nowhere. No node-wide failure limit exists, so unknown IDs
-never block a live code.
+never block a live code. An agent holds no codes and gives every pair hello
+the decoy reply, so pairing with an agent always ends with `bad-code`.
 
 After both pair mode confirms, JSON messages inside N, from seq 1:
 
@@ -835,11 +842,11 @@ After both pair mode confirms, JSON messages inside N, from seq 1:
 
 The compare step closes only through It matches or It does not match.
 It matches checks for a pin conflict again, pins pk_A and reconnects the
-machine's sockets. It does not match pins nothing and sends nothing to the
-node. The node still lists the new device, so the browser shows its own
-device ID and tells the user to run `tmuxde devices list` and
-`tmuxde devices revoke <id>` on the machine. Invite join has no compare
-step and pins each machine at once, see [Invites](#invites).
+server's sockets. The browser then syncs the agent node keys, see
+[Agent node keys](#agent-node-keys). It does not match pins nothing and
+sends nothing to the node. The node still lists the new device, so the
+browser shows its own device ID and tells the user to run
+`tmuxde devices list` and `tmuxde devices revoke <id>` on the server host.
 
 The node burns the code before it stores the device, so a code pairs one
 device at most. A `pair:device` that does not parse, or names an invalid
@@ -851,8 +858,9 @@ pairing socket. `ui/src/features/e2ee/pairing.ts` and
 `internal/node/sealed` define them.
 
 Machine IDs are in no AAD or label. Node identity is `fp(pk_A)`. A browser
-refuses one `fp(pk_A)` pinned under two machine IDs. A pinned key that changes
-is a hard stop until the device pairs again.
+refuses one `fp(pk_A)` pinned under two machine IDs. A server key that
+changes is a hard stop until the device pairs again. An agent pin changes
+only through `node-key:listed` from the server.
 
 ### File chunks
 
@@ -1012,6 +1020,14 @@ features and, for agents that can update, `update`. Offline entries keep
 their ID and display name. No credentials appear in it. The UI reads it on
 the hub socket independently of the selected machine socket, also while
 every agent is offline.
+
+With `TMUXDE_LOCAL_NODE=false` the hub still runs the `local` endpoint for
+pairing, device management and `node-key:list`. `machines:list` leaves it
+out, and `machine=local` still reaches it. Its features list is empty, and
+every other node message there answers `HANDLER_ERROR`. The UI opens no
+workspace there. Once the list loads without `local`, it moves to the first
+online machine. While none is online, it opens no workspace socket and says
+that no machine is online.
 
 Downloads name their machine the same way, `local` included. See
 [Sealed file downloads](#sealed-file-downloads).
@@ -1235,35 +1251,47 @@ binary seal frame on channel C:
 1. The agent sends the control hello with `kid(pk_H)`. The hub answers with
    the reply and `tag_r`. The agent checks it, so it proves the pinned hub key,
    and sends its confirm, data seq 0.
-2. The agent sends data seq 1: `{"token":"<agent token>","protocol":2,"info":{...}}`.
-   Info carries hostname, platform, defaultPath, version and features.
-3. The hub checks the token hash against the registry. It assigns ID and name
-   from the registry and sends the welcome, data seq 0, as
+2. The agent sends data seq 1:
+   `{"token":"<agent token>","nodeKey":"<base64 of pk_A>","protocol":2,"info":{...}}`.
+   `nodeKey` is the agent's node key in standard base64, 1216 bytes. Info
+   carries hostname, platform, defaultPath, version and features.
+3. The hub checks the token hash against the registry, then the hello and
+   the node key pin, see [Node key pin](#node-key-pin). It assigns ID and
+   name from the registry and sends the welcome, data seq 0, as
    `{"protocol":2,"info":{...}}`.
-4. Invitations follow as sealed data. Only WebSocket ping/pong comes from the
-   agent after the hello. The hub probes liveness and revocation.
+4. The hub sends the first device list, data seq 1, before it registers the
+   link, so it precedes every invitation. Invitations and later device
+   lists follow as sealed data, see [Device lists](#device-lists). Only
+   WebSocket ping/pong comes from the agent after the hello. The hub probes
+   liveness and revocation.
 
 Until the token checks out the hub reads frames of at most 16 KiB plus 27
 bytes, and the whole exchange must finish within 3 seconds from the
-upgrade. The same bound holds on the agent side. At most 64 sockets wait in
-the handshake. One more gets HTTP 503 `Too many agent handshakes waiting`
-before the upgrade. A handshake that fails gives back its slot before the
-close, and the agent gets 250 ms to answer the close. No limit keys on the
-client address, so one client can still fill all 64 slots. A public server
-needs a reverse proxy in front that limits connections per client address
-on `/_agent`. Alerts come only before keys exist.
+upgrade. The same bound holds on the agent side until the welcome. At most
+64 sockets wait in the handshake. One more gets HTTP 503
+`Too many agent handshakes waiting` before the upgrade. A handshake that
+fails gives back its slot before the close, and the agent gets 250 ms to
+answer the close. No limit keys on the client address, so one client can
+still fill all 64 slots. A public server needs a reverse proxy in front that
+limits connections per client address on `/_agent`. Alerts come only before
+keys exist.
 
 | Close or alert | When |
 | --- | --- |
 | alert `node-key`, then 1008 `Handshake failed` | Hello names another hub key |
 | alert `version` or `handshake`, then 1008 `Handshake failed` | Other frame version, malformed hello |
 | 1008 `Handshake failed` | Confirm or first data frame does not open |
-| 1008 `Machine credential rejected` | Unknown, rotated or revoked token |
+| 1008 `Machine credential rejected` | Unknown, rotated or revoked token, also when the record was rotated or revoked during the handshake |
 | 1008 `Agent protocol N is not supported...` | JSON text hello of an older agent, or another protocol in the sealed hello |
 | 1003 `Binary frames only` | Other text frame |
-| 1008 `Invalid agent hello` | Hello info out of bounds |
+| 1008 `Invalid agent hello` | Hello info out of bounds, or a `nodeKey` that is not strict standard base64 of a valid node key |
+| 1008 `Node key changed. Run tmuxde machine forget-key <id> on the server` | The registry pins another node key for this machine |
+| 1008 `Node key in use by another machine` | The node key is the hub's own local endpoint key, or another machine that is not revoked pins it |
+| 1011 `Machine registry unavailable` | `machines.json` or the local node key cannot be read, or the pin cannot be written |
+| 1011 `Paired devices unavailable` | The device watch could not start |
 | 1008 `Replaced by a newer link for this machine` | Sent to the old link when a newer link for the same machine passed the token check |
-| 1001 `Hub shutting down` | The link registered while the hub shuts down |
+| 1001 `Hub shutting down` | The link finished its handshake or registered while the hub shuts down |
+| 1013 `Node key pin changed on the server` | A live link whose record now pins another key or none, after `forget-key` or a pin by another link. Not a refusal: the agent reconnects with its usual backoff |
 
 A newer link whose token checks out replaces the live one of its machine in
 one step: the welcome goes out first, then the old link's context ends and
@@ -1276,8 +1304,8 @@ agent gets back in at once. When the warning repeats, two agents share one
 credential or a stolen one is in use: run `tmuxde machine rotate` for that
 machine.
 
-The agent logs the cause and backs off. After a hub key, token or protocol
-refusal it waits 30 seconds.
+The agent logs the cause and backs off. After a hub key, token, protocol or
+node key refusal it waits 30 seconds.
 
 Hub requests dedicated outbound stream with a sealed invitation
 `{"ticket":"<64 hex characters>","kind":"node"}`, or kind `file` or `update`.
@@ -1290,8 +1318,10 @@ fresh pending tickets. Credentials never appear in query strings.
 Node stream carries channel N frames of one browser socket as they are, one per
 binary frame, in both directions. The agent runs the same sealed endpoint in
 front of its node as the hub runs for the local machine, with its own node key
-and paired devices in its config dir. Hub owned types never travel there, and
-a browser closes a socket that gets one on N.
+from its config dir and the devices from the last device list, see
+[Device lists](#device-lists). It never pairs, and it answers device
+management messages and `node-key:list` with `INVALID_MESSAGE`. Hub owned
+types never travel there, and a browser closes a socket that gets one on N.
 Closing stream releases its local node context without killing tmux sessions.
 Every browser gets separate context and attach client.
 
@@ -1308,12 +1338,82 @@ after any status but 0, or after a request out of range. No path, name,
 key or plaintext crosses the agent link. Stream close releases the
 reader, not the file ID. The hub never buffers a whole file.
 
-Control frame limit is 16 KiB plus 27 bytes. Stream frame limit is 2 MiB plus
-27 bytes. Each machine has 64
-pending/active streams. Write and stream establishment timeouts are 15 seconds.
-Agent reconnects with bounded backoff and jitter. Input and mutations are never
+The hub reads control frames of at most 16 KiB plus 27 bytes for the whole
+link. The agent reads that much until the welcome, then up to 2 MiB plus 27
+bytes, so a list of 256 devices fits. Stream frame limit is 2 MiB plus 27
+bytes. Each machine has 64 pending/active streams. Write and stream
+establishment timeouts are 15 seconds. Agent reconnects with bounded
+backoff and jitter. Input and mutations are never
 replayed. Link failure closes all data streams and browser attachment sockets;
 UI reconnects with fresh session inventory and attachment.
+
+### Node key pin
+
+`Record` in `machines.json` has `nodeKey`, the agent's pk_A in standard
+base64, left out when empty. The hub checks the hello's `nodeKey` after the
+token and before the welcome, under the same `machines.lock` flock and
+atomic rename that `tmuxde machine` uses:
+
+- A record rotated or revoked since the token check refuses with
+  `Machine credential rejected`.
+- A pin that differs refuses with `Node key changed. Run tmuxde machine forget-key <id> on the server`.
+- A key equal to the hub's own local endpoint key, or to the pin of another
+  record that is not revoked, refuses with `Node key in use by another machine`.
+  A revoked record never links again, and rotate, the only way back, clears
+  its pin.
+- A record without a pin pins the key. The same key passes.
+
+The agent treats both node key closes as refusals: an error log and the
+30 second wait. `tmuxde machine forget-key <id>` clears only the pin.
+`tmuxde machine rotate <id>` clears it too. The token check compares ID,
+revoked state and token hash only. The link check every 2 seconds also
+compares the record's pin with the key the link pinned. A difference ends
+the link with 1013 `Node key pin changed on the server`, and the reconnect
+pins again. `tmuxde machine list` prints the pin's fingerprint, `unpinned`
+or `invalid`. At most 256 machines can be enabled, the most one
+`node-key:listed` carries. `machine add`, and `machine rotate` of a revoked
+machine, refuse past that.
+
+The hub lists the pins for paired browsers through `node-key:list` on its
+local endpoint, see [Agent node keys](#agent-node-keys).
+
+### Device lists
+
+Every agent trusts the devices paired with the server and no others. After
+the welcome, a hub message is either an invitation or a device list:
+
+```json
+{"ticket":"<64 hex characters>","kind":"node"}
+{"kind":"devices","devices":[{"id":"<32 lower hex>","publicKey":"<base64 of pk_D>"}]}
+```
+
+- The hub reads `devices.json` of its config dir. The watch starts with the
+  first link, reads once right away, then every 2 seconds until the hub
+  closes. A pairing, rename or revoke on the local endpoint makes it read at
+  once, so browser changes reach agents without the wait. Command line
+  changes wait for the poll. A changed list goes to every link. A list
+  carries ID and key only, so a rename sends nothing.
+- A `devices.json` with more than 256 devices counts as a failed read here.
+  The local endpoint keeps reading it, so `tmuxde devices revoke` still
+  works.
+- One failed read sends nothing. Two failed reads in a row send an empty
+  list, so agents trust no device until a read works. A first read that
+  fails starts with an empty list.
+- The first list goes out right after the welcome, before the link is
+  registered. A change during that step still reaches the link: each link
+  keeps the version it sent and compares it when its push starts.
+- The agent checks each list: `devices` is an array, not null, with no
+  `ticket` beside it and at most 256 entries. Each `publicKey` is strict
+  standard base64 of a 1216 byte key that parses, and each `id` equals
+  `device_id(pk_D)`. No ID repeats. A bad list ends the link.
+- An invitation with `devices` ends the link too.
+- The agent's sealed endpoint trusts exactly the last list. Its handshakes,
+  its device check at the confirm and its revocation sweep read it. A
+  device dropped from the list loses its sockets at the next sweep, within
+  about 2 seconds.
+- The agent keeps the list in memory only. It empties the list when the
+  link ends, after every stream stopped. The next link gets a fresh list
+  before any invitation.
 
 ### Global terminal history search
 
@@ -1582,13 +1682,14 @@ uncertain results. Partial folder operations are possible.
 
 ## Device management
 
-A paired device manages the devices of one machine with five client
-messages on channel N. The sealed endpoint of the node,
+Devices pair with the server only. A paired device manages the server's
+devices with four client messages on channel N, and reads the node keys of
+the agents with a fifth. The server's sealed endpoint, machine `local`, in
 `internal/node/sealed`, answers them itself. They never reach the inner
-node, since they act on the trust store and on the identity of the calling
-device. They work only on a device mode socket, on agents and on the local
-machine alike. Schemas: `devices.ts` and the unions. Go:
-`internal/protocol/device.go`, `client/device.go` and `server/device.go`.
+node, since they act on the trust store, the machine registry and the
+identity of the calling device. They work only on a device mode socket.
+Schemas: `devices.ts` and the unions. Go: `internal/protocol/device.go`,
+`client/device.go` and `server/device.go`.
 
 | Type | From | Fields | Answer |
 | --- | --- | --- | --- |
@@ -1596,10 +1697,10 @@ machine alike. Schemas: `devices.ts` and the unions. Go:
 | `device:rename` | browser | `id`, `name` | `device:listed` |
 | `device:revoke` | browser | `id` | `device:listed`, then the revoked device's sockets close |
 | `pair:create` | browser | None | `pair:created` |
-| `device:invite` | browser | `codeId`, `psk` | `device:invited` |
+| `node-key:list` | browser | None | `node-key:listed` |
 | `device:listed` | node | `devices: DeviceInfo[]`, at most 256 | |
 | `pair:created` | node | `code`, `expires` | |
-| `device:invited` | node | `codeId`, `expires` | |
+| `node-key:listed` | node | `keys: NodeKeyInfo[]`, at most 256 | |
 
 ```typescript
 type DeviceInfo = {
@@ -1609,99 +1710,128 @@ type DeviceInfo = {
   addedBy: string; // at most 256, such as "code AB2C by cli"
   current: boolean; // the device that asked
 };
+
+type NodeKeyInfo = {
+  machineId: string; // a machine ID, never "local"
+  name: string;      // 1 to 128 UTF-16 units, the registry name
+  publicKey: string; // pk_A in standard base64, 1624 characters
+};
 ```
 
 - `id` is a device ID. `name` in `device:rename` is 1 to 64 characters
   of valid UTF-8 without control characters and without the bidi controls
   U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Right to
   left letters are allowed. The node trims it and refuses a blank one. The
-  same rule holds for `pair:device` and invite joins, and the browser checks
-  it before it opens a socket.
+  same rule holds for `pair:device`, and the browser checks it before it
+  opens a socket.
 - `code` is a full pairing code as `tmuxde pair` prints it, six groups of
   five. It holds the secret. Go logs leave it out. `expires` is RFC 3339.
-- `codeId` is four base32 characters. `psk` is psk_pair for this machine,
-  standard base64 of 32 bytes. Go logs leave it out.
+- `publicKey` in `NodeKeyInfo` decodes to 1216 bytes, so it ends in `A`,
+  `Q`, `g` or `w` and then `==`. No `machineId` repeats in one answer.
 
 Rules:
 
-- The answer to `device:revoke` goes out before any socket closes. The node
-  then closes every socket of the revoked device at once, not at the next
-  device poll. Work the node took from those sockets but has not started
-  never runs. A device may revoke itself. Its own socket closes right after
-  the answer.
+- The answer to `device:revoke` goes out before any socket closes. The
+  server then closes every socket of the revoked device at once, not at
+  the next device poll. Work the node took from those sockets but has not
+  started never runs. A device may revoke itself. Its own socket closes
+  right after the answer. Agents drop the device with the next device
+  list, see [Device lists](#device-lists).
 - `pair:create` stores a normal code with creator `device <id>`. A device
   paired with it gets `addedBy` `code <codeId> by device <id>`.
-- `device:invite` stores a normal code from the code ID and psk_pair: 10
-  minutes, single use, five failed attempts burn it. Its creator is
-  `invite from device <id>`. The node never sees the invite secret. The
-  same invite sent again answers with the stored code and changes nothing,
-  so a retry after a lost answer is safe.
-- Both count against the node limits of `tmuxde pair`: 10 live codes and 20
-  new codes in 10 minutes. Codes from devices stop one short of each, at 9
-  live codes and 19 new codes, so `tmuxde pair` can always make a code. Past
-  that the answer is `BUSY`.
+- Codes count against the node limits of `tmuxde pair`: 10 live codes and
+  20 new codes in 10 minutes. Codes from devices stop one short of each,
+  at 9 live codes and 19 new codes, so `tmuxde pair` can always make a
+  code. Past that the answer is `BUSY`.
 - All paired devices are equal. Any device may rename or revoke any other,
-  the last one included, and make codes and invites. A revoke does not
-  cascade: devices added by the revoked one stay paired. `addedBy` records
-  the chain.
-- The node log names the acting device for every rename, revoke, code and
-  invite.
+  the last one included, and make codes. A revoke does not cascade:
+  devices added by the revoked one stay paired. `addedBy` records the
+  chain.
+- The node log names the acting device for every rename, revoke and code.
+- An agent's endpoint answers `device:list`, `device:rename`,
+  `device:revoke` and `pair:create` with `INVALID_MESSAGE` and the text
+  "Devices pair with the server. This machine trusts the devices paired
+  there." It answers `node-key:list` with `INVALID_MESSAGE` too. Only the
+  server's endpoint reads the pinned keys.
 
 Errors come as `error` on N:
 
 | Code | When |
 | --- | --- |
-| `DEVICE_NOT_FOUND` | Rename or revoke of an ID the machine does not list |
+| `DEVICE_NOT_FOUND` | Rename or revoke of an ID the server does not list |
 | `INVALID_NAME` | Rename to a blank name |
-| `BUSY` | A code or invite past the node limits |
-| `CODE_IN_USE` | An invite whose code ID a live code holds with another PSK |
-| `HANDLER_ERROR` | The trust store could not be read or written. Fixed text |
-| `INVALID_MESSAGE` | The message fails its schema |
+| `BUSY` | A code past the node limits |
+| `HANDLER_ERROR` | The trust store or the machine registry could not be read or written. Fixed text |
+| `INVALID_MESSAGE` | The message fails its schema, or an agent got one of these messages |
 
 `error` has no request ID. The browser runs device management on its own
-socket per machine, `ui/src/features/e2ee/deviceLink.ts`, apart from the
-workspace sockets, and sends one request at a time. The next answer or
-error belongs to the request in flight. A request whose socket drops
-rejects and never goes out again. A timeout drops the socket, so a late
-answer reaches no later request. The next request opens a new socket.
+socket, `ui/src/features/e2ee/deviceLink.ts`, apart from the workspace
+sockets, and sends one request at a time. Every flow opens it to `local`.
+The next answer or error belongs to the request in flight. A request whose
+socket drops rejects and never goes out again. A timeout drops the socket,
+so a late answer reaches no later request. The next request opens a new
+socket.
 
-### Invites
+### Agent node keys
 
-An invite adds a new browser to every machine of a trusted browser with one
-code. `ui/src/features/e2ee/invite.ts` implements it.
+`node-key:listed` holds the node key the hub pinned for each registered
+agent that is not revoked, see [Node key pin](#node-key-pin), ordered by
+machine ID. It leaves out `local`, an entry that would fail the wire
+checks, such as one edited by hand, and any machine ID that appears twice
+in `machines.json`. The answer travels on N in device mode, so it is as
+trusted as the server's pinned node key and this device's key.
+`AUTH_TOKEN` alone cannot fake it.
 
-1. The trusted browser makes a code ID, four base32 characters, and a
-   secret K of 16 random bytes. It shows them as one code in the pair code
-   format.
-2. For each paired online machine m it derives
-   `secret_m = HKDF-SHA256(ikm = K, salt = "tmuxde v2 invite", info = UTF8(machine ID), 16)`
-   and `psk_m = HKDF(ikm = secret_m, salt = "tmuxde v2 pair psk", info = code_id, 32)`,
-   the normal psk_pair of `(code_id, secret_m)`. It sends `device:invite`
-   with the code ID and `base64(psk_m)`.
-3. The new browser signs in, reads the machine list with `machines:list`
-   on H, derives `psk_m` for each online machine and pairs in pair mode
-   with the code ID and `psk_m`. Pairing then runs as with any code.
+`ui/src/features/e2ee/nodeKeySync.ts` copies it into the browser's pins:
 
-K stays on the two browsers. A machine learns only its own `psk_m`, so it
-cannot pair a device with another machine. Machine IDs are the hub's, and
-`local` for the server's own node. Offline or failed machines show a retry
-while the invite works. Nothing runs again on its own. Machines without an
-invite answer the new browser with the alert `bad-code`.
+- It needs a pin for `local`. Without one it asks nothing.
+- It opens a device link to `local`, sends `node-key:list` and closes the
+  link. When the server cannot be asked, no pin changes.
+- Pins of agents the server no longer lists go first.
+- A new agent gets its key pinned. An agent whose pin holds another key
+  gets the old pin forgotten and the new key pinned, only after the
+  conflict check passes. The same key changes nothing.
+- A key another machine's pin holds is skipped. That agent keeps its old
+  pin and is marked `key-changed`. Skipped keys try again while other pins
+  land in the same sync, so a key that moved from one agent to another
+  still lands.
+- The pin of `local` comes from pairing only. The sync never changes it.
+- Each changed pin reconnects that machine's sockets.
+- Single flight: calls while a sync runs share one more sync after it,
+  since the running one may have read the list before the change that
+  asked.
 
-Vector, K = `000102030405060708090a0b0c0d0e0f`, code ID `QR7T`:
+`ui/src/features/e2ee/serverTrust.ts` decides when to sync:
 
-| Machine ID | secret_m | psk_m |
-| --- | --- | --- |
-| `local` | `7043426f1354b1f7b19b4d160c89861e` | `5f5e988de868217e599293472bdaba86e6a076d856b60424640b8f0ab5af67f6` |
-| `alpha` | `7bebd7b1a32d4cc9854706ac34f41bcd` | `3bbd1cb7ca7557588696fb95b7f80d69a5bb78b49613f536e6bb81ce3953894e` |
+- A confirmed server pairing always syncs, then reconnects agents stopped
+  as `unpaired` or `unknown-device`.
+- An online agent in the machine list without a pin, and an agent that
+  reports `unpaired`, `unknown-device` or `key-changed`, sync at most once
+  per 30 seconds per machine. A pin change or a retry the browser made
+  itself is not a report. The sync opens a socket to `local`, so it also
+  learns whether the server still knows this browser. That matters while
+  the machine list hides `local`.
+- The server shares a new device with its agents a moment after pairing.
+  While the server is paired, an agent that reports `unpaired` or
+  `unknown-device` is retried with the same pin after 1, 3 and 8 seconds,
+  at most one series per agent per 30 seconds. Trust stays as it is while
+  a retry runs. After the series the agent shows that the server has not
+  shared this browser yet, with Try again. Try again syncs, then
+  reconnects.
 
-Vitest and the Go sealed tests check it.
+An agent `key-changed` after a sync that returned the same key means path
+interference. The trust screen says so and shows the pinned key. It has no
+forget button: agent keys change only through the server. Only a sync
+asked for after the report counts. The report takes back what earlier
+syncs said about that agent.
 
 ### Forget this device
 
 Sign out keeps the device key and pins. "Forget this device" in settings
-asks each online paired machine to revoke this device with `device:revoke`
-and its own ID, then deletes the device key and every pin, then signs out.
-The keys go even when a machine was offline or failed. Such a machine keeps
-an entry no key can use. The browser names those machines and the device
-ID for `tmuxde devices revoke` before it signs out.
+asks the server once to revoke this device with `device:revoke` and its own
+ID, then deletes the device key and every pin, then signs out. The server
+tells every agent with its next device list. A server that does not know
+the device, `DEVICE_NOT_FOUND` or the alerts `unpaired` and
+`unknown-device`, counts as removed. The keys go even when the revoke
+failed. The server then keeps an entry no key can use, and the browser
+names the device ID for `tmuxde devices revoke` before it signs out.

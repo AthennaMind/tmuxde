@@ -10,7 +10,7 @@ Selected machine, session and pane define workspace context: folder, files, repo
 
 `desktop` is a separate Go module, binary `tmuxde-desktop`. It shows a server's UI in a native webview through Wails v3, macOS first. UI stays on the server. Links, downloads and saves cross a small message bridge that answers only the chosen server's main frame and the bundled start page. See [docs/DESKTOP.md](docs/DESKTOP.md).
 
-Wire version 2 seals every frame, see [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). Browser login proves `AUTH_TOKEN` through the sealed hub handshake on channel H; the token never crosses the wire. Every node, the local one included, serves only a paired device on channel N, end to end between device key and node key; the hub copies N frames unread. Agents use `tmuxde1.` credential lines that pin the hub key, on sealed channel C. Hosted broker with its pairing, accounts, billing and Node relay are gone. Remote machine support is active.
+Wire version 2 seals every frame, see [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). Browser login proves `AUTH_TOKEN` through the sealed hub handshake on channel H; the token never crosses the wire. Every node, the local one included, serves only a paired device on channel N, end to end between device key and node key; the hub copies N frames unread. Browsers pair once, with the server's own endpoint `local`; it runs even with `TMUXDE_LOCAL_NODE=false`. Agents never pair: the hub sends them the server's device list on C, and they keep it in memory. The hub pins each agent node key in `machines.json`, and paired browsers read those keys from `local` with `node-key:list`. A compromised server compromises every machine; that is accepted. Agents use `tmuxde1.` credential lines that pin the hub key, on sealed channel C. Hosted broker with its pairing, accounts, billing and Node relay are gone. Remote machine support is active.
 
 Closing browser or signing out leaves tmux running. Stopping or recreating dev containers ends their tmux processes. Agent workspaces inside containers are disposable.
 
@@ -22,14 +22,14 @@ Closing browser or signing out leaves tmux running. Stopping or recreating dev c
 | `internal/hub` | Hub handshake, WebSockets, hub requests on H, sealed `/file` and dictation |
 | `internal/machine` | Agent connections, registry, remote nodes and inventory |
 | `internal/node` | Local tmux, PTY, files, repositories and watchers |
-| `internal/node/sealed` | Sealed endpoint in front of every node: N handshakes, pairing, device management, sealed files |
+| `internal/node/sealed` | Sealed endpoint in front of every node: N handshakes, pairing and device management on the server, read only devices on agents, `node-key:list`, sealed files |
 | `internal/seal` | Wire crypto: X25519 plus ML-KEM-768, handshakes, records, file chunks |
-| `internal/trust` | Node key, hub key, `devices.json`, `pairing.json`, invites and credential lines |
+| `internal/trust` | Node key, hub key, `devices.json`, `pairing.json`, the in-memory agent device set and credential lines |
 | `internal/config` | Server and agent environment validation |
 | `internal/protocol` | Go wire types, registries and contract tests |
 | `ui/src/protocol` | Zod schemas, fixtures and `PROTOCOL.md` |
 | `ui/src/protocol/fixtures/seal` | Cross language seal vectors. Go writes them, both sides check them |
-| `ui/src/features/e2ee` | Browser crypto, keystore and pins, pairing, invites, devices and trust screens |
+| `ui/src/features/e2ee` | Browser crypto, keystore and pins, server pairing, agent node key sync, devices and trust screens |
 | `ui` | React, Vite, React Router, xterm.js and Zustand |
 | `ui/src/shared/ui/kit` | UI kit on Base UI: primitives, overlay recipe, `toast()`, README |
 | `ui/src/theme` | Design tokens (`tokens.css`), theme provider and theme setting |
@@ -66,7 +66,7 @@ Open `http://localhost:24200`. Agents connect to `http://server-dev:24200` with 
 
 Keep Compose flat: no includes, profiles, extra tooling services, per-file source binds or volume subpaths. Each service mounts `.:/workspace` read/write. Never mount host tmux or production sockets.
 
-UI dependencies use anonymous `node_modules` volume. Go cache, dev home and speech socket use named volumes. Hub registry, node and hub keys, paired devices and agent credentials live under ignored `.local/dev`. `make dev-pair` prints pairing codes for all three dev machines. Root `.env` holds token, host UID/GID and optional proxy hostname.
+UI dependencies use anonymous `node_modules` volume. Go cache, dev home and speech socket use named volumes. Hub registry, node and hub keys, paired devices and agent credentials live under ignored `.local/dev`. `make dev-pair` prints one pairing code for `server-dev`; both dev agents trust devices paired there. Root `.env` holds token, host UID/GID and optional proxy hostname.
 
 `dev.Dockerfile` owns development toolchains, including golangci-lint. `Dockerfile` owns production builds. Do not recreate `.docker` or setup scripts.
 
@@ -100,7 +100,7 @@ make race
 | `make build` | Linux `dist/tmuxde` with embedded UI |
 | `make desktop-check` | Desktop vet, lint and unit tests for macOS without cgo |
 | `make desktop-mac` | Desktop app bundle on a Mac host, ad hoc signed by default |
-| `make dev-pair` | Pairing codes for `server-dev`, `agent-alpha` and `agent-beta` |
+| `make dev-pair` | Pairing code for `server-dev`, trusted by both dev agents |
 
 `make check` does not build UI, run integration tests or check `desktop`. Use `GO_TEST_ARGS` or `UI_TEST_ARGS` to select tests:
 
@@ -119,6 +119,7 @@ Dependency changes run inside containers. Keep pnpm's five-day release delay, di
 - Keep remote file, repository and terminal operations scoped to their machine. Do not replay mutations after connection loss.
 - Preserve authentication, origin checks and credential redaction. Browser tokens and agent tokens are separate.
 - Wire: no plaintext or text frames, no fallback, no downgrade. Hub owned types travel on H and are listed on both sides; everything else travels on N. The hub never decodes channel N.
+- Device trust: devices pair with the server's `local` endpoint only. Agents keep no device list on disk and answer device messages with `INVALID_MESSAGE`. A browser learns agent node keys only from `node-key:listed` on `local`, never from H or the machine list.
 - Crypto lives in `internal/seal` and `ui/src/features/e2ee` only. A handshake, label, record or file chunk change updates `PROTOCOL.md`, both sides and the vectors together. Regenerate vectors with `TMUXDE_SEAL_VECTORS=write go test ./internal/seal -run TestVectors`, then run both suites.
 - Hub data travels as `hub:request` operations on H, not new HTTP routes. No URL carries a path, file name or token. `/file` carries only a short-lived ticket bound to one machine and one file ID. Trust files go through `internal/trust`; a damaged key file is never replaced.
 - Validate Go settings in `internal/config` or `internal/stt/config.go`; use Zod for TypeScript environment settings.
