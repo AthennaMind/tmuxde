@@ -54,6 +54,8 @@ export interface MachinePin {
 
 /** Storage under the keystore. Tests use the memory backend. */
 export interface KeystoreBackend {
+  /** Keys live in page memory only, so a reload loses them. */
+  readonly memory?: boolean;
   readDevice(): Promise<StoredDeviceKey | undefined>;
   /** Stores the key unless one exists. Returns the key that is stored. */
   addDevice(key: StoredDeviceKey): Promise<StoredDeviceKey>;
@@ -69,6 +71,7 @@ export function memoryBackend(): KeystoreBackend {
   let device: StoredDeviceKey | undefined;
   const pins = new Map<string, MachinePin>();
   return {
+    memory: true,
     readDevice: () => Promise.resolve(device),
     addDevice: (key) => {
       device ??= key;
@@ -244,13 +247,41 @@ function isDeviceKey(value: StoredDeviceKey | undefined): value is StoredDeviceK
   );
 }
 
+/**
+ * Asks the browser to keep this origin's storage under pressure, so an
+ * eviction does not orphan this device on its machines. Safari evicts
+ * after a week without a visit unless the site is persisted. Failures and
+ * refusals change nothing.
+ */
+function requestPersistence(): void {
+  try {
+    const storage = typeof navigator === "undefined" ? undefined : navigator.storage;
+    if (typeof storage?.persist !== "function") return;
+    storage.persist().catch(() => {});
+  } catch {
+    // Not offered here.
+  }
+}
+
+interface KeystoreOptions {
+  /** Runs once a new device key is stored. Defaults to navigator.storage.persist. */
+  persist?: () => void;
+}
+
 export class Keystore {
   readonly #backend: KeystoreBackend;
+  readonly #persist: () => void;
   #device: Promise<StoredDeviceKey> | undefined;
   readonly #pinWrites = new OrderedQueue();
 
-  constructor(backend: KeystoreBackend) {
+  constructor(backend: KeystoreBackend, options: KeystoreOptions = {}) {
     this.#backend = backend;
+    this.#persist = options.persist ?? requestPersistence;
+  }
+
+  /** Keys live in page memory only: a reload loses the device key and pins. */
+  get inMemory(): boolean {
+    return this.#backend.memory === true;
   }
 
   #stored(): Promise<StoredDeviceKey> {
@@ -258,8 +289,11 @@ export class Keystore {
       const existing = await this.#backend.readDevice();
       if (isDeviceKey(existing)) return existing;
       if (existing !== undefined) throw damaged();
-      const stored = await this.#backend.addDevice(await newDeviceKey());
+      const created = await newDeviceKey();
+      const stored = await this.#backend.addDevice(created);
       if (!isDeviceKey(stored)) throw damaged();
+      // Only the tab that stored the key asks, and only where it lasts.
+      if (stored === created && !this.inMemory) this.#persist();
       return stored;
     })().catch((error: unknown) => {
       this.#device = undefined;
@@ -380,7 +414,11 @@ export class Keystore {
 
 let shared: Keystore | undefined;
 
-/** The browser's keystore. Falls back to memory where IndexedDB is missing. */
+/**
+ * The browser's keystore. Falls back to memory where IndexedDB is missing.
+ * Then inMemory is true and the trust screens warn that a reload loses the
+ * keys.
+ */
 export function defaultKeystore(): Keystore {
   shared ??= new Keystore(typeof indexedDB === "undefined" ? memoryBackend() : indexedDbBackend());
   return shared;

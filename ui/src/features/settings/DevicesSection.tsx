@@ -26,6 +26,7 @@ import { describeDeviceError, pairedMachines } from "@/features/e2ee/devices";
 import type { FanOutTarget } from "@/features/e2ee/invite";
 import { defaultKeystore } from "@/features/e2ee/keystore";
 import { useTrustStore } from "@/features/e2ee/machineTrust";
+import { MemoryKeystoreNote } from "@/features/e2ee/MemoryKeystoreNote";
 import { SettingsSection, settingsHint, settingsName } from "./SettingsRows";
 
 /**
@@ -68,6 +69,7 @@ export function DevicesSection() {
         </Button>
       }
     >
+      <MemoryKeystoreNote className="m-3" />
       {targets === null ? (
         <div className="px-4 py-3">
           <Spinner label="Reading paired machines" />

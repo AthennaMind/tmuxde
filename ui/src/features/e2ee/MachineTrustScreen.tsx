@@ -5,6 +5,7 @@ import { fromHex } from "./bytes";
 import { defaultKeystore } from "./keystore";
 import { forgetMachinePin, resetDeviceKey, useMachineTrust } from "./machineTrust";
 import { openInviteDialog } from "./inviteDialogStore";
+import { MemoryKeystoreNote } from "./MemoryKeystoreNote";
 import { openPairDialog, type PairTarget } from "./pairDialogStore";
 import { UnsupportedScreen } from "./UnsupportedScreen";
 import { formatFingerprint } from "./xwing";
@@ -92,6 +93,7 @@ export function MachineTrustScreen({ target, onRetry, retrying = false }: Machin
     >
       <div className="m-auto flex w-full max-w-lg flex-col items-start gap-4 px-6 py-10">
         {body}
+        <MemoryKeystoreNote />
       </div>
     </section>
   );

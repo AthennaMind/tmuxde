@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SealError } from "./frame";
-import { Keystore, type StoredDeviceKey, memoryBackend } from "./keystore";
+import { type KeystoreBackend, Keystore, type StoredDeviceKey, memoryBackend } from "./keystore";
 import { fingerprint, generateKeyPair, publicKeyOf } from "./xwing";
 import { toHex } from "./bytes";
 
@@ -64,6 +64,62 @@ describe("device key", () => {
     expect((await keystore.deviceKey()).publicKey).toEqual(after);
     // Pins stay. Each machine asks for pairing again on its own.
     expect(await keystore.pin("alpha")).toBeDefined();
+  });
+});
+
+/** A memory backend that claims to last, as IndexedDB does. */
+function lastingBackend(): KeystoreBackend {
+  return { ...memoryBackend(), memory: false };
+}
+
+describe("storage persistence", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks once, when this keystore stores a new device key", async () => {
+    const persist = vi.fn();
+    const backend = lastingBackend();
+    const keystore = new Keystore(backend, { persist });
+    expect(keystore.inMemory).toBe(false);
+    await Promise.all([keystore.devicePublicKey(), keystore.deviceKey()]);
+    await keystore.devicePublicKey();
+    expect(persist).toHaveBeenCalledTimes(1);
+
+    // Another tab finds the key stored and does not ask.
+    const other = vi.fn();
+    await new Keystore(backend, { persist: other }).devicePublicKey();
+    expect(other).not.toHaveBeenCalled();
+
+    // A reset makes a new key, so it asks again.
+    await keystore.resetDevice();
+    await keystore.devicePublicKey();
+    expect(persist).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ask for keys held in memory, and says they are", async () => {
+    const persist = vi.fn();
+    const keystore = new Keystore(memoryBackend(), { persist });
+    expect(keystore.inMemory).toBe(true);
+    await keystore.devicePublicKey();
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("calls navigator.storage.persist by default and ignores its failures", async () => {
+    const persist = vi.fn(() => Promise.reject(new Error("denied")));
+    vi.stubGlobal("navigator", { storage: { persist } });
+    await new Keystore(lastingBackend()).devicePublicKey();
+    expect(persist).toHaveBeenCalledTimes(1);
+
+    // A browser without the API, or one that throws, still makes the key.
+    vi.stubGlobal("navigator", {});
+    await expect(new Keystore(lastingBackend()).devicePublicKey()).resolves.toHaveLength(1216);
+    vi.stubGlobal("navigator", {
+      get storage(): StorageManager {
+        throw new Error("blocked");
+      },
+    });
+    await expect(new Keystore(lastingBackend()).devicePublicKey()).resolves.toHaveLength(1216);
   });
 });
 
