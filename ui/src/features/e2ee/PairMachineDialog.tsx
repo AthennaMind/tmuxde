@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { KeyRound, Ticket } from "lucide-react";
 import {
   Button,
@@ -13,9 +13,15 @@ import {
 } from "@/shared/ui/kit";
 import { wipe } from "./bytes";
 import { Alert, SealError } from "./frame";
-import { forgetMachinePin, pairMachine, useMachineTrust } from "./machineTrust";
+import { type PendingPairing, pairMachine, useMachineTrust } from "./machineTrust";
 import { parsePairCode } from "./pairCode";
-import { defaultDeviceName } from "./pairing";
+import {
+  DEVICE_NAME_INVALID,
+  defaultDeviceName,
+  deviceNameOk,
+  nodeNameDiffers,
+  shownMachineName,
+} from "./pairing";
 import { closePairDialog, usePairDialogStore, type PairTarget } from "./pairDialogStore";
 import { InviteJoinDialog } from "./InviteJoinDialog";
 import { openInviteDialog } from "./inviteDialogStore";
@@ -28,21 +34,32 @@ const GENERIC = "Pairing failed. Run tmuxde pair for a new code and try again.";
 /**
  * Pairs this browser with one machine. Mounted once in the workspace layout
  * and opened through `openPairDialog`. There is no way past a failed code.
+ * The fingerprint compare closes only through its two buttons, so the key
+ * is pinned only when the user says it matches.
  */
 export function PairMachineDialog() {
   const target = usePairDialogStore((s) => s.target);
   const [busy, setBusy] = useState(false);
+  const [comparing, setComparing] = useState(false);
   return (
     <>
       <Dialog
         open={target !== null}
         onOpenChange={(open) => {
-          if (!open && !busy) closePairDialog();
+          if (!open && !busy && !comparing) closePairDialog();
         }}
         size="md"
         busy={busy}
+        closeButton={!comparing}
       >
-        {target && <PairContent key={target.machineId} target={target} onBusyChange={setBusy} />}
+        {target && (
+          <PairContent
+            key={target.machineId}
+            target={target}
+            onBusyChange={setBusy}
+            onCompareChange={setComparing}
+          />
+        )}
       </Dialog>
       <InviteJoinDialog />
     </>
@@ -123,9 +140,11 @@ function Command({ children }: { children: ReactNode }) {
 function PairContent({
   target,
   onBusyChange,
+  onCompareChange,
 }: {
   target: PairTarget;
   onBusyChange: (busy: boolean) => void;
+  onCompareChange: (comparing: boolean) => void;
 }) {
   const codeId = useId();
   const nameId = useId();
@@ -135,13 +154,23 @@ function PairContent({
   const [namePlaceholder] = useState(defaultDeviceName);
   const [busy, setBusy] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingPairing | null>(null);
+  const [rejected, setRejected] = useState<PendingPairing | null>(null);
 
   const working = (value: boolean) => {
     setBusy(value);
     onBusyChange(value);
   };
+
+  // The compare step holds the dialog open until one of its buttons.
+  const comparing = pending !== null;
+  useEffect(() => {
+    if (!comparing) return;
+    onCompareChange(true);
+    return () => onCompareChange(false);
+  }, [comparing, onCompareChange]);
 
   const pair = async () => {
     if (busy) return;
@@ -159,11 +188,15 @@ function PairContent({
     }
     wipe(parsed.secret);
     setCodeError(null);
+    if (!deviceNameOk(deviceName)) {
+      setNameError(DEVICE_NAME_INVALID);
+      return;
+    }
     working(true);
     try {
       const result = await pairMachine(target.machineId, typed, deviceName.trim() || undefined);
       setCode("");
-      setFingerprint(result.fingerprint);
+      setPending(result);
     } catch (cause) {
       const failure = describeFailure(cause, target.name);
       if (failure.code) setCodeError(failure.message);
@@ -173,57 +206,110 @@ function PairContent({
     }
   };
 
-  // The fingerprint did not match the one the host printed. Drop the new
-  // pin, so nothing connects until the user knows why.
-  const reject = async () => {
-    if (busy) return;
+  // The user says the fingerprints match. Only now is the key pinned and
+  // do the machine's sockets connect.
+  const accept = async () => {
+    if (busy || !pending) return;
+    setError(null);
     working(true);
     try {
-      await forgetMachinePin(target.machineId);
+      await pending.confirm();
       closePairDialog();
-      toast.warning(
-        `Removed the key of ${target.name}. Pair again only once the fingerprints match.`,
-      );
-    } catch {
-      setError("Could not remove the key. Reload the page and try again.");
+      toast.success(`Paired with ${target.name}`);
+    } catch (cause) {
+      setError(describeFailure(cause, target.name).message);
     } finally {
       working(false);
     }
   };
 
-  if (fingerprint) {
-    return (
-      <>
-        <DialogHeader>
-          <DialogTitle>Paired with {target.name}</DialogTitle>
-          <DialogDescription>This browser opens sessions on {target.name} now.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-1">
-          <p className="font-chrome text-ui-sm text-text-muted">Machine fingerprint</p>
-          <p className="font-mono text-ui-lg break-all text-text-strong">{fingerprint}</p>
-        </div>
-        <Callout tone="info">
-          Check that it matches the Fingerprint line from <Command>tmuxde pair</Command>. If it does
-          not, something between this browser and the machine interfered.
-        </Callout>
-        {error && <Callout tone="danger">{error}</Callout>}
-        <DialogFooter align="between">
-          <Button variant="danger" disabled={busy} onClick={() => void reject()}>
-            It does not match
-          </Button>
-          <Button variant="primary" disabled={busy} onClick={closePairDialog}>
-            Done
-          </Button>
-        </DialogFooter>
-      </>
-    );
-  }
+  // The fingerprint did not match the one the host printed. Nothing was
+  // pinned, so nothing connects. The node may list a new device anyway.
+  const reject = () => {
+    if (busy) return;
+    setRejected(pending);
+    setPending(null);
+  };
 
   const where = target.local
     ? "On the server's host"
     : target.host
       ? `On ${target.host}`
       : "On that machine";
+
+  if (rejected) {
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>Not paired with {target.name}</DialogTitle>
+          <DialogDescription>
+            This browser saved no key for {target.name} and does not connect to it.
+          </DialogDescription>
+        </DialogHeader>
+        <Callout tone="warning">
+          The machine may now list a device you do not know. {where}, run{" "}
+          <Command>tmuxde devices list</Command> and revoke every device you do not recognize with{" "}
+          <Command>tmuxde devices revoke &lt;id&gt;</Command>.
+        </Callout>
+        <p className="text-ui-sm text-pretty text-text-muted">
+          This browser would be device <span className="font-mono">{rejected.deviceId}</span>. Pair
+          again only once the fingerprints match.
+        </p>
+        <DialogFooter>
+          <Button variant="primary" onClick={closePairDialog}>
+            Close
+          </Button>
+        </DialogFooter>
+      </>
+    );
+  }
+
+  if (pending) {
+    const nodeName = shownMachineName(pending.nodeName);
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>Compare fingerprints</DialogTitle>
+          <DialogDescription>
+            This browser connects to {target.name} only after you confirm the fingerprint.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1">
+          <p className="font-chrome text-ui-sm text-text-muted">Machine fingerprint</p>
+          <p className="font-mono text-ui-lg break-all text-text-strong">{pending.fingerprint}</p>
+          <p className="text-ui-sm text-pretty text-text-muted">
+            {nodeName ? (
+              <>
+                This machine calls itself{" "}
+                <span className="font-medium break-all text-text">{nodeName}</span>.
+              </>
+            ) : (
+              "This machine sent no name."
+            )}
+          </p>
+        </div>
+        {nodeNameDiffers(pending.nodeName, target.name) && (
+          <Callout tone="warning">
+            The server lists it as {target.name}. If you meant another machine, choose It does not
+            match.
+          </Callout>
+        )}
+        <Callout tone="info">
+          Check that it matches the Fingerprint line from <Command>tmuxde pair</Command>. If it does
+          not, something between this browser and the machine interfered.
+        </Callout>
+        {error && <Callout tone="danger">{error}</Callout>}
+        <DialogFooter align="between">
+          <Button variant="danger" disabled={busy} onClick={reject}>
+            It does not match
+          </Button>
+          <Button variant="primary" loading={busy} onClick={() => void accept()}>
+            It matches
+          </Button>
+        </DialogFooter>
+      </>
+    );
+  }
 
   return (
     <form
@@ -271,11 +357,15 @@ function PairContent({
         label="Device name"
         hint="Optional. The machine lists this browser under it."
         value={deviceName}
-        onChange={(event) => setDeviceName(event.target.value)}
+        onChange={(event) => {
+          setDeviceName(event.target.value);
+          setNameError(null);
+        }}
         placeholder={namePlaceholder}
         maxLength={NAME_MAX}
         autoComplete="off"
         disabled={busy}
+        error={nameError}
       />
       {error && <Callout tone="danger">{error}</Callout>}
       <p className="text-ui-sm text-pretty text-text-muted">

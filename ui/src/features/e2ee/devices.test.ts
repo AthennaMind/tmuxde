@@ -164,7 +164,7 @@ describe("invite fan out", () => {
         transport: new PeerTransport(() => options, true),
       });
     });
-    expect(result?.pin.publicKey).toEqual(node.publicKey);
+    expect(result?.nodeKey).toEqual(node.publicKey);
     expect(result?.deviceId).toBe(await deviceIdHex(await keystore.devicePublicKey()));
 
     // The share of another machine does not open this one.

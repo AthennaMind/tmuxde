@@ -1,8 +1,9 @@
 import { z } from "zod";
 import type { Transport } from "@/features/connection/transport";
 import { fromBase64, fromHex, toBase64, wipe } from "./bytes";
+import { DeviceName } from "@/protocol/devices";
 import { SealError } from "./frame";
-import type { Keystore, MachinePin } from "./keystore";
+import type { Keystore } from "./keystore";
 import { parsePairCode, derivePairPsk } from "./pairCode";
 import { OrderedQueue } from "./record";
 import { SessionDriver } from "./sessionDriver";
@@ -12,7 +13,8 @@ import { PUBLIC_KEY_LENGTH, deviceIdHex, formatFingerprint } from "./xwing";
 //   1. node:    {"type":"pair:node","publicKey":"<base64 pk_A>","name":"<machine>"}
 //   2. browser: {"type":"pair:device","publicKey":"<base64 pk_D>","name":"<device>"}
 //   3. node:    {"type":"pair:done","deviceId":"<hex>"}, then it closes.
-// The browser pins pk_A only after pair:done names its own device ID.
+// runPairing pins nothing. Its caller pins pk_A once pair:done named this
+// device's ID and, for a typed code, the user said the fingerprints match.
 
 const PAIR_TIMEOUT_MS = 30_000;
 const NAME_MAX = 64;
@@ -60,12 +62,19 @@ export interface PairingOptions {
 }
 
 export interface PairingResult {
-  pin: MachinePin;
+  /** pk_A as the node sent it, 1216 bytes. Not pinned yet. */
+  nodeKey: Uint8Array;
+  /** Machine name the node sent in pair:node. */
+  nodeName: string;
   /** Display form of fp(pk_A): 16 bytes, hex, groups of 4. */
   fingerprint: string;
   /** This device's ID on the node, hex. */
   deviceId: string;
 }
+
+/** What a device name field says about a name the node refuses. */
+export const DEVICE_NAME_INVALID =
+  "A device name needs 1 to 64 characters, without control or text direction characters.";
 
 function clampName(name: string): string {
   const trimmed = name.trim();
@@ -73,15 +82,49 @@ function clampName(name: string): string {
 }
 
 /**
- * Pairs this device with one machine over its own socket. Rejects with a
+ * Whether a typed device name is one the node takes. Blank is fine, it
+ * means the default name. Go checks the same list in the trust store.
+ */
+export function deviceNameOk(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed === "" || DeviceName.safeParse(trimmed).success;
+}
+
+/**
+ * A machine name as the node sent it, made safe to show: control and
+ * format characters, bidi controls among them, removed and the rest
+ * trimmed.
+ */
+export function shownMachineName(name: string): string {
+  return name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+}
+
+/**
+ * Whether the name a node sent differs from the hub's label for the
+ * machine, after trim and case fold. The hub picks the label, so only the
+ * node's own name is proof of which machine answered.
+ */
+export function nodeNameDiffers(nodeName: string, hubLabel: string): boolean {
+  const fold = (value: string) => shownMachineName(value).toLowerCase();
+  return fold(nodeName) !== fold(hubLabel);
+}
+
+/**
+ * Pairs this device with one machine over its own socket. Pins nothing:
+ * the result carries the node key for the caller to pin. Rejects with a
  * SealError: bad-code for a wrong or malformed code, auth for a bad token,
- * pin-conflict when the node key is pinned for another machine, connection
- * or timeout when the socket ends early.
+ * pin-conflict when the node key is pinned for another machine, malformed
+ * for a device name the node refuses, connection or timeout when the socket
+ * ends early.
  */
 export async function runPairing(options: PairingOptions): Promise<PairingResult> {
+  const deviceName = clampName(options.deviceName);
+  // The node would refuse it after the handshake. Say so before any socket.
+  if (!DeviceName.safeParse(deviceName).success) {
+    throw new SealError("malformed", "device name is not valid");
+  }
   const { codeId, psk } = await pairSecret(options);
   const { transport, keystore, machineId } = options;
-  const deviceName = clampName(options.deviceName);
 
   return new Promise<PairingResult>((resolve, reject) => {
     const steps = new OrderedQueue();
@@ -140,10 +183,12 @@ export async function runPairing(options: PairingOptions): Promise<PairingResult
         if (message.deviceId !== ownId) {
           throw new SealError("malformed", "node registered another device ID");
         }
-        const pin = await keystore.savePin(machineId, nodeKey, nodeName);
+        // Check again: another pairing may have pinned this key meanwhile.
+        const fp = await keystore.checkPin(machineId, nodeKey);
         finish(undefined, {
-          pin,
-          fingerprint: formatFingerprint(fromHex(pin.fingerprint)),
+          nodeKey,
+          nodeName,
+          fingerprint: formatFingerprint(fromHex(fp)),
           deviceId: ownId,
         });
         return;

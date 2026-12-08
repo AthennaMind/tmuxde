@@ -12,7 +12,7 @@ import { SealError } from "./frame";
 import { type FanOutTarget, deriveInvitePsk, inviteMessage } from "./invite";
 import type { Keystore } from "./keystore";
 import type { PairCode } from "./pairCode";
-import type { PairPsk } from "./pairing";
+import { DEVICE_NAME_INVALID, type PairPsk } from "./pairing";
 import { deviceIdHex } from "./xwing";
 
 // Device management flows. They take their sockets, keystore and machine
@@ -152,7 +152,7 @@ export function describeDeviceError(error: unknown, name: string): string {
     case "DEVICE_NOT_FOUND":
       return `${name} no longer lists that device.`;
     case "INVALID_NAME":
-      return "A device name needs 1 to 64 characters.";
+      return DEVICE_NAME_INVALID;
     case "BUSY":
       return `${name} made too many pairing codes. Try again in a few minutes.`;
     case "CODE_IN_USE":

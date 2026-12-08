@@ -18,7 +18,7 @@ import { FanOut, type FanOutEntry, INVITE_TTL_MS } from "./invite";
 import { closeInviteDialog, useInviteDialogStore } from "./inviteDialogStore";
 import { pairMachineWithPsk } from "./machineTrust";
 import { type PairCode, parsePairCode } from "./pairCode";
-import { defaultDeviceName } from "./pairing";
+import { DEVICE_NAME_INVALID, defaultDeviceName, deviceNameOk } from "./pairing";
 
 const NAME_MAX = 64;
 const CODE_PLACEHOLDER = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
@@ -54,6 +54,7 @@ function JoinContent({ onBusyChange }: { onBusyChange: (busy: boolean) => void }
   const [deviceName, setDeviceName] = useState("");
   const [namePlaceholder] = useState(defaultDeviceName);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [entries, setEntries] = useState<FanOutEntry[] | null>(null);
@@ -82,6 +83,10 @@ function JoinContent({ onBusyChange }: { onBusyChange: (busy: boolean) => void }
     const typed = code.replace(/^\s*code:\s*/i, "").trim();
     if (!typed) {
       setCodeError("Enter the invite code from your other device.");
+      return;
+    }
+    if (!deviceNameOk(deviceName)) {
+      setNameError(DEVICE_NAME_INVALID);
       return;
     }
     const invite = parsePairCode(typed);
@@ -218,11 +223,15 @@ function JoinContent({ onBusyChange }: { onBusyChange: (busy: boolean) => void }
         label="Device name"
         hint="Optional. Each machine lists this browser under it."
         value={deviceName}
-        onChange={(event) => setDeviceName(event.target.value)}
+        onChange={(event) => {
+          setDeviceName(event.target.value);
+          setNameError(null);
+        }}
         placeholder={namePlaceholder}
         maxLength={NAME_MAX}
         autoComplete="off"
         disabled={loading}
+        error={nameError}
       />
       {error && <Callout tone="danger">{error}</Callout>}
       <DialogFooter>
