@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"sync"
 
@@ -50,6 +51,9 @@ type openFile struct {
 	// size is the plaintext size at file:open. A read fails once the file
 	// has another size.
 	size int64
+	// info is the file's stat at file:open. A read fails once the file
+	// has another modification time or is another file.
+	info fs.FileInfo
 	// at reads without moving the file offset. Nil means Seek and Read
 	// under mu.
 	at io.ReaderAt
@@ -76,7 +80,10 @@ func (f *openFile) isClosed() bool {
 	return f.closed
 }
 
-// check fails when the file closed or its size changed.
+// check fails when the file closed or changed since file:open. A change
+// is another size, another modification time or another file. So a hub
+// that keeps old sealed chunks cannot mix them with chunks of an edit, and
+// an edit during a read fails instead of tearing the file.
 func (f *openFile) check() error {
 	if f.isClosed() {
 		return node.ErrNotFound
@@ -85,7 +92,7 @@ func (f *openFile) check() error {
 	if err != nil {
 		return readError(err)
 	}
-	if info.Size() != f.size {
+	if info.Size() != f.size || !info.ModTime().Equal(f.info.ModTime()) || !os.SameFile(info, f.info) {
 		return node.ErrFileChanged
 	}
 	return nil
@@ -140,8 +147,8 @@ func (r sealedReader) Size() int64 { return seal.SealedFileSize(r.f.size) }
 func (r sealedReader) Close() error { return nil }
 
 // ReadAt seals every chunk that p touches and copies its part of them.
-// It checks the size after reading, so a file that grew in between fails
-// as well.
+// It checks the file after reading, so a file that changed in between
+// fails as well.
 func (r sealedReader) ReadAt(p []byte, off int64) (int, error) {
 	f := r.f
 	total := seal.SealedFileSize(f.size)
@@ -188,7 +195,7 @@ func (r sealedReader) ReadAt(p []byte, off int64) (int, error) {
 
 // OpenSealedFile looks up a file by ID across the live connections. It
 // fails with node.ErrNotFound for an unknown ID and node.ErrFileChanged
-// when the file has another size than at file:open.
+// when the file changed since file:open.
 func (e *Endpoint) OpenSealedFile(_ context.Context, fileID string) (node.SealedFile, error) {
 	if !protocol.FileIDPattern.MatchString(fileID) {
 		return nil, node.ErrNotFound
@@ -306,7 +313,7 @@ func (c *conn) openFile(ctx context.Context, m *client.FileOpen) error {
 		_ = file.Close()
 		return err
 	}
-	f := &openFile{id: hex.EncodeToString(id), conn: c, file: file, cipher: cipher, size: info.Size()}
+	f := &openFile{id: hex.EncodeToString(id), conn: c, file: file, cipher: cipher, size: info.Size(), info: info}
 	if at, ok := file.(io.ReaderAt); ok {
 		f.at = at
 	}

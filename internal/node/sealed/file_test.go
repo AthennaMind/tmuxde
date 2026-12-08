@@ -22,11 +22,21 @@ import (
 )
 
 // fileNode is a fake inner node that opens files below root, with the
-// same sentinel errors as the local node.
+// same sentinel errors as the local node. With byPath set its files stat
+// the path, not the open file.
 type fileNode struct {
 	*fakeNode
-	root string
+	root   string
+	byPath bool
 }
+
+// pathFile is an open file whose Stat looks at the path again.
+type pathFile struct {
+	*os.File
+	path string
+}
+
+func (f pathFile) Stat() (os.FileInfo, error) { return os.Stat(f.path) }
 
 func (n *fileNode) OpenFile(_ context.Context, path string) (node.File, error) {
 	if !strings.HasPrefix(path, n.root+string(filepath.Separator)) {
@@ -42,19 +52,30 @@ func (n *fileNode) OpenFile(_ context.Context, path string) (node.File, error) {
 	if !info.Mode().IsRegular() {
 		return nil, node.ErrNotFile
 	}
-	return os.Open(path)
+	f, err := os.Open(path)
+	if err != nil || !n.byPath {
+		return f, err
+	}
+	return pathFile{File: f, path: path}, nil
 }
 
 // newFileWorld is newWorld with an inner node that opens files below a
 // temporary root. It returns the root too.
 func newFileWorld(t *testing.T) (*world, string) {
 	t.Helper()
+	return newFileWorldWith(t, false)
+}
+
+// newFileWorldWith is newFileWorld with files that stat their path when
+// byPath is set.
+func newFileWorldWith(t *testing.T, byPath bool) (*world, string) {
+	t.Helper()
 	store, err := trust.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	inner := &fileNode{fakeNode: newFakeNode(), root: root}
+	inner := &fileNode{fakeNode: newFakeNode(), root: root, byPath: byPath}
 	ep := New(inner, store, WithName("test machine"), WithPollInterval(10*time.Millisecond))
 	pk, err := ep.PublicKey()
 	if err != nil {
@@ -274,6 +295,67 @@ func TestFileChanged(t *testing.T) {
 	}
 	if got := decryptAll(t, f2, cipherFor(t, again)); len(got) != 10 {
 		t.Fatalf("reopened read %d bytes", len(got))
+	}
+}
+
+func TestFileChangedSameSize(t *testing.T) {
+	w, root := newFileWorld(t)
+	b := w.connect(t, 1, w.addDevice(t))
+	path := filepath.Join(root, "notes.txt")
+	writeFile(t, path, randomBytes(t, 2*seal.FileChunkSize))
+	m := b.openFile(t, path)
+	f, err := w.ep.OpenSealedFile(t.Context(), m.FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.ReadAt(make([]byte, seal.SealedChunkSize), 0); err != nil {
+		t.Fatalf("read before edit: %v", err)
+	}
+
+	// Same size edit in place. Only the modification time tells. Set it
+	// apart, since a fast edit may land in the same clock tick.
+	writeFile(t, path, randomBytes(t, 2*seal.FileChunkSize))
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.ep.OpenSealedFile(t.Context(), m.FileID); !errors.Is(err, node.ErrFileChanged) {
+		t.Fatalf("open after edit = %v, want ErrFileChanged", err)
+	}
+	if _, err := f.ReadAt(make([]byte, seal.SealedChunkSize), seal.SealedChunkSize); !errors.Is(err, node.ErrFileChanged) {
+		t.Fatalf("read after edit = %v, want ErrFileChanged", err)
+	}
+}
+
+func TestFileReplacedSameSizeAndTime(t *testing.T) {
+	w, root := newFileWorldWith(t, true)
+	b := w.connect(t, 1, w.addDevice(t))
+	path := filepath.Join(root, "notes.txt")
+	writeFile(t, path, randomBytes(t, seal.FileChunkSize))
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := b.openFile(t, path)
+	f, err := w.ep.OpenSealedFile(t.Context(), m.FileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Another file with the same size and time takes the path.
+	next := filepath.Join(root, "next.txt")
+	writeFile(t, next, randomBytes(t, seal.FileChunkSize))
+	if err := os.Chtimes(next, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(next, path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.ep.OpenSealedFile(t.Context(), m.FileID); !errors.Is(err, node.ErrFileChanged) {
+		t.Fatalf("open after replace = %v, want ErrFileChanged", err)
+	}
+	if _, err := f.ReadAt(make([]byte, seal.SealedChunkSize), 0); !errors.Is(err, node.ErrFileChanged) {
+		t.Fatalf("read after replace = %v, want ErrFileChanged", err)
 	}
 }
 

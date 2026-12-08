@@ -229,9 +229,14 @@ func (e *Endpoint) watch() {
 	}
 }
 
+// sweepFailures is how many failed devices.json reads in a row close every
+// device connection. One failed read, such as a brief EMFILE, closes none.
+const sweepFailures = 2
+
 // sweep closes every open device connection whose device is no longer in
 // devices.json. It runs while device connections are open. A file that
-// cannot be read trusts no device, as handshakes do.
+// cannot be read sweepFailures times in a row trusts no device, as
+// handshakes do.
 //
 // It reads the full list each time instead of using trust WatchDevices.
 // WatchDevices reports only devices it saw at an earlier poll, so a device
@@ -239,6 +244,7 @@ func (e *Endpoint) watch() {
 func (e *Endpoint) sweep() {
 	ticker := time.NewTicker(e.interval)
 	defer ticker.Stop()
+	failed := 0
 	for range ticker.C {
 		e.mu.Lock()
 		var open []*conn
@@ -253,21 +259,36 @@ func (e *Endpoint) sweep() {
 			return
 		}
 		e.mu.Unlock()
-		list, err := e.store.Devices()
-		if err != nil {
-			e.logger.Error("paired devices unreadable, closing device connections", "error", err)
+		failed = e.sweepOnce(open, failed)
+	}
+}
+
+// sweepOnce reads devices.json once and closes the connections in open
+// whose device is gone. failed counts the failed reads in a row before
+// this one. It returns the new count: zero after a good read.
+func (e *Endpoint) sweepOnce(open []*conn, failed int) int {
+	list, err := e.store.Devices()
+	if err != nil {
+		failed++
+		if failed < sweepFailures {
+			e.logger.Warn("paired devices unreadable, reading again at next poll", "error", err)
+			return failed
 		}
-		paired := make(map[string]bool, len(list))
-		for _, d := range list {
-			paired[d.ID] = true
-		}
-		for _, c := range open {
-			if id := c.device(); !paired[id] && !c.isRevoking() {
-				e.logger.Info("device revoked, closing connection", "conn", uint64(c.id), "device", id)
-				c.revoke()
-			}
+		e.logger.Error("paired devices unreadable, closing device connections", "error", err)
+	} else {
+		failed = 0
+	}
+	paired := make(map[string]bool, len(list))
+	for _, d := range list {
+		paired[d.ID] = true
+	}
+	for _, c := range open {
+		if id := c.device(); !paired[id] && !c.isRevoking() {
+			e.logger.Info("device revoked, closing connection", "conn", uint64(c.id), "device", id)
+			c.revoke()
 		}
 	}
+	return failed
 }
 
 type state uint8

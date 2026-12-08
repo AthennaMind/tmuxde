@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -532,6 +534,48 @@ func TestSweepStops(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// One failed devices.json read closes nothing. Two in a row close every
+// device connection, and a good read in between starts the count again.
+func TestSweepNeedsTwoFailedReads(t *testing.T) {
+	w := newWorld(t)
+	// No background sweep. The test runs each poll itself.
+	w.ep.interval = time.Hour
+	b := w.connect(t, 1, w.addDevice(t))
+	w.ep.mu.Lock()
+	open := []*conn{w.ep.conns[1]}
+	w.ep.mu.Unlock()
+	path := filepath.Join(w.store.Dir(), trust.DevicesFile)
+	// A group writable devices.json is refused, so the read fails.
+	broken := func(yes bool) {
+		t.Helper()
+		mode := os.FileMode(0o600)
+		if yes {
+			mode = 0o620
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	broken(true)
+	failed := w.ep.sweepOnce(open, 0)
+	if failed != 1 || b.out.isClosed() {
+		t.Fatalf("first failure: count %d, closed %v", failed, b.out.isClosed())
+	}
+	broken(false)
+	if failed = w.ep.sweepOnce(open, failed); failed != 0 || b.out.isClosed() {
+		t.Fatalf("good read: count %d, closed %v", failed, b.out.isClosed())
+	}
+	broken(true)
+	if failed = w.ep.sweepOnce(open, failed); failed != 1 || b.out.isClosed() {
+		t.Fatalf("failure after a good read: count %d, closed %v", failed, b.out.isClosed())
+	}
+	if failed = w.ep.sweepOnce(open, failed); failed != 2 {
+		t.Fatalf("second failure: count %d", failed)
+	}
+	b.out.waitClosed(t)
 }
 
 func TestDeviceAlerts(t *testing.T) {

@@ -105,8 +105,8 @@ type FileOpener interface {
 // random ID and never sees the path, the name, the key or the plaintext.
 type SealedFiles interface {
 	// OpenSealedFile looks up an open file. It returns ErrNotFound for an
-	// ID no live connection holds and ErrFileChanged when the file size
-	// changed since file:open.
+	// ID no live connection holds and ErrFileChanged when the file changed
+	// since file:open.
 	OpenSealedFile(ctx context.Context, fileID string) (SealedFile, error)
 }
 
@@ -118,7 +118,7 @@ type SealedFile interface {
 	// ReadAt reads sealed bytes. Every call seals the chunks it touches
 	// again, each with a fresh random nonce. Bytes of one chunk from two
 	// calls do not fit together, so read whole chunks. It returns
-	// ErrFileChanged once the file size differs from file:open.
+	// ErrFileChanged once the file changed since file:open.
 	ReadAt(p []byte, off int64) (int, error)
 	// Close releases this reader. The file stays open for its connection.
 	Close() error
@@ -134,7 +134,8 @@ var (
 	// ErrNotFound means the path does not exist, or no live connection
 	// holds the file ID.
 	ErrNotFound = errors.New("file not found")
-	// ErrFileChanged means the file size changed since file:open. The
-	// browser opens the file again.
+	// ErrFileChanged means the file changed since file:open: its size,
+	// its modification time or the file itself. The browser opens the file
+	// again.
 	ErrFileChanged = errors.New("file changed since it was opened")
 )
