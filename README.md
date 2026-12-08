@@ -14,7 +14,7 @@ TmuxDE (Tmux Development Environment) is a self-hosted DE built on top of tmux. 
 - [Why](#why)
 - [Who it is for](#who-it-is-for)
 - [Is this yet another slop?](#is-this-yet-another-slop)
-- [How it works](#how-it-works)
+- [Architecture](#architecture)
 - [Security](#security)
 - [Showcase](docs/SHOWCASE.md)
 - [Install guide](docs/INSTALL.md)
@@ -62,7 +62,7 @@ Most of the code here is written by agents. What is not, these days...? That doe
 
 This is also the most fun and the most stressful building software has been in years. A few people with a few agents in tmux panes ship what used to take a corporation, and they do it from a phone on a train if they want to. That is the workflow TmuxDE is built for. It is also the workflow it was built with.
 
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -86,9 +86,13 @@ flowchart LR
     agent --- rtmux
 ```
 
-One `tmuxde` binary plays both roles. On the server machine, `tmuxde serve` serves the UI, signs you in and runs that machine's own tmux, files and Git. On every other machine, `tmuxde agent` dials out to the server, so the remote machine needs no open port. One browser tab reaches every machine. Terminals, files and Git travel sealed between your browser and each machine, and the server only relays them for remote machines. The optional speech service turns dictation into text at your cursor.
+TmuxDE has five components. The `tmuxde` binary covers the first three.
 
-Prefer a native window? [Desktop app](docs/DESKTOP.md) opens the same UI in the system webview on macOS, with browser shortcuts like Cmd+W free for TmuxDE.
+- The server, `tmuxde serve`, serves the UI, signs you in and runs that machine's own tmux, files and Git. `TMUXDE_LOCAL_NODE=false` runs it without local tmux.
+- The agent, `tmuxde agent`, runs on every other machine with that machine's own tmux, files and Git. It dials out to the server, so the remote machine needs no open port. `tmuxde machine add` on the server prints its credential.
+- The web UI ships inside the binary and runs in any browser, on a desktop or a phone. One tab reaches every machine. Terminals, files and Git travel sealed between your browser and each machine. The server only relays them for remote machines.
+- The [desktop app](docs/DESKTOP.md) opens the same UI in the system webview on macOS. Cmd+W, Cmd+T and Cmd+N reach TmuxDE instead of a browser.
+- The optional speech service, `tmuxde-stt`, turns dictation into text at your cursor. Its models run on your own hardware. The server reaches it over a Unix socket.
 
 Native `tmuxde` archives target Linux, macOS, FreeBSD, OpenBSD and NetBSD on amd64 and arm64, plus DragonFly BSD on amd64. [Install guide](docs/INSTALL.md) covers platform setup. Bundled `tmuxde-stt` speech service and container images target Linux only.
 
