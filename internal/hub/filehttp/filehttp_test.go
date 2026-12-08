@@ -159,10 +159,11 @@ func newFixture(t *testing.T) *fixture {
 	return fx
 }
 
-func (fx *fixture) ticket(machine string) string {
+// ticket asks the file:ticket op for a ticket to one file ID on machine.
+func (fx *fixture) ticket(machine, id string) string {
 	fx.t.Helper()
 	out, err := fx.h.Ops()[protocol.HubOpFileTicket].Run(context.Background(), &client.HubRequest{
-		Type: "hub:request", RequestID: "r1", Op: protocol.HubOpFileTicket, Machine: &machine,
+		Type: "hub:request", RequestID: "r1", Op: protocol.HubOpFileTicket, Machine: &machine, FileID: &id,
 	})
 	if err != nil {
 		fx.t.Fatal(err)
@@ -207,7 +208,7 @@ func fileQuery(machine, id, ticket string) string {
 
 func TestServeWholeFile(t *testing.T) {
 	fx := newFixture(t)
-	r := fx.do(http.MethodGet, fileQuery("local", fileID, fx.ticket("local")), "", nil)
+	r := fx.do(http.MethodGet, fileQuery("local", fileID, fx.ticket("local", fileID)), "", nil)
 	if r.code != http.StatusOK || !bytes.Equal(r.body, fx.file.data) {
 		t.Fatalf("GET = %d, %d bytes", r.code, len(r.body))
 	}
@@ -234,7 +235,7 @@ func TestServeWholeFile(t *testing.T) {
 
 func TestServeRanges(t *testing.T) {
 	fx := newFixture(t)
-	ticket := fx.ticket("local")
+	ticket := fx.ticket("local", fileID)
 	size := int64(len(fx.file.data))
 	c := int64(seal.SealedChunkSize)
 	for _, tt := range []struct {
@@ -283,8 +284,13 @@ func TestServeRanges(t *testing.T) {
 
 func TestServeRefusals(t *testing.T) {
 	fx := newFixture(t)
-	ticket := fx.ticket("local")
-	other := fx.ticket("laptop")
+	unknownID := strings.Repeat("a", 32)
+	ticket := fx.ticket("local", fileID)
+	other := fx.ticket("laptop", fileID)
+	// Tickets minted in Go, past the op's file ID check, show that GET
+	// /file checks the ID on its own too.
+	badID, _ := fx.h.Ticket("local", "../../etc/passwd")
+	upperID, _ := fx.h.Ticket("local", strings.ToUpper(fileID))
 	for _, tt := range []struct {
 		name, method, query string
 		header              http.Header
@@ -298,18 +304,21 @@ func TestServeRefusals(t *testing.T) {
 		{"bearer instead of ticket", http.MethodGet, "machine=local&id=" + fileID, http.Header{"Authorization": {"Bearer " + ticket}}, http.StatusForbidden, bodyForbidden},
 		{"token query", http.MethodGet, "machine=local&id=" + fileID + "&token=" + ticket, nil, http.StatusForbidden, bodyForbidden},
 		{"other machine", http.MethodGet, fileQuery("local", fileID, other), nil, http.StatusForbidden, bodyForbidden},
+		{"other file", http.MethodGet, fileQuery("local", changedID, ticket), nil, http.StatusForbidden, bodyForbidden},
+		{"no id", http.MethodGet, "machine=local&ticket=" + ticket, nil, http.StatusForbidden, bodyForbidden},
+		{"ticket bad id", http.MethodGet, fileQuery("local", "../../etc/passwd", ticket), nil, http.StatusForbidden, bodyForbidden},
 		{"no machine", http.MethodGet, "id=" + fileID + "&ticket=" + ticket, nil, http.StatusForbidden, bodyForbidden},
 		{"tampered", http.MethodGet, fileQuery("local", fileID, tamper(ticket)), nil, http.StatusForbidden, bodyForbidden},
 		{"respelled", http.MethodGet, fileQuery("local", fileID, respell(ticket)), nil, http.StatusForbidden, bodyForbidden},
-		{"bad id", http.MethodGet, fileQuery("local", "../../etc/passwd", ticket), nil, http.StatusBadRequest, bodyInvalid},
-		{"upper case id", http.MethodGet, fileQuery("local", strings.ToUpper(fileID), ticket), nil, http.StatusBadRequest, bodyInvalid},
+		{"bad id", http.MethodGet, fileQuery("local", "../../etc/passwd", badID), nil, http.StatusBadRequest, bodyInvalid},
+		{"upper case id", http.MethodGet, fileQuery("local", strings.ToUpper(fileID), upperID), nil, http.StatusBadRequest, bodyInvalid},
 		{"path", http.MethodGet, fileQuery("local", fileID, ticket) + "&path=%2Fetc%2Fpasswd", nil, http.StatusBadRequest, bodyInvalid},
 		{"download", http.MethodGet, fileQuery("local", fileID, ticket) + "&download=1", nil, http.StatusBadRequest, bodyInvalid},
 		{"repeated id", http.MethodGet, fileQuery("local", fileID, ticket) + "&id=" + changedID, nil, http.StatusBadRequest, bodyInvalid},
 		{"offline", http.MethodGet, fileQuery("laptop", fileID, other), nil, http.StatusServiceUnavailable, bodyMachineOffline},
-		{"unknown id", http.MethodGet, fileQuery("local", strings.Repeat("a", 32), ticket), nil, http.StatusNotFound, bodyFileNotFound},
-		{"changed", http.MethodGet, fileQuery("local", changedID, ticket), nil, http.StatusConflict, bodyFileChanged},
-		{"broken", http.MethodGet, fileQuery("local", brokenID, ticket), nil, http.StatusNotFound, bodyFileNotFound},
+		{"unknown id", http.MethodGet, fileQuery("local", unknownID, fx.ticket("local", unknownID)), nil, http.StatusNotFound, bodyFileNotFound},
+		{"changed", http.MethodGet, fileQuery("local", changedID, fx.ticket("local", changedID)), nil, http.StatusConflict, bodyFileChanged},
+		{"broken", http.MethodGet, fileQuery("local", brokenID, fx.ticket("local", brokenID)), nil, http.StatusNotFound, bodyFileNotFound},
 	} {
 		r := fx.do(tt.method, tt.query, "", tt.header)
 		if r.code != tt.code || string(r.body) != tt.body {
@@ -323,9 +332,9 @@ func TestServeRefusals(t *testing.T) {
 
 func TestTicketExpiry(t *testing.T) {
 	fx := newFixture(t)
-	machine := "local"
+	machine, id := "local", fileID
 	out, err := fx.h.Ops()[protocol.HubOpFileTicket].Run(context.Background(), &client.HubRequest{
-		Type: "hub:request", RequestID: "r1", Op: protocol.HubOpFileTicket, Machine: &machine,
+		Type: "hub:request", RequestID: "r1", Op: protocol.HubOpFileTicket, Machine: &machine, FileID: &id,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -334,7 +343,7 @@ func TestTicketExpiry(t *testing.T) {
 		t.Fatalf("expires = %d, want %d", out.Expires, want)
 	}
 	query := fileQuery("local", fileID, out.Ticket)
-	// Reusable until it expires.
+	// Reusable for its one file until it expires.
 	for range 3 {
 		if r := fx.do(http.MethodGet, query, "bytes=0-0", nil); r.code != http.StatusPartialContent {
 			t.Fatalf("before expiry = %d", r.code)
@@ -351,20 +360,51 @@ func TestTicketExpiry(t *testing.T) {
 
 	// A ticket from another process does not open this one.
 	other := New(Options{Resolve: func(string) (node.SealedFiles, error) { return nil, errors.New("no") }, Now: fx.clock})
-	foreign, _ := other.Ticket("local")
-	if fx.h.ticketOK(foreign, "local") {
+	foreign, _ := other.Ticket("local", fileID)
+	if fx.h.ticketOK(foreign, "local", fileID) {
 		t.Fatal("foreign ticket accepted")
 	}
 }
 
-func TestTicketOpRefusesBadMachine(t *testing.T) {
+// A ticket names exactly one machine and one file ID. Moving bytes from
+// one ID to the other does not give a second valid pair.
+func TestTicketBindsMachineAndFile(t *testing.T) {
 	fx := newFixture(t)
-	for _, machine := range []*string{nil, ptr(""), ptr("../x")} {
+	ticket, _ := fx.h.Ticket("local", fileID)
+	if !fx.h.ticketOK(ticket, "local", fileID) {
+		t.Fatal("own ticket refused")
+	}
+	for _, tt := range []struct{ machine, id string }{
+		{"local", changedID},
+		{"laptop", fileID},
+		{"loca", "l" + fileID},
+		{"local" + fileID[:1], fileID[1:]},
+		{"local", ""},
+		{"", fileID},
+	} {
+		if fx.h.ticketOK(ticket, tt.machine, tt.id) {
+			t.Errorf("ticket opens machine %q file %q", tt.machine, tt.id)
+		}
+	}
+}
+
+func TestTicketOpRefusesBadRequest(t *testing.T) {
+	fx := newFixture(t)
+	good := fileID
+	for _, tt := range []struct{ machine, id *string }{
+		{nil, &good},
+		{ptr(""), &good},
+		{ptr("../x"), &good},
+		{ptr("local"), nil},
+		{ptr("local"), ptr("")},
+		{ptr("local"), ptr("../x")},
+		{ptr("local"), ptr(strings.ToUpper(fileID))},
+	} {
 		_, err := fx.h.Ops()[protocol.HubOpFileTicket].Run(context.Background(), &client.HubRequest{
-			Type: "hub:request", RequestID: "r1", Op: protocol.HubOpFileTicket, Machine: machine,
+			Type: "hub:request", RequestID: "r1", Op: protocol.HubOpFileTicket, Machine: tt.machine, FileID: tt.id,
 		})
 		if err == nil {
-			t.Errorf("machine %v accepted", machine)
+			t.Errorf("machine %v file %v accepted", tt.machine, tt.id)
 		}
 	}
 }
@@ -390,7 +430,7 @@ func respell(ticket string) string {
 
 func TestCopyStopsOnReadError(t *testing.T) {
 	fx := newFixture(t)
-	req, err := http.NewRequest(http.MethodGet, fx.srv.URL+Path+"?"+fileQuery("local", midStreamID, fx.ticket("local")), nil)
+	req, err := http.NewRequest(http.MethodGet, fx.srv.URL+Path+"?"+fileQuery("local", midStreamID, fx.ticket("local", midStreamID)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,13 +452,15 @@ func TestCopyStopsOnReadError(t *testing.T) {
 // the log, failures included.
 func TestLogsHoldNoSecrets(t *testing.T) {
 	fx := newFixture(t)
-	ticket := fx.ticket("local")
+	ticket := fx.ticket("local", fileID)
+	broken := fx.ticket("local", brokenID)
+	mid := fx.ticket("local", midStreamID)
 	fx.do(http.MethodGet, fileQuery("local", fileID, ticket), "", nil)
-	fx.do(http.MethodGet, fileQuery("local", brokenID, ticket), "", nil)
-	fx.do(http.MethodGet, fileQuery("local", midStreamID, ticket), "", nil)
+	fx.do(http.MethodGet, fileQuery("local", brokenID, broken), "", nil)
+	fx.do(http.MethodGet, fileQuery("local", midStreamID, mid), "", nil)
 	fx.do(http.MethodGet, fileQuery("local", fileID, ticket)+"&path=%2Fhome%2Fsecret.txt", "", nil)
 	logs := fx.logs.String()
-	for _, secret := range []string{ticket, fileID, brokenID, midStreamID, "secret.txt", "ticket="} {
+	for _, secret := range []string{ticket, broken, mid, fileID, brokenID, midStreamID, "secret.txt", "ticket="} {
 		if strings.Contains(logs, secret) {
 			t.Errorf("log holds %q:\n%s", secret, logs)
 		}
@@ -513,7 +555,7 @@ func TestStalledClientIsCut(t *testing.T) {
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	ticket, _ := h.Ticket("local")
+	ticket, _ := h.Ticket("local", fileID)
 	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)

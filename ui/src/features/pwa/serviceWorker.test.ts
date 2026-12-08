@@ -86,17 +86,29 @@ function loadWorker(sealed: Bytes = sealedBytes(twoChunks), status?: number): Wo
   return { ...api, listeners, preload, fetch, clients };
 }
 
-/** Sends a page message to the worker and waits for its answer. */
-function message(worker: Worker, data: unknown): Promise<unknown> {
+/** A window of the app's own origin, as the worker sees a page. */
+const PAGE = { type: "window", url: `${ORIGIN}/m/local` };
+
+/**
+ * Sends a message to the worker from a source and waits for its answer.
+ * Null when the worker does not answer within a short wait.
+ */
+function message(worker: Worker, data: unknown, from: unknown = PAGE): Promise<unknown> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
+    const timer = setTimeout(() => {
+      channel.port1.close();
+      resolve(null);
+    }, 200);
     channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
       channel.port1.close();
       resolve(event.data);
     };
     const waits: Promise<unknown>[] = [];
     worker.listeners.get("message")!({
       data,
+      source: from,
       ports: [channel.port2],
       waitUntil: (promise: Promise<unknown>) => waits.push(promise),
     });
@@ -217,6 +229,9 @@ describe("service worker sealed answers", () => {
     ["short key", { key: toBase64(new Uint8Array(16)) }],
     ["bad id", { fileId: "XYZ" }],
     ["other path", { sealedUrl: `${ORIGIN}/assets/x` }],
+    ["other origin", { sealedUrl: `https://evil.test/file?machine=alpha&id=${twoChunks.fileId}` }],
+    ["other scheme", { sealedUrl: `http://hub.test/file?machine=alpha&id=${twoChunks.fileId}` }],
+    ["other file", { sealedUrl: `${ORIGIN}/file?machine=alpha&id=${"0".repeat(32)}&ticket=T1` }],
     ["negative size", { size: -1 }],
   ])("refuses a file with a %s", async (_name, extra) => {
     const worker = loadWorker();
@@ -224,6 +239,63 @@ describe("service worker sealed answers", () => {
       type: "sealed:put",
       ok: false,
     });
+  });
+
+  it.each([
+    ["no source", null],
+    ["another origin", { type: "window", url: "https://evil.test/" }],
+    ["a worker", { type: "worker", url: `${ORIGIN}/assets/w.js` }],
+    ["a bad URL", { type: "window", url: "not a url" }],
+  ])("ignores messages from %s", async (_name, from) => {
+    const worker = loadWorker();
+    expect(await message(worker, { type: "sealed:ping" }, from)).toBeNull();
+    expect(await message(worker, { type: "sealed:put", file: fileOf(twoChunks) }, from)).toBe(null);
+    expect(worker.sealedFiles.size).toBe(0);
+  });
+
+  it("refuses a renewal to another origin or file", async () => {
+    const worker = loadWorker();
+    await message(worker, { type: "sealed:put", file: fileOf(twoChunks) });
+    for (const sealedUrl of [
+      `https://evil.test/file?machine=alpha&id=${twoChunks.fileId}&ticket=T2`,
+      `${ORIGIN}/file?machine=alpha&id=${"0".repeat(32)}&ticket=T2`,
+    ]) {
+      expect(
+        await message(worker, { type: "sealed:renew", fileId: twoChunks.fileId, sealedUrl }),
+      ).toEqual({ type: "sealed:renew", ok: false });
+    }
+    await request(worker, `/_sealed/${twoChunks.fileId}/file.mp4`, { Range: "bytes=0-0" });
+    expect(worker.fetch.mock.calls[0]![0]).toBe(fileOf(twoChunks).sealedUrl);
+  });
+
+  it.each([
+    ["video/mp4", "video/mp4", true],
+    ["Audio/MPEG", "audio/mpeg", true],
+    ["image/png", "image/png", true],
+    ["application/pdf", "application/pdf", false],
+    ["text/html", "application/octet-stream", true],
+    ["image/svg+xml", "application/octet-stream", true],
+    ["video/mp4; codecs=avc1", "application/octet-stream", true],
+    ["application/javascript", "application/octet-stream", true],
+    ["", "application/octet-stream", true],
+  ])("serves type %j as %s", async (type, served, sandboxed) => {
+    const worker = loadWorker();
+    await message(worker, { type: "sealed:put", file: fileOf(twoChunks, { type }) });
+    const res = (await request(worker, `/_sealed/${twoChunks.fileId}/file`, {
+      Range: "bytes=0-0",
+    }))!;
+    expect(res.status).toBe(206);
+    expect(res.headers.get("Content-Type")).toBe(served);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Content-Security-Policy")).toBe(sandboxed ? "sandbox" : null);
+  });
+
+  it("sandboxes error answers", async () => {
+    const worker = loadWorker();
+    const res = (await request(worker, "/_sealed/not-an-id/x"))!;
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Content-Security-Policy")).toBe("sandbox");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
   it("answers a range with 206 and the plaintext", async () => {

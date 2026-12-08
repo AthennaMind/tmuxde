@@ -60,12 +60,14 @@
     "type": "hub:request",
     "requestId": "hub-10",
     "op": "file:ticket",
-    "machine": "local"
+    "machine": "local",
+    "fileId": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968"
   },
   {
     "type": "hub:request",
     "requestId": "hub-11",
     "op": "file:ticket",
-    "machine": "ab0123456789"
+    "machine": "ab0123456789",
+    "fileId": "0123456789abcdef0123456789abcdef"
   }
 ]

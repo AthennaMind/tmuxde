@@ -497,7 +497,7 @@ export const HubRequestMessage = z.discriminatedUnion("op", [
   }),
   HubRequestBase.extend({ op: z.literal("updates:job"), id: UpdateIDSchema }),
   HubRequestBase.extend({ op: z.literal("updates:cancel"), id: UpdateIDSchema }),
-  HubRequestBase.extend({ op: z.literal("file:ticket"), machine: MachineId }),
+  HubRequestBase.extend({ op: z.literal("file:ticket"), machine: MachineId, fileId: FileId }),
 ]);
 
 /** List the paired devices of this machine. Answered by `device:listed`. */

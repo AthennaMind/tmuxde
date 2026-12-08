@@ -9,17 +9,15 @@ import { resolveRelayHttpBase } from "@/features/connection/relayUrl";
  * The browser opens a file with `file:open` on the machine's sealed socket
  * and gets a random file ID and a file key. The hub serves the sealed bytes
  * at `/file?machine=<id>&id=<fileId>&ticket=<ticket>`, with a ticket from
- * the `file:ticket` hub request. The URL names no path and carries no
- * token, and the hub never sees the key. A file ID lives as long as the
- * socket that opened it, or until `file:close`.
+ * the `file:ticket` hub request for that one file ID. The URL names no
+ * path and carries no token, and the hub never sees the key. A file ID
+ * lives as long as the socket that opened it, or until `file:close`.
  *
  * Nothing here calls fetch. fileUrl.ts reads the bytes.
  */
 
 /** How long `file:open` may take, connection wait included. */
 export const FILE_OPEN_TIMEOUT_MS = 15_000;
-/** A cached ticket is used again only with this much life left. */
-const TICKET_REUSE_MS = 120_000;
 /**
  * How long the browser counts a ticket as valid, from the moment the hub's
  * answer arrived. The hub gives a ticket 10 minutes. Its `expires` is by
@@ -309,67 +307,18 @@ interface Ticket {
   validUntil: number;
 }
 
-const tickets = new Map<string, Ticket>();
-const ticketRequests = new Map<string, Promise<Ticket>>();
-
-// Sign out drops cached tickets with the sockets.
-registry.onDisconnectAll(() => {
-  tickets.clear();
-  ticketRequests.clear();
-});
-
-function raceSignal<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(signal.reason);
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
 /**
- * A `/file` ticket for machine target. A ticket covers every file of the
- * machine until it expires, so one with enough life left is used again.
- * `fresh` skips the cache, for a renewal.
+ * A `/file` ticket for one file ID on machine target. A ticket opens only
+ * that file, so every open asks for its own. It stays good for any number
+ * of reads of that file, as media seeking needs, until it runs out.
  */
-export function fileTicket(
+export async function fileTicket(
   target: string,
-  options: { signal?: AbortSignal; fresh?: boolean } = {},
+  fileId: string,
+  signal?: AbortSignal,
 ): Promise<Ticket> {
-  const cached = tickets.get(target);
-  if (!options.fresh && cached && cached.validUntil - Date.now() > TICKET_REUSE_MS) {
-    return Promise.resolve(cached);
-  }
-  let request = ticketRequests.get(target);
-  if (!request) {
-    request = hubRequest({ op: "file:ticket", machine: target })
-      .then(({ ticket }) => {
-        const fresh = { ticket, validUntil: Date.now() + TICKET_LIFE_MS };
-        tickets.set(target, fresh);
-        return fresh;
-      })
-      .finally(() => ticketRequests.delete(target));
-    ticketRequests.set(target, request);
-  }
-  return raceSignal(request, options.signal);
-}
-
-/**
- * Drops the cached ticket of target after the hub refused it. A hub
- * restart voids every ticket, whatever its age.
- */
-export function forgetFileTicket(target: string): void {
-  tickets.delete(target);
+  const { ticket } = await hubRequest({ op: "file:ticket", machine: target, fileId }, { signal });
+  return { ticket, validUntil: Date.now() + TICKET_LIFE_MS };
 }
 
 /** The sealed `/file` URL of an open file. */
@@ -380,7 +329,10 @@ export function sealedFileUrl(target: string, fileId: string, ticket: string): s
   return `${base}/file?${params.toString()}`;
 }
 
-/** Opens path on target and gets a ticket for it, both at once. */
+/**
+ * Opens path on target, then gets a ticket for its file ID. The ticket
+ * names the file ID, so it waits for the open.
+ */
 export async function openSealedFile(
   path: string,
   target: string,
@@ -389,15 +341,14 @@ export async function openSealedFile(
   if (!resolveRelayHttpBase()) throw new FilesUnavailableError();
   const link = options.link === undefined ? fileLinkFor(target) : options.link;
   if (!link) throw new FileOpenError(FILE_OFFLINE, "This machine is not connected");
-  const opening = openFile(path, target, { ...options, link });
-  const ticketing = fileTicket(target, { signal: options.signal });
-  const [file, ticket] = await Promise.allSettled([opening, ticketing]);
-  if (file.status === "rejected") throw file.reason;
-  if (ticket.status === "rejected") {
-    file.value.close();
-    throw ticket.reason;
+  const opened = await openFile(path, target, { ...options, link });
+  let ticket: Ticket;
+  try {
+    ticket = await fileTicket(target, opened.fileId, options.signal);
+  } catch (error) {
+    opened.close();
+    throw error;
   }
-  const opened = file.value;
   return {
     target: opened.target,
     path: opened.path,
@@ -408,20 +359,14 @@ export async function openSealedFile(
       return opened.alive;
     },
     close: () => opened.close(),
-    url: sealedFileUrl(target, opened.fileId, ticket.value.ticket),
-    validUntil: ticket.value.validUntil,
+    url: sealedFileUrl(target, opened.fileId, ticket.ticket),
+    validUntil: ticket.validUntil,
     async renew(signal?: AbortSignal) {
-      const next = await fileTicket(target, { signal, fresh: true });
+      const next = await fileTicket(target, opened.fileId, signal);
       return {
         url: sealedFileUrl(target, opened.fileId, next.ticket),
         validUntil: next.validUntil,
       };
     },
   };
-}
-
-/** Test seam. Forgets cached tickets. */
-export function resetFileTicketsForTests(): void {
-  tickets.clear();
-  ticketRequests.clear();
 }

@@ -5,8 +5,8 @@ import "regexp"
 // Sealed file reads, ported from ui/src/protocol/fileOpen.ts. A browser
 // opens a file on the node with file:open and gets a random file ID and
 // key back. It then fetches the sealed bytes from GET /file with a ticket
-// from the file:ticket hub request. The hub sees the file ID, never the
-// path, the name or the key.
+// from the file:ticket hub request for that file ID. The hub sees the file
+// ID, never the path, the name or the key.
 
 // FileChunkSize is the plaintext size of every sealed file chunk but the
 // last. file:opened carries it as chunkSize.

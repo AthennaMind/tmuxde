@@ -16,13 +16,7 @@ import {
   supportsSealedDownload,
 } from "@/shared/desktop";
 import { fileMimeType } from "./fileUtils";
-import {
-  FILE_ABORTED,
-  FileOpenError,
-  type SealedFile,
-  forgetFileTicket,
-  openSealedFile,
-} from "./sealedFile";
+import { FILE_ABORTED, FileOpenError, type SealedFile, openSealedFile } from "./sealedFile";
 
 /**
  * File bytes for previews and downloads. The only place in features that
@@ -136,9 +130,9 @@ async function readSlot<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * Opens path on target, runs work on it and closes it. A failed read opens
- * the file again once: the file may have changed size since the open, its
- * socket may have dropped, or the hub may have refused the ticket. `first`
- * is a file the caller opened already.
+ * the file again once, with a new file ID and ticket: the file may have
+ * changed size since the open, its socket may have dropped, or the hub may
+ * have refused the ticket. `first` is a file the caller opened already.
  */
 export async function withSealedFile<T>(
   path: string,
@@ -153,7 +147,6 @@ export async function withSealedFile<T>(
       return await work(file);
     } catch (error) {
       if (isAbort(error, signal) || error instanceof FileOpenError) throw error;
-      if (error instanceof SealedReadError && error.status === 403) forgetFileTicket(target);
       file.close();
       file = await openSealedFile(path, target, { signal });
       return await work(file);

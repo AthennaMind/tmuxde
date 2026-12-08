@@ -111,14 +111,26 @@
   },
   {
     "field": "machine",
-    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket" }
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "fileId": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968" }
   },
   {
     "field": "machine",
-    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "../local" }
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "../local", "fileId": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968" }
   },
   {
     "field": "machine",
-    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "" }
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "", "fileId": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968" }
+  },
+  {
+    "field": "fileId",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "local" }
+  },
+  {
+    "field": "fileId",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "local", "fileId": "4F2A9C01D3B7E85A6C0F1E2D3B4A5968" }
+  },
+  {
+    "field": "fileId",
+    "message": { "type": "hub:request", "requestId": "hub-1", "op": "file:ticket", "machine": "local", "fileId": "../../etc/passwd" }
   }
 ]

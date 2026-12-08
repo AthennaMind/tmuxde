@@ -84,16 +84,18 @@ func TestLogsHoldNoTicketOrSealedPath(t *testing.T) {
 	}
 	h := &hubClient{t: t, ctx: ctx, c: c, cfg: cfg, url: hs.URL}
 	h.readType("auth:success")
+	const fileID = "0123456789abcdef0123456789abcdef"
+	const otherID = "fedcba9876543210fedcba9876543210"
+	const name = "secret-name.mp4"
+	// A ticket opens one file ID on one machine.
 	ticket := func(machine string) string {
-		res := h.request(map[string]any{"requestId": "t-" + machine, "op": protocol.HubOpFileTicket, "machine": machine})
+		res := h.request(map[string]any{"requestId": "t-" + machine, "op": protocol.HubOpFileTicket, "machine": machine, "fileId": fileID})
 		if !res.OK || res.Result.Ticket == "" {
 			t.Fatalf("file:ticket for %s: %+v", machine, res)
 		}
 		return res.Result.Ticket
 	}
 	local, offline := ticket("local"), ticket("offline-machine")
-	const fileID = "0123456789abcdef0123456789abcdef"
-	const name = "secret-name.mp4"
 	query := func(machine, id, tk string) string {
 		return "machine=" + machine + "&id=" + id + "&ticket=" + url.QueryEscape(tk)
 	}
@@ -107,8 +109,10 @@ func TestLogsHoldNoTicketOrSealedPath(t *testing.T) {
 		{http.MethodGet, "/file?" + query("local", fileID, local), http.Header{"Range": {"bytes=0-99"}}, http.StatusNotFound},
 		{http.MethodGet, "/file?" + query("offline-machine", fileID, offline), nil, http.StatusServiceUnavailable},
 		{http.MethodGet, "/file?" + query("other", fileID, local), nil, http.StatusForbidden},
+		{http.MethodGet, "/file?" + query("local", otherID, local), nil, http.StatusForbidden},
 		{http.MethodGet, "/file?" + query("local", fileID, local) + "&extra=" + name, nil, http.StatusBadRequest},
-		{http.MethodGet, "/file?" + query("local", "not-an-id-"+name, local), nil, http.StatusBadRequest},
+		// A malformed file ID never has a ticket.
+		{http.MethodGet, "/file?" + query("local", "not-an-id-"+name, local), nil, http.StatusForbidden},
 		{http.MethodPost, "/file?" + query("local", fileID, local), nil, http.StatusNotFound},
 		{http.MethodGet, "/file/ticket?" + query("local", fileID, local), nil, http.StatusNotFound},
 		{http.MethodGet, "/_sealed/" + fileID + "/" + name, nil, http.StatusNotFound},
@@ -145,7 +149,7 @@ func TestLogsHoldNoTicketOrSealedPath(t *testing.T) {
 	if !strings.Contains(out, "web dev server request failed") {
 		t.Fatalf("the dev proxy logged nothing, so this test checks too little:\n%s", out)
 	}
-	for _, secret := range []string{local, url.QueryEscape(local), offline, fileID, name, "/_sealed", "ticket=", "?"} {
+	for _, secret := range []string{local, url.QueryEscape(local), offline, fileID, otherID, name, "/_sealed", "ticket=", "?"} {
 		if strings.Contains(out, secret) {
 			t.Errorf("logs hold %q:\n%s", secret, out)
 		}

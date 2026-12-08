@@ -12,7 +12,7 @@ import {
   TICKET_LIFE_MS,
   fileTicket,
   openFile,
-  resetFileTicketsForTests,
+  openSealedFile,
 } from "./sealedFile";
 
 const links = new Map<string, FileLink>();
@@ -139,7 +139,6 @@ beforeEach(() => {
 afterEach(() => {
   links.clear();
   hubRequest.mockReset();
-  resetFileTicketsForTests();
   setMachineId(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -158,7 +157,10 @@ describe("sealed blob reads", () => {
       { type: "file:open", path: "/home/dev/secret plans/pic.png" },
       { type: "file:close", fileId: twoChunks.fileId },
     ]);
-    expect(hubRequest).toHaveBeenCalledWith({ op: "file:ticket", machine: "alpha" });
+    expect(hubRequest).toHaveBeenCalledWith(
+      { op: "file:ticket", machine: "alpha", fileId: twoChunks.fileId },
+      { signal: undefined },
+    );
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     const parsed = new URL(url);
     expect(parsed.origin + parsed.pathname).toBe("https://hub.test/file");
@@ -298,55 +300,69 @@ describe("file opens", () => {
 });
 
 describe("file tickets", () => {
-  it("uses a ticket again until it nears expiry", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    await fileTicket("alpha");
-    await fileTicket("alpha");
-    expect(hubRequest).toHaveBeenCalledTimes(1);
-    await fileTicket("beta");
-    expect(hubRequest).toHaveBeenCalledTimes(2);
-    await fileTicket("alpha", { fresh: true });
-    expect(hubRequest).toHaveBeenCalledTimes(3);
-    vi.setSystemTime(Date.now() + TICKET_LIFE_MS - 120_000 - 1);
-    await fileTicket("alpha");
-    expect(hubRequest).toHaveBeenCalledTimes(3);
-    vi.setSystemTime(Date.now() + 2);
-    await fileTicket("alpha");
-    expect(hubRequest).toHaveBeenCalledTimes(4);
-  });
-
-  it("counts a ticket's life from receipt, whatever the hub clock says", async () => {
+  it("asks for a ticket per file ID and counts its life from receipt", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // A hub clock an hour behind: its expiry is already past here.
     ticketAnswer("T1", -60 * 60_000);
     const before = Date.now();
-    const first = await fileTicket("alpha");
-    expect(first.validUntil).toBe(before + TICKET_LIFE_MS);
-    await fileTicket("alpha");
-    expect(hubRequest).toHaveBeenCalledTimes(1);
+    const first = await fileTicket("alpha", "11".repeat(16));
+    expect(first).toEqual({ ticket: "T1", validUntil: before + TICKET_LIFE_MS });
     // A hub clock an hour ahead does not stretch it.
     ticketAnswer("T2", 2 * 60 * 60_000);
-    const second = await fileTicket("beta");
+    const second = await fileTicket("alpha", "22".repeat(16));
     expect(second.validUntil).toBe(before + TICKET_LIFE_MS);
+    expect(hubRequest.mock.calls.map(([request]) => request)).toEqual([
+      { op: "file:ticket", machine: "alpha", fileId: "11".repeat(16) },
+      { op: "file:ticket", machine: "alpha", fileId: "22".repeat(16) },
+    ]);
   });
 
-  it("drops a ticket the hub refused and reads with a new one", async () => {
+  it("asks for the ticket only once the open names the file ID", async () => {
+    const link = fakeLink(twoChunks, () => null);
+    void openSealedFile("/a", "alpha", { link }).catch(() => {});
+    await flush();
+    expect(link.sent).toEqual([{ type: "file:open", path: "/a" }]);
+    expect(hubRequest).not.toHaveBeenCalled();
+    link.set("disconnected");
+  });
+
+  it("renews the ticket of the same file ID", async () => {
+    const link = fakeLink(twoChunks);
+    const file = await openSealedFile("/a", "alpha", { link });
+    ticketAnswer("T2");
+    const next = await file.renew();
+    expect(new URL(next.url).searchParams.get("ticket")).toBe("T2");
+    expect(new URL(next.url).searchParams.get("id")).toBe(twoChunks.fileId);
+    expect(hubRequest.mock.calls.map(([request]) => request)).toEqual([
+      { op: "file:ticket", machine: "alpha", fileId: twoChunks.fileId },
+      { op: "file:ticket", machine: "alpha", fileId: twoChunks.fileId },
+    ]);
+  });
+
+  it("closes the file when the hub gives no ticket", async () => {
+    const link = fakeLink(twoChunks);
+    hubRequest.mockImplementation(async () => {
+      throw new Error("refused");
+    });
+    await expect(openSealedFile("/a", "alpha", { link })).rejects.toThrow("refused");
+    expect(link.sent).toEqual([
+      { type: "file:open", path: "/a" },
+      { type: "file:close", fileId: twoChunks.fileId },
+    ]);
+  });
+
+  it("reads once more with a new open and ticket after a refusal", async () => {
     links.set("alpha", fakeLink(twoChunks));
     const fetch = stubFetch(403, sealedOf(twoChunks));
-    await fileTicket("alpha");
-    ticketAnswer("T2");
+    hubRequest
+      .mockImplementationOnce(async () => ({ op: "file:ticket", ticket: "T1", expires: 1 }))
+      .mockImplementationOnce(async () => ({ op: "file:ticket", ticket: "T2", expires: 1 }));
     const blob = await fetchFileBlob("/a.bin", "alpha");
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(plainOf(twoChunks));
     const tickets = (fetch.mock.calls as unknown as [string][]).map(([url]) =>
       new URL(url).searchParams.get("ticket"),
     );
     expect(tickets).toEqual(["T1", "T2"]);
-  });
-
-  it("shares one request between callers", async () => {
-    const [a, b] = await Promise.all([fileTicket("alpha"), fileTicket("alpha")]);
-    expect(a).toEqual(b);
-    expect(hubRequest).toHaveBeenCalledTimes(1);
   });
 });
 

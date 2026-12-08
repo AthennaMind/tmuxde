@@ -44,10 +44,10 @@ func openSealed(t *testing.T, conn *browserConn, sink messageSink, path string) 
 }
 
 // fetchSealedFull gets one file ID from /file with a fresh ticket for
-// machine. It returns the status, the body and the headers.
+// machine and id. It returns the status, the body and the headers.
 func fetchSealedFull(t *testing.T, site *httptest.Server, files *filehttp.Handler, machine, id, rng string) (int, []byte, http.Header) {
 	t.Helper()
-	ticket, _ := files.Ticket(machine)
+	ticket, _ := files.Ticket(machine, id)
 	query := url.Values{"machine": {machine}, "id": {id}, "ticket": {ticket}}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, site.URL+filehttp.Path+"?"+query.Encode(), nil)
 	if err != nil {

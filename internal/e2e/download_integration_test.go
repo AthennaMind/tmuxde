@@ -20,10 +20,10 @@ import (
 	"tmuxde/internal/seal"
 )
 
-// ticket asks the hub for a /file ticket on channel H.
-func (c *client) ticket(requestID, machine string) *server.HubOutcome {
+// ticket asks the hub for a /file ticket to one file ID on channel H.
+func (c *client) ticket(requestID, machine, fileID string) *server.HubOutcome {
 	c.t.Helper()
-	c.send(frame(c.t, map[string]any{"type": "hub:request", "requestId": requestID, "op": "file:ticket", "machine": machine}))
+	c.send(frame(c.t, map[string]any{"type": "hub:request", "requestId": requestID, "op": "file:ticket", "machine": machine, "fileId": fileID}))
 	res := expect(c, waitLimit, "hub:result "+requestID, func(m *server.HubResult) bool { return m.RequestID == requestID })
 	if !res.OK || res.Result == nil || res.Result.Ticket == "" || res.Result.Expires <= 0 {
 		c.t.Fatalf("%s: file:ticket = %+v", c.name, res)
@@ -91,7 +91,7 @@ func TestIntegrationFileDownload(t *testing.T) {
 	if opened.Size != int64(len(data)) || opened.ChunkSize != seal.FileChunkSize {
 		t.Fatalf("file:opened = %+v", opened)
 	}
-	tk := c.ticket("t1", "local")
+	tk := c.ticket("t1", "local", opened.FileID)
 
 	httpClient := &http.Client{Transport: &http.Transport{}, Timeout: waitLimit}
 	t.Cleanup(httpClient.CloseIdleConnections)
@@ -143,6 +143,7 @@ func TestIntegrationFileDownload(t *testing.T) {
 		t.Fatal("chunk 1 differs")
 	}
 
+	unknown := c.ticket("t3", "local", strings.Repeat("0", 32))
 	for _, tt := range []struct {
 		name  string
 		query url.Values
@@ -153,15 +154,16 @@ func TestIntegrationFileDownload(t *testing.T) {
 		{"bad ticket", query("local", opened.FileID, "AAAA"), http.StatusForbidden, "Forbidden"},
 		{"other machine", query("laptop", opened.FileID, tk.Ticket), http.StatusForbidden, "Forbidden"},
 		{"path", url.Values{"machine": {"local"}, "id": {opened.FileID}, "ticket": {tk.Ticket}, "path": {img}}, http.StatusBadRequest, "Invalid request"},
-		{"bad id", query("local", "x", tk.Ticket), http.StatusBadRequest, "Invalid request"},
-		{"unknown id", query("local", strings.Repeat("0", 32), tk.Ticket), http.StatusNotFound, "File not found"},
+		{"bad id", query("local", "x", tk.Ticket), http.StatusForbidden, "Forbidden"},
+		{"other file", query("local", strings.Repeat("0", 32), tk.Ticket), http.StatusForbidden, "Forbidden"},
+		{"unknown id", query("local", strings.Repeat("0", 32), unknown.Ticket), http.StatusNotFound, "File not found"},
 	} {
 		if code, _, body := get(tt.query, ""); code != tt.code || string(body) != tt.body {
 			t.Errorf("%s: GET = %d %q, want %d %q", tt.name, code, body, tt.code, tt.body)
 		}
 	}
 	// A ticket for an offline machine opens nothing.
-	other := c.ticket("t2", "laptop")
+	other := c.ticket("t2", "laptop", opened.FileID)
 	if code, _, body := get(query("laptop", opened.FileID, other.Ticket), ""); code != http.StatusServiceUnavailable {
 		t.Errorf("offline machine: GET = %d %q", code, body)
 	}
@@ -185,7 +187,12 @@ func TestIntegrationFileDownload(t *testing.T) {
 	if code, _, _ := get(query("local", opened.FileID, tk.Ticket), ""); code != http.StatusNotFound {
 		t.Errorf("closed file = %d, want 404", code)
 	}
-	if code, _, _ := get(query("local", second.FileID, tk.Ticket), "bytes=0-27"); code != http.StatusPartialContent {
+	// The first ticket opens only the first file ID.
+	if code, _, _ := get(query("local", second.FileID, tk.Ticket), "bytes=0-27"); code != http.StatusForbidden {
+		t.Errorf("second file with first ticket = %d, want 403", code)
+	}
+	tk2 := c.ticket("t4", "local", second.FileID)
+	if code, _, _ := get(query("local", second.FileID, tk2.Ticket), "bytes=0-27"); code != http.StatusPartialContent {
 		t.Errorf("open file = %d, want 206", code)
 	}
 	c.ws.Close()
@@ -193,7 +200,7 @@ func TestIntegrationFileDownload(t *testing.T) {
 		t.Fatal("socket did not close")
 	}
 	eventually(t, "file ID released", func() bool {
-		code, _, _ := get(query("local", second.FileID, tk.Ticket), "bytes=0-27")
+		code, _, _ := get(query("local", second.FileID, tk2.Ticket), "bytes=0-27")
 		return code == http.StatusNotFound
 	})
 	// Without a service worker the virtual media path is a 404.
@@ -216,7 +223,7 @@ func TestIntegrationFileDownload(t *testing.T) {
 		}
 	}
 	logs := s.hubLogs.String()
-	for _, marker := range []string{name, opened.FileID, second.FileID, opened.Key, tk.Ticket, other.Ticket} {
+	for _, marker := range []string{name, opened.FileID, second.FileID, opened.Key, tk.Ticket, tk2.Ticket, other.Ticket, unknown.Ticket} {
 		if strings.Contains(logs, marker) {
 			t.Errorf("hub log holds %q", marker)
 		}

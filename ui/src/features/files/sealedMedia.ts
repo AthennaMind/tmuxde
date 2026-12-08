@@ -13,7 +13,9 @@
  *
  * The page keeps a registry of the files it shows. A restarted worker has
  * lost its keys and asks the page again. When the worker is missing, too
- * old or does not answer, the caller falls back to a blob.
+ * old or does not answer, the caller falls back to a blob. The worker takes
+ * only `/file` URLs on its own origin, so a build with a relay on another
+ * origin always uses the blob.
  */
 
 /** Protocol version public/sw.js answers to `sealed:ping`. */

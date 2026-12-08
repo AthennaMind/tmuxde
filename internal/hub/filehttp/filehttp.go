@@ -11,15 +11,15 @@
 // order:
 //
 //  1. Anything but GET on exactly /file is 404 "Not found".
-//  2. A missing, wrong or expired ticket, or one for another machine, is
-//     403 "Forbidden". A ticket is the only credential. No bearer header
-//     or token query counts.
-//  3. Another query parameter, a repeated one or a malformed file ID is
-//     400 "Invalid request".
+//  2. A missing, wrong or expired ticket, or one for another machine or
+//     another file ID, is 403 "Forbidden". A ticket is the only
+//     credential. No bearer header or token query counts. A malformed
+//     file ID never has a ticket, so it gets 403 too.
+//  3. Another query parameter or a repeated one is 400 "Invalid request".
 //  4. A machine that is offline or unknown is 503 "Machine offline".
 //  5. A file ID no live connection holds is 404 "File not found". A file
-//     whose size changed since file:open is 409 "File changed". The
-//     browser then opens the file again.
+//     whose size, modification time or identity changed since file:open
+//     is 409 "File changed". The browser then opens the file again.
 //  6. A Range header gives 206 or 416 over the sealed bytes. Everything
 //     else is 200.
 //
@@ -145,7 +145,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The ticket check runs on the raw values first, so a caller without
 	// a ticket learns nothing about the other parameters.
 	values := r.URL.Query()
-	if !h.ticketOK(values.Get("ticket"), values.Get("machine")) {
+	if !h.ticketOK(values.Get("ticket"), values.Get("machine"), values.Get("id")) {
 		writeText(w, http.StatusForbidden, bodyForbidden)
 		return
 	}

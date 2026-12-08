@@ -38,6 +38,12 @@ const OFFLINE_URL = "/offline.html";
  * page that still shows the file answers. Otherwise the answer is 404 and the
  * page falls back to its own decrypt.
  *
+ * The worker trusts its pages only so far. It takes messages from windows of
+ * its own origin only. It fetches only `/file` on its own origin for the same
+ * file ID. It serves images, audio, video and PDF with their type and the
+ * rest as application/octet-stream, always with nosniff, and every answer but
+ * a PDF under `Content-Security-Policy: sandbox`.
+ *
  * Chunk format, see ui/src/protocol/PROTOCOL.md: chunk i is
  * nonce12 ‖ AES-256-GCM(key, nonce12, aad, plain) with at most 65536 plain
  * bytes, aad = "tmuxde v2 file" ‖ fileId ‖ u64(i) ‖ u8(last) ‖ u64(size).
@@ -55,6 +61,9 @@ const CHUNKS_PER_FETCH = 16;
 const KEY_REQUEST_MS = 1500;
 const AAD_LABEL = new TextEncoder().encode("tmuxde v2 file");
 const FILE_ID_PATTERN = /^[0-9a-f]{32}$/;
+/** Content types the worker serves as sent. Anything else is octet-stream. */
+const MEDIA_TYPE_PATTERN = /^(?:image|audio|video)\/[a-z0-9][a-z0-9.+-]{0,126}$/;
+const PDF_TYPE = "application/pdf";
 
 /** fileId hex to { id, key, size, type, name, sealedUrl }. name is `file.<ext>`. */
 const sealedFiles = new Map();
@@ -158,12 +167,47 @@ function fromBase64(text) {
   return out;
 }
 
-/** The hub's sealed file URL. Only a `/file` URL over http or https. */
-function validSealedUrl(value) {
+/**
+ * The hub's sealed file URL for fileId. Only `/file` on this worker's own
+ * origin, and only for the same file ID, so a page cannot point the worker
+ * at another host or another file.
+ */
+function validSealedUrl(value, fileId) {
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value, self.location.origin);
-    return (url.protocol === "https:" || url.protocol === "http:") && url.pathname === "/file";
+    return (
+      url.origin === self.location.origin &&
+      url.pathname === "/file" &&
+      url.searchParams.get("id") === fileId
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The content type a file is served with. Only images, audio, video and
+ * PDF keep their type. SVG can carry script, so it does not. The rest is
+ * served as application/octet-stream, so a page cannot make the worker
+ * answer HTML on the app origin.
+ */
+function servedType(type) {
+  const value = typeof type === "string" ? type.trim().toLowerCase() : "";
+  if (value === PDF_TYPE) return value;
+  if (MEDIA_TYPE_PATTERN.test(value) && value !== "image/svg+xml") return value;
+  return "application/octet-stream";
+}
+
+/** Whether a message came from a window of this worker's own origin. */
+function fromOwnPage(event) {
+  if (typeof event.origin === "string" && event.origin !== "" && event.origin !== self.location.origin) {
+    return false;
+  }
+  const source = event.source;
+  if (!source || source.type !== "window" || typeof source.url !== "string") return false;
+  try {
+    return new URL(source.url).origin === self.location.origin;
   } catch {
     return false;
   }
@@ -175,7 +219,7 @@ async function importSealedFile(data) {
   const { fileId, key, size, type, name, sealedUrl } = data;
   if (typeof fileId !== "string" || !FILE_ID_PATTERN.test(fileId)) return null;
   if (!Number.isSafeInteger(size) || size < 0) return null;
-  if (typeof type !== "string" || typeof name !== "string" || !validSealedUrl(sealedUrl)) {
+  if (typeof type !== "string" || typeof name !== "string" || !validSealedUrl(sealedUrl, fileId)) {
     return null;
   }
   let raw;
@@ -187,7 +231,15 @@ async function importSealedFile(data) {
   if (!raw || raw.length !== 32) return null;
   try {
     const cryptoKey = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
-    return { fileId, id: fromHex(fileId), key: cryptoKey, size, type, name, sealedUrl };
+    return {
+      fileId,
+      id: fromHex(fileId),
+      key: cryptoKey,
+      size,
+      type: servedType(type),
+      name,
+      sealedUrl,
+    };
   } catch {
     return null;
   } finally {
@@ -229,6 +281,8 @@ function reply(port, message) {
 }
 
 self.addEventListener("message", (event) => {
+  // Only the app's own windows hand over keys and URLs.
+  if (!fromOwnPage(event)) return;
   const data = event.data;
   if (!data || typeof data !== "object") return;
   const port = event.ports && event.ports[0];
@@ -243,7 +297,7 @@ self.addEventListener("message", (event) => {
       break;
     case "sealed:renew": {
       const file = sealedFiles.get(data.fileId);
-      const ok = !!file && validSealedUrl(data.sealedUrl);
+      const ok = !!file && validSealedUrl(data.sealedUrl, file.fileId);
       if (ok) file.sealedUrl = data.sealedUrl;
       reply(port, { type: "sealed:renew", ok });
       break;
@@ -334,8 +388,20 @@ const SAFE_HEADERS = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+/**
+ * Headers for an answer of this content type. A sandboxed document runs no
+ * script and has an opaque origin, so a file opened on its own cannot reach
+ * the app. PDF goes without the sandbox: Chromium does not render a PDF in
+ * a sandboxed document. Its type stays application/pdf, which only the
+ * browser's PDF viewer shows.
+ */
+function sealedHeaders(type) {
+  if (type === PDF_TYPE) return { ...SAFE_HEADERS };
+  return { ...SAFE_HEADERS, "Content-Security-Policy": "sandbox" };
+}
+
 function sealedError(status) {
-  return new Response(null, { status, headers: SAFE_HEADERS });
+  return new Response(null, { status, headers: sealedHeaders("") });
 }
 
 /**
@@ -390,12 +456,13 @@ async function serveSealed(event, url) {
   if (range === "unsatisfiable") {
     return new Response(null, {
       status: 416,
-      headers: { ...SAFE_HEADERS, "Content-Range": `bytes */${size}` },
+      headers: { ...sealedHeaders(""), "Content-Range": `bytes */${size}` },
     });
   }
+  const type = servedType(file.type);
   const headers = {
-    ...SAFE_HEADERS,
-    "Content-Type": file.type || "application/octet-stream",
+    ...sealedHeaders(type),
+    "Content-Type": type,
     "Accept-Ranges": "bytes",
   };
   if (size === 0) {

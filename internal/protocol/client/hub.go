@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 
 	"tmuxde/internal/protocol"
 )
@@ -36,6 +37,8 @@ type HubRequest struct {
 	// Machine is the machine ID a file:ticket opens /file on, "local" for
 	// the local machine.
 	Machine *string `json:"machine,omitempty"`
+	// FileID is the one file ID a file:ticket opens, from file:opened.
+	FileID *string `json:"fileId,omitempty"`
 }
 
 func (*HubRequest) WireType() string { return "hub:request" }
@@ -61,11 +64,8 @@ func (m *HubRequest) Validate() error {
 	case protocol.HubOpUpdatesJob, protocol.HubOpUpdatesCancel:
 		err = errors.Join(err, updateID("id", m.ID))
 	case protocol.HubOpFileTicket:
-		if m.Machine == nil {
-			err = errors.Join(err, required("machine", m.Machine))
-		} else {
-			err = errors.Join(err, protocol.Pattern("machine", *m.Machine, protocol.MachineIDPattern))
-		}
+		err = errors.Join(err, pattern("machine", m.Machine, protocol.MachineIDPattern),
+			pattern("fileId", m.FileID, protocol.FileIDPattern))
 	}
 	return err
 }
@@ -91,6 +91,14 @@ func required[T any](field string, v *T) error {
 		return &protocol.FieldError{Field: field, Reason: "required"}
 	}
 	return nil
+}
+
+// pattern requires a field and checks it against re.
+func pattern(field string, v *string, re *regexp.Regexp) error {
+	if v == nil {
+		return required(field, v)
+	}
+	return protocol.Pattern(field, *v, re)
 }
 
 func documentName(name *string) error {

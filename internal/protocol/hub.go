@@ -27,7 +27,8 @@ const (
 	HubOpUpdatesJob = "updates:job"
 	// HubOpUpdatesCancel cancels a job or cleans up an interrupted one.
 	HubOpUpdatesCancel = "updates:cancel"
-	// HubOpFileTicket mints a ticket for GET /file on one machine.
+	// HubOpFileTicket mints a ticket for GET /file on one file ID of one
+	// machine.
 	HubOpFileTicket = "file:ticket"
 )
 
