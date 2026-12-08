@@ -1,137 +1,64 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import {
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  KeyRound,
-  Pencil,
-  RefreshCw,
-  Trash2,
-  UserPlus,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { KeyRound, Pencil, RefreshCw, Trash2, UserPlus } from "lucide-react";
 import { Badge, Button, Callout, ConfirmDialog, Spinner, TextInput, toast } from "@/shared/ui/kit";
-import { copyText } from "@/shared/clipboard";
 import type { DeviceInfo } from "@/protocol/devices";
 import { DEVICE_NAME_MAX } from "@/protocol/devices";
-import { useMachineStore } from "@/features/connection/machineStore";
 import { AddDeviceDialog } from "@/features/e2ee/AddDeviceDialog";
-import {
-  DeviceLink,
-  createPairingCode,
-  listDevices,
-  renameDevice,
-  revokeDevice,
-} from "@/features/e2ee/deviceLink";
-import { describeDeviceError, pairedMachines } from "@/features/e2ee/devices";
-import type { FanOutTarget } from "@/features/e2ee/invite";
-import { defaultKeystore } from "@/features/e2ee/keystore";
-import { useTrustStore } from "@/features/e2ee/machineTrust";
+import { DeviceLink, listDevices, renameDevice, revokeDevice } from "@/features/e2ee/deviceLink";
+import { describeDeviceError } from "@/features/e2ee/devices";
 import { MemoryKeystoreNote } from "@/features/e2ee/MemoryKeystoreNote";
-import { SettingsSection, settingsHint, settingsName } from "./SettingsRows";
+import { SERVER_MACHINE } from "@/features/e2ee/nodeKeySync";
+import { openPairDialog } from "@/features/e2ee/pairDialogStore";
+import { useServerNeedsPairing } from "@/features/e2ee/trustView";
+import { SettingsSection, settingsHint } from "./SettingsRows";
 
 /**
- * The browsers paired with each machine this browser is paired with.
- * A machine opens its own sealed socket only while its list is shown.
+ * The browsers paired with the server. Every machine the server lists
+ * accepts them, so there is one list. It opens its own sealed socket to the
+ * server while it is shown.
  */
 export function DevicesSection() {
-  const machines = useMachineStore((s) => s.machines);
-  const pinRevision = useTrustStore((s) => s.pinRevision);
-  const [targets, setTargets] = useState<FanOutTarget[] | null>(null);
+  const needsPairing = useServerNeedsPairing();
   const [adding, setAdding] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    pairedMachines(defaultKeystore(), machines).then(
-      (found) => {
-        if (live) setTargets(found);
-      },
-      () => {
-        if (live) setTargets([]);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [machines, pinRevision]);
 
   return (
     <SettingsSection
       title="Devices"
-      description="Browsers that may open each machine. Revoke one you no longer use. Add device makes one code that pairs a new browser with every machine below."
+      description="Browsers paired with the server. Each one opens every machine the server lists. Revoke one you no longer use."
       action={
-        <Button
-          size="sm"
-          icon={UserPlus}
-          disabled={!targets?.some((target) => target.online)}
-          onClick={() => setAdding(true)}
-        >
+        <Button size="sm" icon={UserPlus} disabled={needsPairing} onClick={() => setAdding(true)}>
           Add device
         </Button>
       }
     >
       <MemoryKeystoreNote className="m-3" />
-      {targets === null ? (
-        <div className="px-4 py-3">
-          <Spinner label="Reading paired machines" />
+      {needsPairing ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <p className={settingsHint}>This browser is not paired with the server yet.</p>
+          <Button size="sm" variant="primary" icon={KeyRound} onClick={openPairDialog}>
+            Pair with the server
+          </Button>
         </div>
-      ) : targets.length === 0 ? (
-        <p className={`px-4 py-3 ${settingsHint}`}>
-          This browser is not paired with any machine yet.
-        </p>
       ) : (
-        targets.map((target) => <MachineRow key={target.id} target={target} />)
+        <div className="px-4 py-3">
+          <ServerDevices />
+        </div>
       )}
       <AddDeviceDialog open={adding} onClose={() => setAdding(false)} />
     </SettingsSection>
   );
 }
 
-function MachineRow({ target }: { target: FanOutTarget }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  return (
-    <div className="space-y-3 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-40 space-y-0.5">
-          <span className={settingsName}>{target.name}</span>
-          <p className={settingsHint}>{target.online ? "Online" : "Offline"}</p>
-        </div>
-        <Button
-          size="sm"
-          icon={open ? ChevronDown : ChevronRight}
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          disabled={!open && !target.online}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? "Hide devices" : "Show devices"}
-        </Button>
-      </div>
-      {open && (
-        <div id={panelId}>
-          <MachineDevices target={target} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface PairCodeView {
-  code: string;
-  expires: string;
-}
-
-function MachineDevices({ target }: { target: FanOutTarget }) {
+function ServerDevices() {
   const linkRef = useRef<DeviceLink | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
-  const [code, setCode] = useState<PairCodeView | null>(null);
 
-  /** The link of this panel, made on first use and closed on unmount. */
-  const getLink = useCallback(() => (linkRef.current ??= new DeviceLink(target.id)), [target.id]);
+  /** The link of this list, made on first use and closed on unmount. */
+  const getLink = useCallback(() => (linkRef.current ??= new DeviceLink(SERVER_MACHINE)), []);
 
   useEffect(
     () => () => {
@@ -148,13 +75,13 @@ function MachineDevices({ target }: { target: FanOutTarget }) {
         if (live) setDevices(list);
       },
       (cause: unknown) => {
-        if (live) setError(describeDeviceError(cause, target.name));
+        if (live) setError(describeDeviceError(cause));
       },
     );
     return () => {
       live = false;
     };
-  }, [getLink, target.name]);
+  }, [getLink]);
 
   /** Runs one request. Only one runs at a time. */
   const act = async <T,>(work: (current: DeviceLink) => Promise<T>): Promise<T | undefined> => {
@@ -164,7 +91,7 @@ function MachineDevices({ target }: { target: FanOutTarget }) {
     try {
       return await work(getLink());
     } catch (cause) {
-      setError(describeDeviceError(cause, target.name));
+      setError(describeDeviceError(cause));
       return undefined;
     } finally {
       setBusy(false);
@@ -194,29 +121,18 @@ function MachineDevices({ target }: { target: FanOutTarget }) {
     setDevices(list);
     toast.success(
       device.current
-        ? `${target.name} no longer knows this browser. Pair again to open it here.`
-        : `${device.name} can no longer open ${target.name}.`,
+        ? "The server no longer knows this browser. Pair again to open your machines here."
+        : `${device.name} can no longer open your machines.`,
     );
-  };
-
-  const makeCode = async () => {
-    const made = await act(createPairingCode);
-    if (made) setCode(made);
-  };
-
-  const copy = async () => {
-    if (!code) return;
-    if (await copyText(code.code)) toast.success("Pairing code copied");
-    else toast.error("Could not copy the code. Select it and copy it by hand.");
   };
 
   return (
     <div className="space-y-3">
-      {devices === null && !error && <Spinner label={`Reading devices of ${target.name}`} />}
+      {devices === null && !error && <Spinner label="Reading devices of the server" />}
       {devices && (
         <ul className="divide-y divide-line-subtle rounded-control border border-line">
           {devices.length === 0 && (
-            <li className={`px-3 py-2 ${settingsHint}`}>{target.name} has no paired device.</li>
+            <li className={`px-3 py-2 ${settingsHint}`}>The server has no paired device.</li>
           )}
           {devices.map((device) => (
             <li key={device.id} className="space-y-2 px-3 py-2">
@@ -285,51 +201,27 @@ function MachineDevices({ target }: { target: FanOutTarget }) {
         </ul>
       )}
       {error && <Callout tone="danger">{error}</Callout>}
-      {code && (
-        <Callout tone="info">
-          <span className="block">Pairing code for {target.name}, works once:</span>
-          <span className="block font-mono text-ui-lg break-all text-text-strong select-all">
-            {code.code}
-          </span>
-          <span className="block">
-            Valid until {formatTime(code.expires)}. Enter it on the new browser under Pair this
-            machine.
-          </span>
-        </Callout>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" icon={KeyRound} disabled={busy} onClick={() => void makeCode()}>
-          Create pairing code
-        </Button>
-        {code && (
-          <Button size="sm" icon={Copy} onClick={() => void copy()}>
-            Copy code
-          </Button>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={RefreshCw}
-          disabled={busy}
-          onClick={() => void refresh()}
-        >
-          Refresh
-        </Button>
-      </div>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={RefreshCw}
+        disabled={busy}
+        onClick={() => void refresh()}
+      >
+        Refresh
+      </Button>
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => {
           if (!open && !busy) setRevoking(null);
         }}
         title={
-          revoking?.current
-            ? `Revoke this browser on ${target.name}?`
-            : `Revoke ${revoking?.name ?? "this device"}?`
+          revoking?.current ? "Revoke this browser?" : `Revoke ${revoking?.name ?? "this device"}?`
         }
         description={
           revoking?.current
-            ? `This browser can no longer open ${target.name} until it pairs again. Its open sessions there close now.`
-            : `${revoking?.name ?? "The device"} can no longer open ${target.name}. Its open sessions there close now.`
+            ? "This browser can no longer open any machine until it pairs with the server again. Its open sessions close now."
+            : `${revoking?.name ?? "The device"} can no longer open any machine. Its open sessions close now.`
         }
         confirmLabel={busy ? "Revoking…" : "Revoke"}
         tone="danger"
@@ -341,7 +233,7 @@ function MachineDevices({ target }: { target: FanOutTarget }) {
   );
 }
 
-/** A node timestamp in local time, or as sent when it does not parse. */
+/** A server timestamp in local time, or as sent when it does not parse. */
 function formatTime(value: string): string {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) return value;

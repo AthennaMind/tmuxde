@@ -8,7 +8,6 @@ import {
   Columns2,
   Eye,
   FolderOpen,
-  KeyRound,
   LayoutGrid,
   Loader2,
   Lock,
@@ -46,10 +45,15 @@ import {
   machineStatusLabel,
   windowFocus,
   windowPanes,
-  type TrustState,
 } from "@/features/panes/overviewModel";
 import { useMachineTrust } from "@/features/e2ee/machineTrust";
-import { openPairDialog } from "@/features/e2ee/pairDialogStore";
+import { syncWithServer, useServerTrustStore } from "@/features/e2ee/serverTrust";
+import {
+  type ListedTrustView,
+  explainsInList,
+  trustView,
+  useServerNeedsPairing,
+} from "@/features/e2ee/trustView";
 import { getTerminalHandle } from "@/features/terminal/terminalHandle";
 import {
   filesDisabled,
@@ -134,27 +138,31 @@ type Confirm = {
   run: () => void;
 };
 
-/** What a machine stopped for trust says in its tree. */
-const TRUST_NOTICE: Record<TrustState, { icon: IconType; title: string; body: string }> = {
-  unpaired: {
+/**
+ * What a machine stopped for trust says in its tree. A missing server
+ * pairing says it once above the list, so a machine shows only its lock
+ * and status.
+ */
+const TRUST_NOTICE: Record<ListedTrustView, { icon: IconType; title: string; body: string }> = {
+  "not-shared": {
     icon: Lock,
-    title: "Not paired",
-    body: "Pair this browser with the machine to open its sessions.",
+    title: "Not shared yet",
+    body: "The server has not shared this browser with the machine yet.",
   },
-  "unknown-device": {
-    icon: Lock,
-    title: "This browser is not recognized",
-    body: "The machine removed it or lost its device list. Pair again with a new code.",
-  },
-  "key-changed": {
+  "server-key-changed": {
     icon: ShieldAlert,
     title: "Key changed",
-    body: "The machine did not prove its pinned key. The key changed or the connection was interfered with.",
+    body: "The server did not prove its pinned key. The key changed or the connection was interfered with.",
+  },
+  "agent-key-changed": {
+    icon: ShieldAlert,
+    title: "Key check failed",
+    body: "The machine did not prove the key the server shared. Something on the path may interfere.",
   },
   "device-key": {
     icon: ShieldAlert,
     title: "Device key damaged",
-    body: "This browser cannot read its own device key. Reset it, then pair each machine again.",
+    body: "This browser cannot read its own device key. Reset it, then pair with the server again.",
   },
   unsupported: {
     icon: ShieldOff,
@@ -186,6 +194,8 @@ export function SessionTree({
   const selectedMachine = useMachineStore((s) => s.activeMachine);
   const inventory = useMachineStore((s) => s.inventory[machine.id]);
   const trust = useMachineTrust(machine.id);
+  const needsServerPairing = useServerNeedsPairing();
+  const retrying = useServerTrustStore((s) => s.retrying[machine.id] === true);
   const selected = selectedMachine === machine.id;
   const sendClient = () => (selected ? getRelayClient() : getClient(`inventory:${machine.id}`));
   // The local stores hold the selected machine only. Every other tree reads
@@ -1083,16 +1093,18 @@ export function SessionTree({
     trust,
   );
   const machineStatus = machineStatusLabel(state, connected);
-  // Stopped for trust: no socket opens until the machine is paired again.
-  const trustStop = isTrustState(state) ? state : null;
-  const notice = trustStop ? TRUST_NOTICE[trustStop] : null;
-  const pair = () =>
-    openPairDialog({
-      machineId: machine.id,
-      name: machine.name,
-      host: machine.hostname,
-      local: machine.id === "local",
-    });
+  // Stopped for trust: no socket opens until the trust question is settled.
+  // A missing server pairing shows once above the list, not here.
+  const view = isTrustState(state) ? trustView(machine.id, state, needsServerPairing) : "none";
+  const notice = explainsInList(view) ? TRUST_NOTICE[view] : null;
+  const TrustIcon = view === "pair-server" ? Lock : notice?.icon;
+  const keyFailed = view === "server-key-changed" || view === "agent-key-changed";
+  // Ask the server for keys again, then reconnect whatever it answered.
+  const retryShared = () => {
+    syncWithServer()
+      .catch(() => {})
+      .finally(() => sendClient()?.connect());
+  };
   // The key screen is the machine's workspace, so the tree opens it.
   const reviewKey = () =>
     openWorkspace({ machineId: machine.id, sessionName: "", tabId: TERMINAL_TAB, messages: [] });
@@ -1161,11 +1173,8 @@ export function SessionTree({
           className="flex items-center gap-1.5 text-ui-xs text-text-muted"
           title={machineStatus}
         >
-          {notice ? (
-            <notice.icon
-              aria-hidden
-              className={cx("h-3 w-3", trustStop === "key-changed" && "text-signal-failed")}
-            />
+          {TrustIcon ? (
+            <TrustIcon aria-hidden className={cx("h-3 w-3", keyFailed && "text-signal-failed")} />
           ) : (
             <span
               className={`h-1.5 w-1.5 rounded-full ${machineStatus === "Online" ? "bg-brand" : "bg-text-muted/50"}`}
@@ -1185,30 +1194,27 @@ export function SessionTree({
       </div>
 
       <div id={bodyId} hidden={collapsed} className="px-1.5 pb-3">
-        {notice ? (
+        {view === "pair-server" ? null : notice ? (
           <div className="flex flex-col items-start gap-3 px-2 py-6">
             <notice.icon
               aria-hidden
-              className={cx(
-                "h-5 w-5",
-                trustStop === "key-changed" ? "text-signal-failed" : "text-text-muted",
-              )}
+              className={cx("h-5 w-5", keyFailed ? "text-signal-failed" : "text-text-muted")}
             />
             <div>
               <p className="text-sm font-medium">{notice.title}</p>
               <p className="mt-1 text-sm text-text-muted">{notice.body}</p>
             </div>
-            {(trustStop === "unpaired" || trustStop === "unknown-device") && (
-              <Button size="sm" variant="primary" icon={KeyRound} onClick={pair}>
-                Pair this machine
+            {view === "not-shared" && (
+              <Button size="sm" icon={RefreshCw} loading={retrying} onClick={retryShared}>
+                Try again
               </Button>
             )}
-            {trustStop === "key-changed" && (
+            {keyFailed && (
               <Button size="sm" icon={ShieldAlert} onClick={reviewKey}>
                 Review key change
               </Button>
             )}
-            {trustStop === "device-key" && (
+            {view === "device-key" && (
               <Button size="sm" icon={ShieldAlert} onClick={reviewKey}>
                 Reset device key
               </Button>

@@ -2,6 +2,7 @@ import { FileDraftSync } from "@/features/files/FileDraftSync";
 import { Fragment, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useMachines } from "@/features/connection/useMachines";
+import { useServerTrust } from "@/features/e2ee/serverTrust";
 import { useMachineStore } from "@/features/connection/machineStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
@@ -29,6 +30,8 @@ export function MachineWorkspace({ children }: { children: React.ReactNode }) {
   const requested = useMachineStore((s) => s.requested);
   const navigate = useNavigate();
   useMachines(readSelfHostedToken() ?? "");
+  // Agent pins follow the server's list.
+  useServerTrust();
 
   useEffect(() => {
     if (!requested) return;

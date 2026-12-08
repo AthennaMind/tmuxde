@@ -14,12 +14,10 @@ import { PUBLIC_KEY_LENGTH, deviceIdHex, formatFingerprint } from "./xwing";
 //   2. browser: {"type":"pair:device","publicKey":"<base64 pk_D>","name":"<device>"}
 //   3. node:    {"type":"pair:done","deviceId":"<hex>"}, then it closes.
 // runPairing pins nothing. Its caller pins pk_A once pair:done named this
-// device's ID and, for a typed code, the user said the fingerprints match.
+// device's ID and the user said the fingerprints match.
 
 const PAIR_TIMEOUT_MS = 30_000;
 const NAME_MAX = 64;
-const CODE_ID = /^[A-Z2-7]{4}$/;
-const PSK_LENGTH = 32;
 
 const PairNodeMessage = z.object({
   type: z.literal("pair:node"),
@@ -37,23 +35,11 @@ const NodeErrorMessage = z.object({
   message: z.string(),
 });
 
-/** A code ID and its psk_pair, as an invite gives one machine. */
-export interface PairPsk {
-  codeId: string;
-  /** psk_pair, 32 bytes. runPairing keeps its own copy. */
-  psk: Uint8Array;
-}
-
 export interface PairingOptions {
   machineId: string;
   authToken: string;
-  /**
-   * The code as typed. Lowercase, spaces and hyphens are fine. Exactly one
-   * of code and psk is set.
-   */
-  code?: string;
-  /** A code ID and psk_pair instead of a typed code. */
-  psk?: PairPsk;
+  /** The code as typed. Lowercase, spaces and hyphens are fine. */
+  code: string;
   deviceName: string;
   keystore: Keystore;
   /** A fresh transport to the machine's relay socket, not yet connected. */
@@ -239,18 +225,9 @@ export async function runPairing(options: PairingOptions): Promise<PairingResult
   });
 }
 
-/** The code ID and a fresh copy of psk_pair for one pairing. */
+/** The code ID and psk_pair for one pairing. */
 async function pairSecret(options: PairingOptions): Promise<{ codeId: string; psk: Uint8Array }> {
-  if (options.psk) {
-    if (options.code !== undefined)
-      throw new SealError("bad-code", "give a code or a PSK, not both");
-    const { codeId, psk } = options.psk;
-    if (!CODE_ID.test(codeId) || psk.length !== PSK_LENGTH) {
-      throw new SealError("bad-code", "pair code ID or PSK is not valid");
-    }
-    return { codeId, psk: new Uint8Array(psk) };
-  }
-  const code = parsePairCode(options.code ?? "");
+  const code = parsePairCode(options.code);
   if (!code) throw new SealError("bad-code", "pair code is not valid");
   try {
     return { codeId: code.codeId, psk: await derivePairPsk(code) };

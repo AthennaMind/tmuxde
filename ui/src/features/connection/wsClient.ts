@@ -430,9 +430,10 @@ export class RelayClient {
   }
 
   /**
-   * Reconnect when this machine's pin changes. Pairing revives a client
-   * stopped for trust. A connected client reconnects with the new pin.
-   * Transfer and login sockets never reconnect.
+   * Reconnect when this machine's pin changes or a retry asks. Pairing or
+   * a retry revives a client stopped for trust. A connected client
+   * reconnects with the new pin. Transfer and login sockets never
+   * reconnect.
    */
   private watchPins(): void {
     if (this.unwatchPins || !this.reconnect || this.machineId === HUB_MACHINE) return;

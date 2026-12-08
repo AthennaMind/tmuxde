@@ -12,19 +12,18 @@ import {
   toast,
 } from "@/shared/ui/kit";
 import { copyText } from "@/shared/clipboard";
-import { useMachineStore } from "@/features/connection/machineStore";
-import { wipe } from "./bytes";
-import { DeviceLink } from "./deviceLink";
-import { describeDeviceError, pairedMachines, registerInvite } from "./devices";
-import { FanOutList } from "./FanOutList";
-import { FanOut, type FanOutEntry, INVITE_TTL_MS, createInvite, inviteText } from "./invite";
+import { fromHex } from "./bytes";
+import { DeviceError, DeviceLink, createPairingCode } from "./deviceLink";
+import { describeDeviceError } from "./devices";
 import { defaultKeystore } from "./keystore";
+import { SERVER_MACHINE } from "./nodeKeySync";
+import { formatFingerprint } from "./xwing";
 
 /**
- * Makes one invite code that adds a new browser to every paired machine.
- * Registers the invite on each online machine and shows how that went.
- * Offline or failed machines get a retry while the invite works. The
- * secret leaves memory with the dialog.
+ * Adds a new browser. The server makes one pairing code. The dialog shows
+ * it with the server fingerprint this browser pinned, so the new browser
+ * can check that it reached the same server. Pairing with the server opens
+ * every machine it lists.
  */
 export function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -35,141 +34,103 @@ export function AddDeviceDialog({ open, onClose }: { open: boolean; onClose: () 
       }}
       size="md"
     >
-      {open && <InviteContent onClose={onClose} />}
+      {open && <AddDeviceContent onClose={onClose} />}
     </Dialog>
   );
 }
 
-interface Invite {
-  text: string;
-  expires: number;
-  fanOut: FanOut;
-  secret: Uint8Array;
+interface ServerCode {
+  code: string;
+  expires: string;
+  /** Display form of the pinned server fingerprint. */
+  fingerprint: string;
 }
 
-function InviteContent({ onClose }: { onClose: () => void }) {
-  const [invite, setInvite] = useState<Invite | null>(null);
-  const [entries, setEntries] = useState<FanOutEntry[]>([]);
+/** Makes a pairing code on the server and reads the server pin. */
+async function makeServerCode(): Promise<ServerCode> {
+  const pin = await defaultKeystore().pin(SERVER_MACHINE);
+  if (!pin) throw new DeviceError("UNPAIRED", "no pin for the server");
+  const link = new DeviceLink(SERVER_MACHINE);
+  try {
+    const { code, expires } = await createPairingCode(link);
+    return { code, expires, fingerprint: formatFingerprint(fromHex(pin.fingerprint)) };
+  } finally {
+    link.close();
+  }
+}
+
+function AddDeviceContent({ onClose }: { onClose: () => void }) {
+  const [made, setMade] = useState<ServerCode | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
-    // A cleanup before the machine list arrives makes no invite. StrictMode
-    // runs this twice and keeps the second.
+    // A code is a change on the server. StrictMode mounts twice at once, so
+    // wait a tick and let the first mount's cleanup cancel its code.
     let live = true;
-    let made: Invite | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    void (async () => {
-      const targets = await pairedMachines(
-        defaultKeystore(),
-        useMachineStore.getState().machines,
-      ).catch(() => null);
-      if (!live) return;
-      if (!targets) {
-        setError("Could not read the machines this browser is paired with.");
-        return;
-      }
-      if (targets.length === 0) {
-        setError("This browser is not paired with any machine yet. Pair one first.");
-        return;
-      }
-      const code = createInvite();
-      const fanOut = new FanOut({
-        targets,
-        run: async (target) => {
-          // The secret is wiped once the dialog closes.
-          if (!live) throw new Error("invite closed");
-          const link = new DeviceLink(target.id);
-          try {
-            await registerInvite(link, code);
-          } finally {
-            link.close();
-          }
+    const timer = setTimeout(() => {
+      makeServerCode().then(
+        (next) => {
+          if (live) setMade(next);
         },
-        describe: (cause, target) => describeDeviceError(cause, target.name),
-        onChange: (next) => {
-          if (live) setEntries(next);
+        (cause: unknown) => {
+          if (live) setError(describeDeviceError(cause));
         },
-      });
-      made = {
-        text: inviteText(code),
-        expires: Date.now() + INVITE_TTL_MS,
-        fanOut,
-        secret: code.secret,
-      };
-      setInvite(made);
-      setEntries(fanOut.entries);
-      timer = setTimeout(() => setExpired(true), INVITE_TTL_MS);
-      await fanOut.start();
-    })();
+      );
+    }, 0);
     return () => {
       live = false;
       clearTimeout(timer);
-      wipe(made?.secret);
     };
   }, []);
 
-  const retry = (id: string) => {
-    const machine = useMachineStore.getState().machines.find((item) => item.id === id);
-    void invite?.fanOut.retry(id, machine?.online ?? false);
-  };
-
   const copy = async () => {
-    if (!invite) return;
-    if (await copyText(invite.text)) toast.success("Invite code copied");
+    if (!made) return;
+    if (await copyText(made.code)) toast.success("Pairing code copied");
     else toast.error("Could not copy the code. Select it and copy it by hand.");
   };
-
-  const ready = entries.filter((entry) => entry.state === "done").length;
-  const working = entries.some((entry) => entry.state === "working");
 
   return (
     <>
       <DialogHeader>
         <DialogTitle>Add a device</DialogTitle>
         <DialogDescription>
-          One code adds a new browser to every machine this browser is paired with.
+          One code pairs a new browser with the server. It then opens every machine the server
+          lists.
         </DialogDescription>
       </DialogHeader>
       {error ? (
         <Callout tone="danger">{error}</Callout>
-      ) : !invite ? (
-        <Spinner label="Making an invite" />
+      ) : !made ? (
+        <Spinner label="Making a pairing code" />
       ) : (
         <>
           <div className="space-y-1">
-            <p className="font-chrome text-ui-sm text-text-muted">Invite code</p>
+            <p className="font-chrome text-ui-sm text-text-muted">Pairing code</p>
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-mono text-ui-lg break-all text-text-strong select-all">
-                {invite.text}
+                {made.code}
               </p>
               <Button size="sm" icon={Copy} onClick={() => void copy()}>
                 Copy
               </Button>
             </div>
             <p className="text-ui-sm text-text-muted">
-              {expired
-                ? "This invite has expired."
-                : `Works once per machine until ${new Date(invite.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}
+              Works once, until {formatTime(made.expires)}.
             </p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-chrome text-ui-sm text-text-muted">Server fingerprint</p>
+            <p className="font-mono text-ui-lg break-all text-text-strong">{made.fingerprint}</p>
           </div>
           <ol className="list-decimal space-y-2 ps-5 text-ui-md text-text">
             <li>On the new browser, sign in to this server.</li>
-            <li>Open a machine, choose Pair this machine, then Use an invite code.</li>
-            <li>Enter the code above. Keep it private: it lets one browser in.</li>
+            <li>Choose Pair with the server and enter the code above.</li>
+            <li>
+              Check that the fingerprint it shows matches the one above. If it does not, choose It
+              does not match.
+            </li>
           </ol>
-          <FanOutList
-            entries={entries}
-            doneText="Invite ready"
-            canRetry={!expired}
-            onRetry={retry}
-          />
-          {!working && ready === 0 && (
-            <Callout tone="warning">
-              No machine took the invite yet. The new browser can join only machines marked Invite
-              ready.
-            </Callout>
-          )}
+          <Callout tone="info">Keep the code private. It lets one browser in.</Callout>
         </>
       )}
       <DialogFooter>
@@ -179,4 +140,11 @@ function InviteContent({ onClose }: { onClose: () => void }) {
       </DialogFooter>
     </>
   );
+}
+
+/** A server timestamp in local time, or as sent when it does not parse. */
+function formatTime(value: string): string {
+  const time = new Date(value);
+  if (Number.isNaN(time.getTime())) return value;
+  return time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

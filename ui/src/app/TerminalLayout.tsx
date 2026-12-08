@@ -6,6 +6,8 @@ import { TerminalWorkspace } from "@/features/workspace/TerminalWorkspace";
 import { useMachineStore } from "@/features/connection/machineStore";
 import { MachineWorkspace } from "@/features/workspace/MachineWorkspace";
 import { useActiveTabMachine } from "@/features/workspace/useActiveTabMachine";
+import { useLocalFallback } from "@/features/workspace/localFallback";
+import { NoMachineScreen } from "@/features/workspace/NoMachineScreen";
 import { useWorkspaceTitle } from "@/features/workspace/useWorkspaceTitle";
 import { AppShell } from "./AppShell";
 import { useWebSocket } from "@/features/connection/useWebsocket";
@@ -48,7 +50,7 @@ import { getRelayClient } from "@/features/connection/useWebsocket";
 import { isSealSupported, useMachineTrust, type MachineTrust } from "@/features/e2ee/machineTrust";
 import { MachineTrustScreen } from "@/features/e2ee/MachineTrustScreen";
 import { PairMachineDialog } from "@/features/e2ee/PairMachineDialog";
-import type { PairTarget } from "@/features/e2ee/pairDialogStore";
+import type { TrustTarget } from "@/features/e2ee/trustView";
 import { UnsupportedScreen } from "@/features/e2ee/UnsupportedScreen";
 import { MachinesTree } from "@/features/workspace/MachinesTree";
 import { OVERVIEW_TAB, SETTINGS_TAB } from "@/features/workspace/mainTabsStore";
@@ -184,7 +186,13 @@ function TerminalLayoutInner() {
   const activeMachine = useMachineStore((s) => s.activeMachine);
   const switching = useMachineStore((s) => s.requested !== null);
   useActiveTabMachine();
-  useWebSocket(token && !switching ? resolveRelayWsUrl(activeMachine) : "", token ?? "");
+  // A server without local tmux hides local. Nothing opens to it, and the
+  // workspace moves to the first online machine.
+  const local = useLocalFallback();
+  useWebSocket(
+    token && !switching && !local.hidden ? resolveRelayWsUrl(activeMachine) : "",
+    token ?? "",
+  );
   // Settings and keybindings from the hub, loaded on every connect.
   useUserDocumentsSync();
 
@@ -201,6 +209,9 @@ function TerminalLayoutInner() {
     ? mobileTab === "sessions" || mobileTab === "settings"
     : mainTab === OVERVIEW_TAB || mainTab === SETTINGS_TAB;
   const gated = TRUST_STOPS.has(activeTrust) && !machineFree;
+  const noMachine = local.stranded && !switching && !machineFree;
+  // No socket is meant to be open, so the connection banner stays away.
+  const bannerless = gated || local.hidden;
 
   if (!token) {
     // A screen reader user gets told what is happening, and a sighted one can
@@ -224,7 +235,7 @@ function TerminalLayoutInner() {
   // retry stay away.
   const header = (
     <>
-      {!isMobile && !gated && <ConnectionBanner />}
+      {!isMobile && !bannerless && <ConnectionBanner />}
       {!isMobile && <CapabilityBanner />}
     </>
   );
@@ -235,9 +246,9 @@ function TerminalLayoutInner() {
 
   const toolbar = isMobile ? (
     <div>
-      {!gated && <ConnectionBanner />}
+      {!bannerless && <ConnectionBanner />}
       <CapabilityBanner />
-      {mobileTab === "terminal" && terminalTabActive && canType && !gated && (
+      {mobileTab === "terminal" && terminalTabActive && canType && !gated && !noMachine && (
         <KeyboardToolbar
           onFocusTerminal={() => getTerminalHandle()?.focus()}
           onBlurTerminal={() => getTerminalHandle()?.blur()}
@@ -253,27 +264,32 @@ function TerminalLayoutInner() {
     </div>
   ) : undefined;
 
-  const trustTarget: PairTarget = {
+  const trustTarget: TrustTarget = {
     machineId: activeMachine,
     name: activeInfo?.name ?? (activeMachine === "local" ? "This server" : activeMachine),
-    host: activeInfo?.hostname ?? "",
-    local: activeMachine === "local",
   };
   // The machine list stays beside the screen, so another machine is one
   // click away.
+  const machineList = !isMobile && !zenMode && (
+    <div className="flex min-w-0 shrink-0 flex-col border-e" style={{ width: sidebarWidth }}>
+      <MachinesTree onCreateSession={openCreateSession} sidebarToggle={false} />
+    </div>
+  );
   const trustGate = (
     <div className="absolute inset-0 flex">
-      {!isMobile && !zenMode && (
-        <div className="flex min-w-0 shrink-0 flex-col border-e" style={{ width: sidebarWidth }}>
-          <MachinesTree onCreateSession={openCreateSession} sidebarToggle={false} />
-        </div>
-      )}
+      {machineList}
       <MachineTrustScreen
         key={activeMachine}
         target={trustTarget}
         retrying={retrying}
         onRetry={() => retryActiveMachine(activeMachine)}
       />
+    </div>
+  );
+  const noMachineGate = (
+    <div className="absolute inset-0 flex">
+      {machineList}
+      <NoMachineScreen />
     </div>
   );
 
@@ -294,7 +310,7 @@ function TerminalLayoutInner() {
       <VisualViewportSync />
       <TerminalErrorBoundary fallbackMessage="Terminal crashed">
         <Outlet />
-        {gated ? trustGate : <TerminalWorkspace />}
+        {gated ? trustGate : noMachine ? noMachineGate : <TerminalWorkspace />}
       </TerminalErrorBoundary>
       {!zenMode && <TransferPanel />}
       <Palette />

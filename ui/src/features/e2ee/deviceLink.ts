@@ -1,12 +1,12 @@
 import type { ClientMessage, ServerMessage } from "@/protocol";
-import { type DeviceInfo, DeviceName } from "@/protocol/devices";
+import { type DeviceInfo, DeviceName, type NodeKeyInfo } from "@/protocol/devices";
 import { onDisconnectAll } from "@/features/connection/relayRegistry";
 import { resolveRelayWsUrl } from "@/features/connection/relayUrl";
 import { readSelfHostedToken } from "@/features/connection/storageKeys";
 import { RelayClient, type StopReason } from "@/features/connection/wsClient";
 import { OrderedQueue } from "./record";
 
-// Device management talks to one machine over its own sealed socket, apart
+// Device management talks to the server over its own sealed socket, apart
 // from the workspace sockets. Requests run one at a time, so the answer or
 // error that comes next belongs to the request in flight. A request whose
 // socket drops rejects with DISCONNECTED and never goes out again. The next
@@ -208,4 +208,12 @@ export async function createPairingCode(
 ): Promise<{ code: string; expires: string }> {
   const { code, expires } = await link.request({ type: "pair:create" }, "pair:created");
   return { code, expires };
+}
+
+/**
+ * The node keys of the agents, as the server lists them. Only the server,
+ * machine "local", answers. Agents answer INVALID_MESSAGE.
+ */
+export async function listNodeKeys(link: DeviceLink): Promise<NodeKeyInfo[]> {
+  return (await link.request({ type: "node-key:list" }, "node-key:listed")).keys;
 }

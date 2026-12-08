@@ -7,6 +7,7 @@ import {
   DeviceLink,
   createPairingCode,
   listDevices,
+  listNodeKeys,
   renameDevice,
   revokeDevice,
 } from "./deviceLink";
@@ -173,6 +174,29 @@ describe("device link", () => {
     sockets[0]?.emit({ type: "device:listed", devices: [{ ...DEVICE, name: "Phone" }] });
     expect((await pending)[0]?.name).toBe("Phone");
     link.close();
+  });
+
+  it("asks for node keys and reports an agent's refusal", async () => {
+    const keys = [{ machineId: "alpha", name: "Alpha", publicKey: "AA==" }];
+    const server = fakeLink((socket) => {
+      autoConnect(socket);
+      socket.answer = (message) =>
+        message.type === "node-key:list" ? { type: "node-key:listed", keys } : null;
+    });
+    expect(await listNodeKeys(server.link)).toEqual(keys);
+    expect(server.sockets[0]?.sent).toEqual([{ type: "node-key:list" }]);
+    server.link.close();
+
+    const agent = fakeLink((socket) => {
+      autoConnect(socket);
+      socket.answer = () => ({
+        type: "error",
+        code: "INVALID_MESSAGE",
+        message: "The server manages devices",
+      });
+    });
+    expect((await rejection(listNodeKeys(agent.link))).code).toBe("INVALID_MESSAGE");
+    agent.link.close();
   });
 
   it("closes on sign out", async () => {

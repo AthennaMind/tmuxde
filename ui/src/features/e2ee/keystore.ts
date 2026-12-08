@@ -16,7 +16,8 @@ import {
 // stops a script from reading the raw key. It does not stop a copy of the
 // whole profile: the wrapping key travels with it.
 //
-// Pins map a machine ID to the node public key pk_A seen at pairing. One
+// Pins map a machine ID to a node public key pk_A. The server's pin, machine
+// "local", comes from pairing. Agent pins come from the server's list. One
 // node key is never pinned under two machine IDs. Sign out keeps both.
 
 const SEED_AAD = "tmuxde-v2 device seed";
@@ -47,7 +48,7 @@ export interface MachinePin {
   publicKey: Bytes;
   /** fp(pk_A) as lowercase hex. */
   fingerprint: string;
-  /** Machine name the node sent at pairing. */
+  /** Machine name the node sent at pairing, or the server listed. */
   name: string;
   pairedAt: number;
 }
