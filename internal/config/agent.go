@@ -6,13 +6,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"tmuxde/internal/seal"
+	"tmuxde/internal/trust"
 )
 
 // Agent contains local node settings and outbound connection credentials.
 type Agent struct {
-	Node   Config
-	URL    string
-	Token  string
+	Node  Config
+	URL   string
+	Token string
+	// HubKey is the hub key the credential pins. The agent checks it in
+	// the control handshake before it sends the token.
+	HubKey *seal.PublicKey
 	CAFile string
 }
 
@@ -42,9 +48,10 @@ func LoadAgent(lookup func(string) (string, bool)) (Agent, error) {
 		return Agent{}, &Error{"TMUXDE_SERVER_URL", "must be an https origin without credentials, query or path"}
 	}
 	a.URL = strings.TrimRight(a.URL, "/")
-	a.Token = get("TMUXDE_AGENT_TOKEN")
+	source := "TMUXDE_AGENT_TOKEN"
+	line := get("TMUXDE_AGENT_TOKEN")
 	if path := get("TMUXDE_AGENT_TOKEN_FILE"); path != "" {
-		if a.Token != "" {
+		if line != "" {
 			return Agent{}, &Error{"TMUXDE_AGENT_TOKEN_FILE", "cannot be combined with TMUXDE_AGENT_TOKEN"}
 		}
 		// Keep credential files inside guarded state directory.
@@ -60,10 +67,16 @@ func LoadAgent(lookup func(string) (string, bool)) (Agent, error) {
 		if err != nil {
 			return Agent{}, &Error{"TMUXDE_AGENT_TOKEN_FILE", "cannot read token file"}
 		}
-		a.Token = strings.TrimSpace(string(b))
+		source = "TMUXDE_AGENT_TOKEN_FILE"
+		line = string(b)
+		clear(b)
 	}
-	if len(a.Token) < 32 || strings.ContainsAny(a.Token, " \t\r\n") {
-		return Agent{}, &Error{"TMUXDE_AGENT_TOKEN", "must be a machine token created by tmuxde machine add"}
+	a.Token, a.HubKey, err = trust.ParseCredential(line)
+	if errors.Is(err, trust.ErrOldCredential) {
+		return Agent{}, &Error{source, "holds an old agent token without the hub key. Reissue it with tmuxde machine rotate on the server and install the new line"}
+	}
+	if err != nil {
+		return Agent{}, &Error{source, "must be the credential line printed by tmuxde machine add or rotate"}
 	}
 	if a.CAFile != "" && !filepath.IsAbs(a.CAFile) {
 		return Agent{}, errors.New("TMUXDE_CA_FILE must be an absolute path")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"tmuxde/internal/node"
 	"tmuxde/internal/node/pty"
@@ -45,6 +46,7 @@ func (r *room) got() map[node.ConnID][]string {
 
 func (r *room) want(t *testing.T, want map[node.ConnID][]string) {
 	t.Helper()
+	r.h.settle()
 	got := r.got()
 	for id := node.ConnID(1); id <= 4; id++ {
 		if !slices.Equal(got[id], want[id]) {
@@ -225,6 +227,7 @@ func TestMonitorSessionsChanged(t *testing.T) {
 		s.reset()
 	}
 	r.h.n.sessionsChanged(nil)
+	r.h.settle()
 	if got := r.sinks[4].last().(*server.SessionList).Sessions; got == nil || len(got) != 0 {
 		t.Fatalf("empty list = %#v, want []", got)
 	}
@@ -317,9 +320,10 @@ func TestMonitorHooksThroughStart(t *testing.T) {
 	})
 }
 
-// TestStalledBrowserDoesNotHoldUpOthers: broadcast sends run in parallel,
-// so one connection that stopped reading does not delay the rest. Closing
-// the stalled connection ends its send.
+// TestStalledBrowserDoesNotHoldUpOthers: broadcasts go through each
+// connection's outbox, so one connection that stopped reading delays
+// neither the sender nor the rest. Closing the stalled connection ends its
+// send.
 func TestStalledBrowserDoesNotHoldUpOthers(t *testing.T) {
 	r := newRoom(t)
 	r.sinks[2].setGate(func(server.Message) <-chan struct{} { return make(chan struct{}) })
@@ -329,14 +333,79 @@ func TestStalledBrowserDoesNotHoldUpOthers(t *testing.T) {
 		defer close(done)
 		r.h.n.sessionCreated(session("fresh", "$5"))
 	}()
+	select {
+	case <-done:
+	case <-time.After(waitTimeout):
+		t.Fatal("broadcast waited for the stalled connection")
+	}
 	for _, id := range []node.ConnID{1, 3, 4} {
 		r.sinks[id].waitCount(1)
 	}
+	r.h.n.Close(2)
+	if got := r.sinks[2].all(); len(got) != 0 {
+		t.Fatalf("stalled connection got %v", typesOf(got))
+	}
+}
+
+// TestStalledPeerDoesNotHoldUpTyping: a window change of one browser
+// announces the layout to a peer that stopped reading. The sender still
+// gets its own answer at once, and its next key reaches the pty.
+func TestStalledPeerDoesNotHoldUpTyping(t *testing.T) {
+	r := newRoom(t)
+	r.sinks[2].setGate(func(server.Message) <-chan struct{} { return make(chan struct{}) })
+	b := r.h.state(1).bridge.(*fakeBridge)
+	handled := make(chan struct{})
+	go func() {
+		defer close(handled)
+		for _, msg := range []client.Message{
+			&client.PaneSplit{Type: "pane:split", Direction: "v"},
+			&client.TerminalInput{Type: "terminal:input", Data: "x"},
+		} {
+			if err := r.h.n.Handle(context.Background(), 1, msg); err != nil {
+				t.Errorf("Handle %s: %v", msg.WireType(), err)
+			}
+		}
+	}()
 	select {
-	case <-done:
-		t.Fatal("broadcast returned before the stalled send ended")
-	default:
+	case <-handled:
+	case <-time.After(waitTimeout):
+		t.Fatal("the sender waited for the stalled peer")
+	}
+	r.sinks[1].waitCount(2)
+	if writes, _, _ := b.snapshot(); !slices.Contains(writes, "x") {
+		t.Fatalf("pty writes = %q, want the key", writes)
 	}
 	r.h.n.Close(2)
-	<-done
+}
+
+// TestOutboxOverflowDropsTheConnection: a connection that falls
+// outboxLimit broadcasts behind is asked to close and takes nothing more.
+// The others still get every broadcast.
+func TestOutboxOverflowDropsTheConnection(t *testing.T) {
+	r := newRoom(t)
+	block := make(chan struct{})
+	r.sinks[2].setGate(func(server.Message) <-chan struct{} { return block })
+	for i := 0; i <= outboxLimit+1; i++ {
+		r.h.n.sessionCreated(session("fresh", "$5"))
+		// The readers keep up. Without this wait, a single CPU may run the
+		// loop to the cap before their senders run, and drop them too.
+		for _, id := range []node.ConnID{1, 3, 4} {
+			r.sinks[id].waitCount(i + 1)
+		}
+	}
+	if !r.sinks[2].wasDropped() {
+		t.Fatal("stalled connection was not dropped")
+	}
+	if r.sinks[1].wasDropped() {
+		t.Fatal("reading connection was dropped")
+	}
+	close(block)
+	r.h.settle()
+	if got, want := len(r.sinks[1].all()), outboxLimit+2; got != want {
+		t.Fatalf("reading connection got %d broadcasts, want %d", got, want)
+	}
+	// The stalled one got at most the batch that was in flight.
+	if got := len(r.sinks[2].all()); got > 1 {
+		t.Fatalf("dropped connection got %d broadcasts after the drop", got)
+	}
 }

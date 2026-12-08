@@ -1,10 +1,13 @@
 package shell
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -22,8 +25,13 @@ const (
 	TypeConnect = "connect"
 	// TypeOpen opens a web link in the system browser.
 	TypeOpen = "open"
-	// TypeDownload saves a server file URL to disk. Server page only.
+	// TypeDownload was the plain file download. Server files now arrive
+	// sealed, so it is refused, and sealed bytes never land on disk as
+	// they are. Older servers still send it.
 	TypeDownload = "download"
+	// TypeDownloadSealed saves a sealed server file to disk. The app opens
+	// it with the key from the page. Server page only.
+	TypeDownloadSealed = "download-sealed"
 	// TypeSave saves text from the page to disk. Server page only.
 	TypeSave = "save"
 	// TypeTitleBar switches the native title bar on or off. Server page
@@ -54,7 +62,19 @@ type Message struct {
 	Native bool   `json:"native,omitempty"`
 	// Enabled is the switch value of an auto-update message.
 	Enabled bool `json:"enabled,omitempty"`
+	// Key, FileID and Size name the file of a download-sealed message:
+	// standard base64 of the 32 byte file key, 32 lower case hex
+	// characters and the plaintext size in bytes.
+	Key    string `json:"key,omitempty"`
+	FileID string `json:"fileId,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+	// Sealed holds the checked key, ID and size of a download-sealed
+	// message. ParseMessage sets it. A page cannot.
+	Sealed *SealedFile `json:"-"`
 }
+
+// ErrPlainDownload refuses the plain download message.
+var ErrPlainDownload = errors.New("this server sends files the old way, which this app no longer saves. Update the server to download files")
 
 // Sender says which page sent a message.
 type Sender int
@@ -111,9 +131,16 @@ func ParseMessage(raw string, from Sender, server string) (m Message, ok bool, e
 		if from != ServerPage {
 			return m, true, errors.New("download is for the server page")
 		}
-		if err := fileURL(m.URL, server); err != nil {
+		return m, true, ErrPlainDownload
+	case TypeDownloadSealed:
+		if from != ServerPage {
+			return m, true, errors.New("download-sealed is for the server page")
+		}
+		file, err := sealedDownload(m, server)
+		if err != nil {
 			return m, true, err
 		}
+		m.Sealed = &file
 		m.Name = SafeFileName(m.Name)
 	case TypeTitleBar, TypeChangeServer, TypeState, TypeAutoUpdate, TypeCheckUpdate:
 		if from != ServerPage {
@@ -133,15 +160,65 @@ func ParseMessage(raw string, from Sender, server string) (m Message, ok bool, e
 	return m, true, nil
 }
 
-// fileURL accepts only the server's /file endpoint, so a page cannot make
-// the app fetch other addresses.
-func fileURL(raw, server string) error {
+var (
+	// fileIDPattern is 16 bytes as lower case hex.
+	fileIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// machinePattern covers "local" and hub machine IDs.
+	machinePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+	// ticketPattern covers URL safe and standard base64, hex and dots.
+	ticketPattern = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{1,512}$`)
+)
+
+// sealedDownload checks a download-sealed message and decodes its file.
+func sealedDownload(m Message, server string) (SealedFile, error) {
+	if !fileIDPattern.MatchString(m.FileID) {
+		return SealedFile{}, errors.New("file ID must be 32 lower case hex characters")
+	}
+	id, err := hex.DecodeString(m.FileID)
+	if err != nil {
+		return SealedFile{}, errors.New("file ID is not hex")
+	}
+	// The decoder skips line breaks, so the key must also encode back to
+	// the same text.
+	key, err := base64.StdEncoding.Strict().DecodeString(m.Key)
+	if err != nil || len(key) != FileKeySize || base64.StdEncoding.EncodeToString(key) != m.Key {
+		return SealedFile{}, errors.New("file key must be standard base64 of 32 bytes")
+	}
+	if m.Size < 0 || m.Size > MaxSealedFileSize {
+		return SealedFile{}, errors.New("file size is out of range")
+	}
+	if err := sealedFileURL(m.URL, server, m.FileID); err != nil {
+		return SealedFile{}, err
+	}
+	return SealedFile{Key: key, ID: id, Size: m.Size}, nil
+}
+
+// sealedFileURL accepts only GET /file?machine=<id>&id=<fileId>&ticket=<t>
+// on the server, so a page cannot make the app fetch other addresses. The
+// URL carries no path, token or other field.
+func sealedFileURL(raw, server, fileID string) error {
 	u, err := url.Parse(raw)
-	if err != nil || !SameOrigin(raw, server) || u.User != nil {
+	if err != nil || !SameOrigin(raw, server) || u.User != nil || u.Opaque != "" {
 		return errors.New("download must come from the server")
 	}
-	if u.Path != "/file" {
+	if u.EscapedPath() != "/file" || u.Fragment != "" || u.RawFragment != "" {
 		return errors.New("download must use the file endpoint")
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(query) != 3 {
+		return errors.New("download URL must hold machine, id and ticket only")
+	}
+	for key, pattern := range map[string]*regexp.Regexp{
+		"machine": machinePattern,
+		"id":      fileIDPattern,
+		"ticket":  ticketPattern,
+	} {
+		if values := query[key]; len(values) != 1 || !pattern.MatchString(values[0]) {
+			return errors.New("download URL must hold machine, id and ticket only")
+		}
+	}
+	if query.Get("id") != fileID {
+		return errors.New("download URL names another file")
 	}
 	return nil
 }

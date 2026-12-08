@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { PaneInfo, SessionInfo, WindowInfo } from "@/protocol";
 import type { MachineInfo } from "@/protocol/machines";
 import type { MachineSessions } from "@/features/connection/machineStore";
+import type { MachineTrust } from "@/features/e2ee/machineTrust";
 import {
   activityLabel,
   buildMachine,
   filterOverview,
+  isTrustState,
   overviewPanes,
   liveWindowsOf,
   machineState,
@@ -143,6 +145,17 @@ describe("buildMachine", () => {
     expect(
       buildMachine(machine("a"), inventory({ loaded: false, status: "reconnecting" }), null).state,
     ).toBe("unreachable");
+  });
+
+  it("puts a trust stop over the listing, but not over an offline machine", () => {
+    // Sessions listed before the device was revoked are stale.
+    const revoked = buildMachine(machine("beta"), beta(), null, "unknown-device");
+    expect(revoked).toMatchObject({ state: "unknown-device", sessionCount: 0, sessions: [] });
+    expect(buildMachine(machine("a"), undefined, null, "unpaired").state).toBe("unpaired");
+    expect(buildMachine(machine("a"), undefined, null, "key-changed").state).toBe("key-changed");
+    expect(buildMachine(machine("a", false), beta(), null, "key-changed").state).toBe("offline");
+    expect(buildMachine(machine("beta"), beta(), null, "paired").state).toBe("ready");
+    expect(buildMachine(machine("beta"), beta(), null, "unknown").state).toBe("ready");
   });
 
   it("marks a session whose windows are not in yet", () => {
@@ -380,6 +393,18 @@ describe("labels", () => {
       "Connecting",
     );
     expect(machineStatusLabel(machineState(false, true, true, "connected"), false)).toBe("Offline");
+  });
+
+  it("names trust stops", () => {
+    const label = (trust: MachineTrust) =>
+      machineStatusLabel(machineState(true, true, true, "disconnected", trust), false);
+    expect(label("unpaired")).toBe("Not paired");
+    expect(label("unknown-device")).toBe("Not recognized");
+    expect(label("key-changed")).toBe("Key changed");
+    expect(label("unsupported")).toBe("Unsupported");
+    expect(label("paired")).toBe("Reconnecting");
+    expect(isTrustState(machineState(true, true, true, "connected", "paired"))).toBe(false);
+    expect(isTrustState(machineState(true, false, true, "disconnected", "unpaired"))).toBe(true);
   });
 
   it("reads activity as a phrase", () => {

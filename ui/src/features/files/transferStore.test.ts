@@ -60,7 +60,8 @@ vi.mock("@/features/connection/wsClient", () => ({
   },
 }));
 
-import { cancelTransfer, startUploads, useTransferStore } from "./transferStore";
+import { downloadFile } from "./fileUrl";
+import { cancelTransfer, startDownload, startUploads, useTransferStore } from "./transferStore";
 
 beforeEach(async () => {
   disconnectAll();
@@ -105,5 +106,19 @@ describe("transfer lifecycle", () => {
       true,
     );
     expect(useTransferStore.getState().transfers).toEqual([]);
+  });
+
+  it("marks a download cancelled in the desktop save panel as cancelled", async () => {
+    vi.mocked(downloadFile)
+      .mockRejectedValueOnce(new DOMException("Download cancelled", "AbortError"))
+      .mockRejectedValueOnce(new Error("Download failed"));
+    startDownload("/a.txt");
+    startDownload("/b.txt");
+    await vi.waitFor(() =>
+      expect(useTransferStore.getState().transfers.map((item) => item.state)).toEqual([
+        "cancelled",
+        "failed",
+      ]),
+    );
   });
 });

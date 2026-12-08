@@ -150,7 +150,7 @@ func TestRefusesASecondAuthFrame(t *testing.T) {
 	h := newHarness(t)
 	sink := h.open(1)
 	for _, msg := range []client.Message{
-		&client.Auth{Type: "auth", Token: "anything at all"},
+		&client.HubRequest{Type: "hub:request", RequestID: "r1"},
 		&client.Ping{Type: "ping"},
 		&client.DictationCancel{Type: "dictation:cancel", ID: "d1"},
 	} {

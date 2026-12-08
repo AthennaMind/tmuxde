@@ -18,7 +18,6 @@ func TestLogRedactsPayload(t *testing.T) {
 	}{
 		{&RepoRequest{Type: "repo:request", Query: &content, Include: &content, Exclude: &content}, "queryLength"},
 		{&TerminalSearch{Type: "terminal:search", Query: secret}, "queryLength"},
-		{&Auth{Type: "auth", Token: secret}, ""},
 		{&TerminalInput{Type: "terminal:input", Data: secret}, "dataLength"},
 		{&CommandSend{Type: "command:send", Command: secret}, "commandLength"},
 		{&FileEditSave{Type: "file:edit:save", Path: "/p", Content: secret}, "contentLength"},
@@ -26,6 +25,7 @@ func TestLogRedactsPayload(t *testing.T) {
 		{&FileCreate{Type: "file:create", Path: "/p", Content: &content}, "contentLength"},
 		{&FileUpload{Type: "file:upload", Path: "/p", Content: secret}, "contentLength"},
 		{&DictationAudio{Type: "dictation:audio", ID: "d1", PCM: secret}, "pcm"},
+		{&HubRequest{Type: "hub:request", RequestID: "r", Op: "document:put", Text: &content}, "textLength"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.msg.WireType(), func(t *testing.T) {

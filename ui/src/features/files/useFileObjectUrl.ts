@@ -18,9 +18,10 @@ function pending(path: string | null, target: string | undefined): PathState {
 }
 
 /**
- * Load a relay file as a blob object URL via the Authorization header (no
- * token in the URL) and manage its lifecycle: revokes the object URL on
- * unmount or when the path changes, and ignores stale/aborted responses.
+ * Load a file as a blob object URL and manage its lifecycle. The file is
+ * opened on its machine, read sealed and opened in the page, see
+ * `fetchFileObjectUrl`. Revokes the object URL on unmount or when the path
+ * changes, and ignores stale or aborted responses.
  *
  * `target` is the machine the path lives on. Without it the active route
  * decides, which is right for the browser but not for a tab opened on

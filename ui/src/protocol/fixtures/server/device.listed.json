@@ -1,0 +1,22 @@
+[
+  {
+    "type": "device:listed",
+    "devices": [
+      {
+        "id": "4f2a9c01d3b7e85a6c0f1e2d3b4a5968",
+        "name": "Firefox on Linux",
+        "added": "2026-12-07T10:15:00Z",
+        "addedBy": "code AB2C by cli",
+        "current": true
+      },
+      {
+        "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "name": "Safari on iPhone",
+        "added": "2026-12-07T10:20:00Z",
+        "addedBy": "",
+        "current": false
+      }
+    ]
+  },
+  { "type": "device:listed", "devices": [] }
+]

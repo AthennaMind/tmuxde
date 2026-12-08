@@ -26,7 +26,7 @@ const DefaultListen = "127.0.0.1:24200"
 const exampleToken = "change-me-in-production"
 
 // minTokenLength is the shortest AUTH_TOKEN accepted.
-const minTokenLength = 16
+const minTokenLength = 32
 
 // DefaultIdleTimeout is the idle timeout when IDLE_TIMEOUT_MINUTES is
 // unset, as in the relay.
@@ -97,7 +97,8 @@ type Config struct {
 	Listen Listen
 	// DisableLocal permits a hub without tmux or filesystem access.
 	DisableLocal bool
-	// AuthToken is the shared secret browsers send in the auth message.
+	// AuthToken is the shared secret browsers prove in the hub handshake on
+	// channel H. The hub key psk_hub comes from it. It never travels.
 	AuthToken string
 	// AllowedPaths are the roots that file and repository access may reach.
 	AllowedPaths []string
@@ -231,7 +232,7 @@ func load(lookup func(string) (string, bool), agent bool) (Config, error) {
 		case token == exampleToken:
 			fail("AUTH_TOKEN", "must not be the example value")
 		case len([]rune(token)) < minTokenLength:
-			fail("AUTH_TOKEN", fmt.Sprintf("must be at least %d characters", minTokenLength))
+			fail("AUTH_TOKEN", fmt.Sprintf("must be at least %d characters. Generate one with: openssl rand -hex 32", minTokenLength))
 		default:
 			cfg.AuthToken = token
 		}

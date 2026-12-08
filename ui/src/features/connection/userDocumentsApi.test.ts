@@ -1,132 +1,222 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type ClientMessage, type ServerMessage, USER_DOCUMENT_MAX_BYTES } from "@/protocol";
+import { HUB_SIGNED_OUT, type HubLink, HubRequestError, HubRequester } from "./hubSocket";
 import { getUserDocument, putUserDocument } from "./userDocumentsApi";
 
-const token = vi.hoisted(() => ({ value: "test-token" as string | null }));
+type Status = HubLink["status"];
+type Request = Extract<ClientMessage, { type: "hub:request" }>;
 
-vi.mock("./relayUrl", () => ({ resolveRelayHttpBase: () => "https://hub.test" }));
-vi.mock("./storageKeys", () => ({ readSelfHostedToken: () => token.value }));
+/** The real request helper over a fake hub socket. */
+const hub = vi.hoisted(() => ({
+  requester: undefined as unknown,
+  signedIn: true,
+}));
 
-let fetchMock: ReturnType<typeof vi.fn>;
+vi.mock("./hubSocket", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./hubSocket")>();
+  return {
+    ...original,
+    hubRequest: (...args: Parameters<typeof original.hubRequest>) =>
+      hub.signedIn
+        ? (hub.requester as InstanceType<typeof original.HubRequester>).request(...args)
+        : Promise.reject(new original.HubRequestError(original.HUB_SIGNED_OUT, "Not signed in")),
+  };
+});
+
+let respond: (request: Request) => ServerMessage | undefined;
+let linkStatus: Status;
+let sent: Request[];
+const messageHandlers = new Set<(message: ServerMessage) => void>();
+const statusHandlers = new Set<(status: Status) => void>();
+
+const link: HubLink = {
+  get status() {
+    return linkStatus;
+  },
+  send(message) {
+    sent.push(message as Request);
+    const answer = respond(message as Request);
+    if (answer) queueMicrotask(() => messageHandlers.forEach((handler) => handler(answer)));
+  },
+  onMessage(handler) {
+    messageHandlers.add(handler);
+    return () => messageHandlers.delete(handler);
+  },
+  onStatusChange(handler) {
+    statusHandlers.add(handler);
+    return () => statusHandlers.delete(handler);
+  },
+};
+
+function setStatus(status: Status): void {
+  linkStatus = status;
+  statusHandlers.forEach((handler) => handler(status));
+}
+
+function failWith(code: string, message: string) {
+  respond = (request) => ({
+    type: "hub:result",
+    requestId: request.requestId,
+    ok: false,
+    error: { code, message },
+  });
+}
 
 beforeEach(() => {
-  token.value = "test-token";
-  fetchMock = vi.fn();
-  vi.stubGlobal("fetch", fetchMock);
+  hub.signedIn = true;
+  linkStatus = "connected";
+  sent = [];
+  respond = (request) => {
+    if (request.op === "document:get") {
+      return {
+        type: "hub:result",
+        requestId: request.requestId,
+        ok: true,
+        result: {
+          op: "document:get",
+          name: request.name,
+          text: '{"files.wrapLines": true}',
+          etag: '"abc"',
+        },
+      };
+    }
+    if (request.op === "document:put") {
+      return {
+        type: "hub:result",
+        requestId: request.requestId,
+        ok: true,
+        result: { op: "document:put", name: request.name, etag: '"new"' },
+      };
+    }
+    return undefined;
+  };
+  const requester = new HubRequester();
+  requester.attach(link);
+  hub.requester = requester;
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  (hub.requester as HubRequester).detach();
+  messageHandlers.clear();
+  statusHandlers.clear();
 });
 
 describe("getUserDocument", () => {
-  it("reads text and etag with the bearer token and no cache", async () => {
-    fetchMock.mockResolvedValue(
-      new Response('{"files.wrapLines": true}', { headers: { ETag: '"abc"' } }),
-    );
+  it("reads text and etag with document:get", async () => {
     expect(await getUserDocument("settings")).toEqual({
       kind: "ok",
       text: '{"files.wrapLines": true}',
       etag: '"abc"',
     });
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("https://hub.test/user/settings");
-    expect(init).toMatchObject({
-      method: "GET",
-      cache: "no-store",
-      headers: { Authorization: "Bearer test-token" },
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: "hub:request", op: "document:get", name: "settings" });
+    expect(JSON.stringify(sent[0])).not.toContain("token");
+  });
+
+  it("waits for the hub socket and reads again after a drop", async () => {
+    setStatus("reconnecting");
+    respond = () => undefined;
+    const done = getUserDocument("keybindings");
+    expect(sent).toHaveLength(0);
+    setStatus("connected");
+    expect(sent).toHaveLength(1);
+    setStatus("reconnecting");
+    respond = (request) => ({
+      type: "hub:result",
+      requestId: request.requestId,
+      ok: true,
+      result: { op: "document:get", name: "keybindings", text: "[]", etag: '"k"' },
     });
-    expect(url).not.toContain("token");
+    setStatus("connected");
+    expect(await done).toEqual({ kind: "ok", text: "[]", etag: '"k"' });
+    expect(sent).toHaveLength(2);
   });
 
   it.each([
-    [401, { kind: "unauthorized" }],
-    [404, { kind: "notFound" }],
-    [500, { kind: "network", message: "Request failed (500)", status: 500 }],
-  ])("maps HTTP %s", async (status, expected) => {
-    fetchMock.mockResolvedValue(new Response("nope", { status }));
+    ["NOT_FOUND", "Unknown document", { kind: "notFound" }],
+    [
+      "UNAVAILABLE",
+      "Settings unavailable",
+      { kind: "network", message: "Settings unavailable", code: "UNAVAILABLE" },
+    ],
+  ])("maps %s", async (code, message, expected) => {
+    failWith(code, message);
     expect(await getUserDocument("keybindings")).toEqual(expected);
   });
 
-  it("maps a failed request to network without throwing", async () => {
-    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    expect(await getUserDocument("settings")).toEqual({
-      kind: "network",
-      message: "Failed to fetch",
-    });
-  });
-
-  it("treats a reply without an etag as unusable", async () => {
-    fetchMock.mockResolvedValue(new Response("{}"));
-    expect(await getUserDocument("settings")).toMatchObject({ kind: "network" });
+  it("maps a timeout to network without throwing", async () => {
+    vi.useFakeTimers();
+    try {
+      respond = () => undefined;
+      const done = getUserDocument("settings");
+      vi.advanceTimersByTime(15_000);
+      expect(await done).toMatchObject({ kind: "network", code: "TIMEOUT" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not call the hub without a token", async () => {
-    token.value = null;
+    hub.signedIn = false;
     expect(await getUserDocument("settings")).toEqual({ kind: "unauthorized" });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
   });
 });
 
 describe("putUserDocument", () => {
-  it("sends the text with If-Match and returns the new etag", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204, headers: { ETag: '"new"' } }));
+  it("sends the text with ifMatch and returns the new etag", async () => {
     expect(await putUserDocument("keybindings", "[]", '"old"')).toEqual({
       kind: "ok",
       text: "[]",
       etag: '"new"',
     });
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe("https://hub.test/user/keybindings");
-    expect(init).toMatchObject({
-      method: "PUT",
-      body: "[]",
-      cache: "no-store",
-      headers: {
-        Authorization: "Bearer test-token",
-        "If-Match": '"old"',
-        "Content-Type": "application/json",
-      },
+    expect(sent[0]).toMatchObject({
+      op: "document:put",
+      name: "keybindings",
+      ifMatch: '"old"',
+      text: "[]",
     });
   });
 
-  it("sends before it returns, so a sign-out right after cannot take the token", async () => {
-    fetchMock.mockResolvedValue(new Response(null, { status: 204, headers: { ETag: '"new"' } }));
+  it("hands the save to the socket before it returns", async () => {
     const pending = putUserDocument("settings", "{}", '"old"');
-    token.value = null;
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![1]).toMatchObject({
-      headers: { Authorization: "Bearer test-token" },
-    });
+    hub.signedIn = false;
+    expect(sent).toHaveLength(1);
     expect(await pending).toMatchObject({ kind: "ok" });
   });
 
-  it("asks for keepalive only on request and within the browser's limit", async () => {
-    fetchMock.mockImplementation(
-      async () => new Response(null, { status: 204, headers: { ETag: '"new"' } }),
-    );
-    await putUserDocument("settings", "{}", '"old"', { keepalive: true });
-    await putUserDocument("settings", `{"a.b": "${"x".repeat(70 * 1024)}"}`, '"old"', {
-      keepalive: true,
-    });
-    await putUserDocument("settings", "{}", '"old"');
-    const keepalive = fetchMock.mock.calls.map(([, init]) => (init as RequestInit).keepalive);
-    expect(keepalive).toEqual([true, undefined, undefined]);
+  it("refuses a document over the size limit without sending it", async () => {
+    const big = `{"a.b": "${"x".repeat(USER_DOCUMENT_MAX_BYTES)}"}`;
+    expect(await putUserDocument("settings", big, "*")).toEqual({ kind: "tooLarge" });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("never sends a save again after the socket dropped", async () => {
+    respond = () => undefined;
+    const done = putUserDocument("settings", "{}", '"old"');
+    setStatus("reconnecting");
+    setStatus("connected");
+    expect(await done).toMatchObject({ kind: "network", code: "DISCONNECTED" });
+    expect(sent).toHaveLength(1);
   });
 
   it.each([
-    [412, "", { kind: "conflict" }],
-    [413, "", { kind: "tooLarge" }],
+    ["STALE", "Document changed", { kind: "conflict" }],
+    ["TOO_LARGE", "Document too large", { kind: "tooLarge" }],
+    ["INVALID_DOCUMENT", "Invalid document", { kind: "invalid", message: "Invalid document" }],
+    ["INVALID_REQUEST", "ifMatch required", { kind: "invalid", message: "ifMatch required" }],
+    [HUB_SIGNED_OUT, "Not signed in", { kind: "unauthorized" }],
     [
-      400,
-      "settings: key 0 is not dotted\n",
-      { kind: "invalid", message: "settings: key 0 is not dotted" },
+      "INTERNAL",
+      "Request failed",
+      { kind: "network", message: "Request failed", code: "INTERNAL" },
     ],
-    [400, "", { kind: "invalid", message: "Invalid document" }],
-    [428, "", { kind: "invalid", message: "If-Match header required" }],
-    [401, "", { kind: "unauthorized" }],
-    [405, "", { kind: "network", message: "Request failed (405)", status: 405 }],
-  ])("maps HTTP %s", async (status, body, expected) => {
-    fetchMock.mockResolvedValue(new Response(body || null, { status }));
+  ])("maps %s", async (code, message, expected) => {
+    failWith(code, message);
     expect(await putUserDocument("settings", "{}", "*")).toEqual(expected);
+  });
+
+  it("keeps errors typed", () => {
+    expect(new HubRequestError("STALE", "x")).toBeInstanceOf(Error);
   });
 });

@@ -10,13 +10,17 @@ import { useShortcutTitle } from "@/features/keybindings/shortcutLabel";
 /**
  * Every machine's session tree. `visible` is false while the trees stay
  * mounted under another view, which pauses their clocks and requests.
+ * `sidebarToggle` is false where the list stands without the sidebar, as
+ * beside a trust screen.
  */
 export function MachinesTree({
   onCreateSession,
   visible = true,
+  sidebarToggle = true,
 }: {
   onCreateSession: () => void;
   visible?: boolean;
+  sidebarToggle?: boolean;
 }) {
   const machines = useMachineStore((s) => s.machines);
   const loaded = useMachineStore((s) => s.loaded);
@@ -26,7 +30,7 @@ export function MachinesTree({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col font-chrome">
-      <PanelHeader title="Sessions">
+      <PanelHeader title="Sessions" showSidebarToggle={sidebarToggle}>
         <PanelIconButton
           label="Search terminals"
           icon={Search}

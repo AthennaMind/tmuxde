@@ -1,4 +1,5 @@
 import { FileDocumentSchema } from "./fileEdit";
+import { FILE_CHUNK_SIZE, FileId, FileKey } from "./fileOpen";
 import { z } from "zod";
 import { RepoChangedMessage, RepoResponse, RepoWatchResultMessage } from "./repository";
 import {
@@ -10,6 +11,8 @@ import {
 } from "./types";
 import { TerminalSearchMatch } from "./terminalSearch";
 import { UserDocumentName } from "./userDocuments";
+import { HubErrorSchema, HubRequestId, HubResultBody } from "./hub";
+import { DEVICES_MAX, DeviceInfoSchema, DeviceTime, PairCodeId, PairCodeText } from "./devices";
 
 import { PreviewFrame } from "./terminalPreview";
 
@@ -78,11 +81,6 @@ export const AuthSuccessMessage = z.object({
    * `capabilities`: the relay still validates every message it receives.
    */
   features: z.array(z.string()).optional(),
-});
-
-export const AuthFailureMessage = z.object({
-  type: z.literal("auth:failure"),
-  reason: z.string(),
 });
 
 export const PongMessage = z.object({
@@ -154,6 +152,20 @@ export const FileContentResponse = z.object({
 export const FileStatResponse = z.object({
   type: z.literal("file:stat"),
   stat: FileStatSchema,
+});
+
+/**
+ * Answers `file:open`. `fileId` names the open file on `GET /file`, `key` is
+ * the file key, `size` the plaintext size in bytes. The ID lives as long
+ * as the socket that opened it, or until `file:close`. See fileOpen.ts.
+ */
+export const FileOpenedMessage = z.object({
+  type: z.literal("file:opened"),
+  path: z.string(),
+  fileId: FileId,
+  key: FileKey,
+  size: z.number().int().min(0),
+  chunkSize: z.literal(FILE_CHUNK_SIZE),
 });
 
 export const FileChangedMessage = z.object({
@@ -317,6 +329,44 @@ export const SettingsChangedMessage = z.object({
   etag: z.string().min(1).max(80),
 });
 
+const HubResultBase = z.object({
+  type: z.literal("hub:result"),
+  requestId: HubRequestId,
+});
+
+/**
+ * Answers one `hub:request` with the same `requestId`, on channel H. Hub
+ * owned. `ok` true carries the result body of the operation, `ok` false
+ * carries the error. See hub.ts.
+ */
+export const HubResultMessage = z.discriminatedUnion("ok", [
+  HubResultBase.extend({ ok: z.literal(true), result: HubResultBody }),
+  HubResultBase.extend({ ok: z.literal(false), error: HubErrorSchema }),
+]);
+
+/**
+ * The paired devices of the machine, in the order they were added. Answers
+ * `device:list`, `device:rename` and `device:revoke`.
+ */
+export const DeviceListedMessage = z.object({
+  type: z.literal("device:listed"),
+  devices: z.array(DeviceInfoSchema).max(DEVICES_MAX),
+});
+
+/** A new pairing code of the machine. `code` holds the secret. */
+export const PairCreatedMessage = z.object({
+  type: z.literal("pair:created"),
+  code: PairCodeText,
+  expires: DeviceTime,
+});
+
+/** The machine stored an invite. Answers `device:invite`. */
+export const DeviceInvitedMessage = z.object({
+  type: z.literal("device:invited"),
+  codeId: PairCodeId,
+  expires: DeviceTime,
+});
+
 export const ServerMessage = z.discriminatedUnion("type", [
   TerminalSearchResultMessage,
   TerminalPreviewFrameMessage,
@@ -324,7 +374,6 @@ export const ServerMessage = z.discriminatedUnion("type", [
   RepoWatchResultMessage,
   RepoChangedMessage,
   AuthSuccessMessage,
-  AuthFailureMessage,
   PongMessage,
   ErrorMessage,
   ServerInfoMessage,
@@ -337,6 +386,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
   FileListResponse,
   FileContentResponse,
   FileStatResponse,
+  FileOpenedMessage,
   FileChangedMessage,
   FileWriteResultMessage,
   FileEditResultMessage,
@@ -355,11 +405,14 @@ export const ServerMessage = z.discriminatedUnion("type", [
   DictationDoneMessage,
   DictationErrorMessage,
   SettingsChangedMessage,
+  HubResultMessage,
+  DeviceListedMessage,
+  PairCreatedMessage,
+  DeviceInvitedMessage,
 ]);
 
 export type ServerMessage = z.infer<typeof ServerMessage>;
 export type AuthSuccessMessage = z.infer<typeof AuthSuccessMessage>;
-export type AuthFailureMessage = z.infer<typeof AuthFailureMessage>;
 export type PongMessage = z.infer<typeof PongMessage>;
 export type ErrorMessage = z.infer<typeof ErrorMessage>;
 export type ServerInfoMessage = z.infer<typeof ServerInfoMessage>;
@@ -372,6 +425,7 @@ export type SessionExitedMessage = z.infer<typeof SessionExitedMessage>;
 export type FileListResponse = z.infer<typeof FileListResponse>;
 export type FileContentResponse = z.infer<typeof FileContentResponse>;
 export type FileStatResponse = z.infer<typeof FileStatResponse>;
+export type FileOpenedMessage = z.infer<typeof FileOpenedMessage>;
 export type FileChangedMessage = z.infer<typeof FileChangedMessage>;
 export type FileWriteResultMessage = z.infer<typeof FileWriteResultMessage>;
 export type FileOpResultMessage = z.infer<typeof FileOpResultMessage>;
@@ -388,5 +442,9 @@ export type DictationTextMessage = z.infer<typeof DictationTextMessage>;
 export type DictationDoneMessage = z.infer<typeof DictationDoneMessage>;
 export type DictationErrorMessage = z.infer<typeof DictationErrorMessage>;
 export type SettingsChangedMessage = z.infer<typeof SettingsChangedMessage>;
+export type HubResultMessage = z.infer<typeof HubResultMessage>;
+export type DeviceListedMessage = z.infer<typeof DeviceListedMessage>;
+export type PairCreatedMessage = z.infer<typeof PairCreatedMessage>;
+export type DeviceInvitedMessage = z.infer<typeof DeviceInvitedMessage>;
 
 export type TerminalSearchResultMessage = z.infer<typeof TerminalSearchResultMessage>;

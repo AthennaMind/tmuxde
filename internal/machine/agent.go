@@ -5,7 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"io"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -19,23 +19,43 @@ import (
 
 	"tmuxde/internal/node"
 	"tmuxde/internal/protocol"
-	"tmuxde/internal/protocol/client"
-	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
 	"tmuxde/internal/update"
 )
+
+// maxBackoff is the longest wait between reconnects. A hub that refuses
+// the credential or the hub key gets it at once.
+const maxBackoff = 30 * time.Second
 
 // Agent connects a local node to one hub. Each data stream is independent.
 type Agent struct {
 	OnReady func()
 	Updater update.Target
 	URL     string
-	Token   string
-	CAFile  string
-	Info    Info
-	Node    node.Node
-	Files   node.FileOpener
-	Logger  *slog.Logger
-	seq     atomic.Uint64
+	// Token is the agent token. It travels only inside the sealed control
+	// link, after the hub proved HubKey.
+	Token string
+	// HubKey is the hub key pinned by the agent credential.
+	HubKey *seal.PublicKey
+	CAFile string
+	Info   Info
+	// Node is the sealed endpoint in front of the local node. Node streams
+	// carry channel N frames straight into it. File streams read sealed
+	// chunks from it by file ID when it is also node.SealedFiles.
+	Node   node.Sealed
+	Logger *slog.Logger
+	seq    atomic.Uint64
+
+	// staging is set while an update archive is received and staged. One
+	// stage runs at a time, see serveUpdate.
+	staging atomic.Bool
+	// stageDir receives update archives. Empty means the update directory
+	// of an *update.Host updater. Tests set it.
+	stageDir string
+	// digest returns the SHA-256 an update archive must have, in lower case
+	// hex. Nil means the line for the asset in the signed checksums. Tests
+	// set it, since no signed release asset is small enough for a test.
+	digest func(update.Package) (string, error)
 }
 
 func (a *Agent) Run(ctx context.Context) error {
@@ -54,11 +74,18 @@ func (a *Agent) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if a.Logger != nil {
-			a.Logger.Warn("agent disconnected", "error", err)
-		}
 		if time.Since(started) > time.Minute {
 			delay = time.Second
+		}
+		var refused *refusedError
+		if errors.As(err, &refused) {
+			// Retrying soon changes nothing until someone acts.
+			delay = maxBackoff
+			if a.Logger != nil {
+				a.Logger.Error("hub refused agent", "cause", refused.cause, "error", refused.err)
+			}
+		} else if a.Logger != nil {
+			a.Logger.Warn("agent disconnected", "error", err)
 		}
 		timer := time.NewTimer(delay + time.Duration(rand.Int64N(int64(delay/2))))
 		select {
@@ -67,7 +94,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return nil
 		case <-timer.C:
 		}
-		delay = min(delay*2, 30*time.Second)
+		delay = min(delay*2, maxBackoff)
 	}
 	return nil
 }
@@ -98,10 +125,12 @@ func (a *Agent) httpClient() (*http.Client, error) {
 	}, nil
 }
 
+// dial opens a socket to the hub. Upgrades carry no credential. A stream
+// upgrade carries its ticket only.
 func (a *Agent) dial(ctx context.Context, httpClient *http.Client, path, ticket string) (*websocket.Conn, error) {
-	headers := http.Header{"Authorization": []string{"Bearer " + a.Token}}
+	headers := http.Header{}
 	if ticket != "" {
-		headers.Set("X-Tmuxde-Ticket", ticket)
+		headers.Set(ticketHeader, ticket)
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
@@ -110,10 +139,122 @@ func (a *Agent) dial(ctx context.Context, httpClient *http.Client, path, ticket 
 		if resp != nil && resp.Body != nil {
 			resp.Body.Close()
 		}
+		if resp != nil {
+			return nil, &upgradeError{status: resp.StatusCode}
+		}
 		return nil, errors.New("agent connection failed")
 	}
 	c.SetReadLimit(maxFrame)
 	return c, nil
+}
+
+// upgradeError is an HTTP answer instead of a WebSocket upgrade.
+type upgradeError struct{ status int }
+
+func (e *upgradeError) Error() string {
+	return fmt.Sprintf("agent connection failed: HTTP %d", e.status)
+}
+
+// controlUpgradeError names the cause of a control upgrade the hub did not
+// take. This hub answers 503 over its handshake cap. A hub before wire
+// version 2 answers 401 to an upgrade without a bearer token.
+func controlUpgradeError(err error) error {
+	var up *upgradeError
+	if !errors.As(err, &up) {
+		return err
+	}
+	switch up.status {
+	case http.StatusUnauthorized:
+		return &refusedError{"hub refused the upgrade. A hub older than this agent wants a bearer token: upgrade server and agent together", err}
+	case http.StatusServiceUnavailable:
+		return fmt.Errorf("hub has too many agent handshakes waiting: %w", err)
+	}
+	return err
+}
+
+// refusedError is a hub answer that a quick retry does not change, such
+// as a wrong hub key or a rejected token. cause says what to do.
+type refusedError struct {
+	cause string
+	err   error
+}
+
+func (e *refusedError) Error() string { return e.cause + ": " + e.err.Error() }
+
+func (e *refusedError) Unwrap() error { return e.err }
+
+// handshakeError names the cause of a failed control handshake. Alerts
+// are unauthenticated hints, so they only steer the log and the backoff.
+func handshakeError(err error) error {
+	var alert *seal.PeerAlert
+	if errors.As(err, &alert) {
+		switch alert.Alert {
+		case seal.AlertNodeKey:
+			return &refusedError{"hub key does not match the agent credential. Reissue it with tmuxde machine rotate on the server", err}
+		case seal.AlertVersion:
+			return &refusedError{"hub speaks another wire version. Upgrade server and agent together", err}
+		case seal.AlertBusy:
+			return fmt.Errorf("hub is busy: %w", err)
+		}
+		return fmt.Errorf("hub refused the handshake: %w", err)
+	}
+	if errors.Is(err, seal.ErrConfirm) {
+		return &refusedError{"hub failed to prove the pinned hub key", err}
+	}
+	var closed websocket.CloseError
+	if errors.As(err, &closed) {
+		switch {
+		case closed.Reason == reasonCredential:
+			return &refusedError{"hub rejected the agent token. Reissue the credential with tmuxde machine rotate on the server", err}
+		case strings.HasPrefix(closed.Reason, "Agent protocol"):
+			return &refusedError{"hub speaks another agent protocol. Upgrade server and agent together", err}
+		case closed.Reason != "":
+			return fmt.Errorf("hub closed the link: %w", err)
+		}
+	}
+	return err
+}
+
+// handshake runs the control handshake as initiator. The agent checks the
+// pinned hub key before it sends its token.
+func (a *Agent) handshake(ctx context.Context, c *websocket.Conn) (*seal.Session, hello, error) {
+	if a.HubKey == nil {
+		return nil, hello{}, &refusedError{"agent credential has no hub key", errors.New("missing hub key")}
+	}
+	ctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+	ini, err := seal.NewControlInitiator(a.HubKey)
+	if err != nil {
+		return nil, hello{}, err
+	}
+	defer ini.Close()
+	if err := c.Write(ctx, websocket.MessageBinary, ini.Hello()); err != nil {
+		return nil, hello{}, err
+	}
+	frame, err := readBinary(ctx, c)
+	if err != nil {
+		return nil, hello{}, handshakeError(err)
+	}
+	confirm, sess, err := ini.ReadReply(frame)
+	if err != nil {
+		return nil, hello{}, handshakeError(err)
+	}
+	var welcome hello
+	err = c.Write(ctx, websocket.MessageBinary, confirm)
+	if err == nil {
+		err = writeSealed(ctx, c, sess, agentHello{Token: a.Token, hello: hello{Protocol: ProtocolVersion, Info: a.Info}})
+	}
+	if err == nil {
+		err = readSealed(ctx, c, sess, &welcome)
+	}
+	if err == nil && welcome.Protocol != ProtocolVersion {
+		err = &refusedError{"hub speaks another agent protocol. Upgrade server and agent together", fmt.Errorf("welcome protocol %d", welcome.Protocol)}
+	}
+	if err != nil {
+		sess.Close()
+		return nil, hello{}, handshakeError(err)
+	}
+	return sess, welcome, nil
 }
 
 func (a *Agent) connect(ctx context.Context, httpClient *http.Client) error {
@@ -121,22 +262,15 @@ func (a *Agent) connect(ctx context.Context, httpClient *http.Client) error {
 	defer cancel()
 	c, err := a.dial(ctx, httpClient, AgentPath, "")
 	if err != nil {
-		return err
+		return controlUpgradeError(err)
 	}
 	defer c.CloseNow()
-	if err := writeJSON(ctx, c, hello{Protocol: ProtocolVersion, Info: a.Info}); err != nil {
-		return err
-	}
-	var welcome hello
-	first, stop := context.WithTimeout(ctx, operationTimeout)
-	err = readJSON(first, c, &welcome)
-	stop()
+	c.SetReadLimit(controlLimit)
+	sess, welcome, err := a.handshake(ctx, c)
 	if err != nil {
 		return err
 	}
-	if welcome.Protocol != ProtocolVersion {
-		return errors.New("unsupported agent protocol")
-	}
+	defer sess.Close()
 	if a.Logger != nil {
 		a.Logger.Info("agent connected", "machine", welcome.Info.ID)
 	}
@@ -149,10 +283,10 @@ func (a *Agent) connect(ctx context.Context, httpClient *http.Client) error {
 	slots := make(chan struct{}, maxStreams)
 	for {
 		var req invitation
-		if err := readJSON(ctx, c, &req); err != nil {
+		if err := readSealed(ctx, c, sess, &req); err != nil {
 			return err
 		}
-		if len(req.Ticket) != 64 {
+		if !validTicket(req.Ticket) {
 			return errors.New("invalid stream invitation")
 		}
 		switch req.Kind {
@@ -175,12 +309,22 @@ func (a *Agent) connect(ctx context.Context, httpClient *http.Client) error {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			a.serveStream(ctx, httpClient, req)
+			a.serveStream(ctx, httpClient, req, sess)
 		}()
 	}
 }
 
-func (a *Agent) serveStream(ctx context.Context, httpClient *http.Client, req invitation) {
+func (a *Agent) serveStream(ctx context.Context, httpClient *http.Client, req invitation, control *seal.Session) {
+	var sealed *seal.Session
+	if req.Kind == "update" || req.Kind == "file" {
+		// Update and file streams are sealed with keys from the control
+		// link and the ticket. The hub derives the same keys.
+		var err error
+		if sealed, err = control.StreamSession(req.Ticket); err != nil {
+			return
+		}
+		defer sealed.Close()
+	}
 	c, err := a.dial(ctx, httpClient, StreamPath, req.Ticket)
 	if err != nil {
 		return
@@ -188,118 +332,106 @@ func (a *Agent) serveStream(ctx context.Context, httpClient *http.Client, req in
 	defer c.CloseNow()
 	stop := context.AfterFunc(ctx, func() { c.CloseNow() })
 	defer stop()
-	if req.Kind == "update" {
-		a.serveUpdate(ctx, c)
+	switch req.Kind {
+	case "update":
+		a.serveUpdate(ctx, c, sealed)
 		return
-	}
-	if req.Kind == "file" {
-		a.serveFile(ctx, c)
+	case "file":
+		a.serveFile(ctx, c, sealed)
 		return
 	}
 	id := node.ConnID(a.seq.Add(1))
-	if err := a.Node.Open(ctx, id, agentSink{c}); err != nil {
+	if err := a.Node.OpenSealed(ctx, id, agentFrames{c}); err != nil {
 		return
 	}
-	defer a.Node.Close(id)
+	defer a.Node.CloseSealed(id)
 	for {
 		typ, b, err := c.Read(ctx)
-		if err != nil {
+		if err != nil || typ != websocket.MessageBinary {
 			return
 		}
-		if typ != websocket.MessageText {
+		// An error is fatal. The endpoint has closed the stream by then.
+		if err := a.Node.HandleSealed(ctx, id, b); err != nil {
 			return
-		}
-		msg, err := client.Decode(b)
-		if err != nil {
-			return
-		}
-		switch msg.WireType() {
-		case "auth", "ping", "dictation:start", "dictation:audio", "dictation:stop", "dictation:cancel":
-			return
-		}
-		if err := a.Node.Handle(ctx, id, msg); err != nil {
-			if err := (agentSink{c}).Send(ctx, &server.Error{Type: "error", Code: "HANDLER_ERROR", Message: err.Error()}); err != nil {
-				return
-			}
 		}
 	}
 }
 
-type agentSink struct{ c *websocket.Conn }
+// agentFrames sends sealed frames of one node stream to the hub.
+type agentFrames struct{ c *websocket.Conn }
 
-// Fit the optional editor baseline to the same wire budget the hub reads.
-func encodeAgentMessage(msg server.Message, limit int) ([]byte, error) {
-	b, err := server.Encode(msg)
-	if err != nil || len(b) <= limit {
-		return b, err
-	}
-	if reply, ok := msg.(*server.RepoResult); ok {
-		if baseline, ok := reply.Result.(*protocol.RepoBaseline); ok {
-			return server.Encode(&server.RepoResult{
-				Type: reply.Type, RequestID: reply.RequestID,
-				Result: &protocol.RepoBaseline{Kind: "baseline", Root: baseline.Root},
-			})
-		}
-	}
-	return b, nil
-}
-
-func (s agentSink) Send(ctx context.Context, msg server.Message) error {
-	b, err := encodeAgentMessage(msg, maxFrame)
-	if err != nil {
-		return err
-	}
+func (s agentFrames) SendFrame(ctx context.Context, frame []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
-	return s.c.Write(ctx, websocket.MessageText, b)
+	return s.c.Write(ctx, websocket.MessageBinary, frame)
 }
 
-func (a *Agent) serveFile(ctx context.Context, c *websocket.Conn) {
+// Close ends the stream with a close handshake, so frames written before
+// it still arrive. It does not wait, since the endpoint may call it from
+// the goroutine that reads the stream.
+func (s agentFrames) Close() {
+	go func() { _ = s.c.Close(websocket.StatusNormalClosure, "") }()
+}
+
+// serveFile answers one file stream. s seals it both ways. The first
+// request names a file ID. Each later one asks for whole sealed chunks,
+// and the reply is one frame: a status byte, then the bytes. The agent
+// reads them from its sealed endpoint, which checked the path at
+// file:open.
+func (a *Agent) serveFile(ctx context.Context, c *websocket.Conn, s *seal.Session) {
+	files, ok := a.Node.(node.SealedFiles)
 	var req fileRequest
-	if err := readJSON(ctx, c, &req); err != nil {
+	if err := readSealed(ctx, c, s, &req); err != nil {
 		return
 	}
-	f, err := a.Files.OpenFile(ctx, req.Path)
+	var f node.SealedFile
+	err := errors.New("file reads unavailable")
+	if ok && protocol.FileIDPattern.MatchString(req.FileID) {
+		f, err = files.OpenSealedFile(ctx, req.FileID)
+	}
 	if err != nil {
-		code := "not-found"
-		if errors.Is(err, node.ErrDenied) {
-			code = "denied"
+		code := fileNotFound
+		if errors.Is(err, node.ErrFileChanged) {
+			code = fileChanged
 		}
-		if errors.Is(err, node.ErrNotFile) {
-			code = "not-file"
-		}
-		_ = writeJSON(ctx, c, fileReply{Error: code})
+		_ = writeSealed(ctx, c, s, fileReply{Error: code})
 		return
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		_ = writeJSON(ctx, c, fileReply{Error: "not-file"})
+	size := f.Size()
+	if err := writeSealed(ctx, c, s, fileReply{Size: size}); err != nil {
 		return
 	}
-	if err := writeJSON(ctx, c, fileReply{Name: info.Name(), Size: info.Size(), Modified: info.ModTime()}); err != nil {
-		return
-	}
-	b := make([]byte, chunkSize)
+	buf := make([]byte, 1+maxFileRead)
 	for {
 		var read fileRequest
-		if err := readJSON(ctx, c, &read); err != nil {
+		if err := readSealed(ctx, c, s, &read); err != nil {
 			return
 		}
-		if read.Path != "" || read.Offset < 0 || read.Length < 1 || read.Length > chunkSize {
+		if read.FileID != "" || read.Offset < 0 || read.Length < 1 || read.Length > maxFileRead || read.Offset > size-int64(read.Length) {
 			return
 		}
-		if _, err := f.Seek(read.Offset, io.SeekStart); err != nil {
-			return
+		out := buf[:1+read.Length]
+		n, err := f.ReadAt(out[1:], read.Offset)
+		out[0] = fileOK
+		if n != read.Length {
+			out = out[:1]
+			switch {
+			case errors.Is(err, node.ErrFileChanged):
+				out[0] = fileReadChanged
+			case errors.Is(err, node.ErrNotFound):
+				out[0] = fileReadNotFound
+			default:
+				out[0] = fileReadFailed
+			}
 		}
-		n, err := f.Read(b[:read.Length])
-		if err != nil && !errors.Is(err, io.EOF) {
-			return
-		}
+		status := out[0]
 		send, cancel := context.WithTimeout(ctx, operationTimeout)
-		err = c.Write(send, websocket.MessageBinary, b[:n])
+		err = s.SealTo(out, func(frame []byte) error {
+			return c.Write(send, websocket.MessageBinary, frame)
+		})
 		cancel()
-		if err != nil {
+		if err != nil || status != fileOK {
 			return
 		}
 	}

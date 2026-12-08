@@ -169,8 +169,9 @@ type Deps struct {
 	Attach Attacher
 	// NewMonitor builds the session monitor. Nil means no monitor.
 	NewMonitor NewMonitor
-	// Files runs the file messages and GET /file. When nil, every file
-	// message and OpenFile fail with ErrFilesNotWired.
+	// Files runs the file messages and opens files for the sealed
+	// endpoint's file:open. When nil, every file message and OpenFile fail
+	// with ErrFilesNotWired.
 	Files *files.Service
 	// Repo answers repo:request. When nil, repo:request fails with
 	// ErrFilesNotWired.

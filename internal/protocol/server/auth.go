@@ -8,15 +8,15 @@ import (
 
 var authTypes = map[string]func() Message{
 	"auth:success": func() Message { return &AuthSuccess{} },
-	"auth:failure": func() Message { return &AuthFailure{} },
 	"pong":         func() Message { return &Pong{} },
 	"error":        func() Message { return &Error{} },
 	"server:info":  func() Message { return &ServerInfo{} },
 }
 
-// AuthSuccess answers a valid auth. Features lists message types the
-// browser may use beyond the original set. An absent list reads as an older
-// server.
+// AuthSuccess follows the hub handshake on channel H. A wrong token gets a
+// plaintext alert there instead, so no failure message exists. Features
+// lists message types the browser may use beyond the original set. An
+// absent list reads as an older server.
 type AuthSuccess struct {
 	Type          string        `json:"type"`
 	ServerVersion string        `json:"serverVersion"`
@@ -45,18 +45,6 @@ type Capabilities struct {
 
 func (c Capabilities) Validate() error {
 	return protocol.OneOf("files", c.Files, "none", "read", "write")
-}
-
-// AuthFailure rejects auth. The socket closes after it.
-type AuthFailure struct {
-	Type   string `json:"type"`
-	Reason string `json:"reason"`
-}
-
-func (*AuthFailure) WireType() string { return "auth:failure" }
-
-func (m *AuthFailure) Validate() error {
-	return protocol.Literal("type", m.Type, "auth:failure")
 }
 
 // Pong answers a ping with its timestamp.

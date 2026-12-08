@@ -70,13 +70,47 @@ Servers older than the desktop app keep the native title bar, since their UI can
 | Action | In the app |
 | --- | --- |
 | Link to another site, new tab link, Cmd+click | Opens in default browser |
-| File download | Save panel, then the app fetches a short lived ticket URL |
+| File download | Save panel, then the app fetches the sealed file and opens it, see [Downloads](#downloads) |
 | Text export | Save panel |
 | Dictation | Microphone prompt on first use |
 | Cmd+R | Reloads when TmuxDE does not use the key |
 | Cmd+Q | Quits |
 
 Keybinding settings warn only about Cmd+Q in the app. The browser list also holds W, T and N.
+
+## Downloads
+
+Files leave the server sealed. The server and any proxy see only ciphertext.
+
+1. The page opens the file on its machine over the encrypted machine channel. It gets a random file key and file ID. The server never sees the key.
+2. The page sends the app a `download-sealed` bridge message: the server's `/file` URL with only `machine`, `id` and a short lived `ticket`, plus the file key, file ID, size and name.
+3. The app checks the message, asks where to save and fetches the sealed bytes from that URL only. It follows no redirect.
+4. The app opens each 64 KiB chunk with AES-256-GCM and writes the plain bytes to a hidden temporary file next to the chosen name. Each chunk is bound to the file ID, its index, the last chunk flag and the file size. A chunk out of order, a short or long stream or another file fails.
+5. Only a complete file moves to the chosen name. Any failure deletes the temporary file, so neither sealed bytes nor part of the file stay behind.
+
+Saved files get mode 0644, as browsers save them. A crash or forced quit can still leave a hidden `.tmuxde-download-<digits>` file. Each later save into that folder removes such regular files older than one hour, and nothing else.
+
+The app waits at most 10 seconds to connect, 10 seconds for TLS and 30 seconds for the server's first answer. It sets no overall limit, so large downloads finish. Error dialogs and logs never show the `/file` URL or its ticket.
+
+The file ID lives as long as the page connection that opened it. Keep the window on that server until the download ends. A file that changes on the server after the page opened it fails to download. Start the download again.
+
+The page holds the file open until the app reports the end, then releases it. The transfer list then shows the download as saved, failed or cancelled.
+
+The app refuses the old `download` message, which saved server bytes as they came.
+
+The page knows an app takes `download-sealed` by the `Download/sealed` mark in its user agent, whatever the version. The settings answer of the app also carries `downloadSealed: true`. After each sealed download the app sends the page a `tmuxde:desktop-download` event with `fileId` and `status`: `saved`, `failed` or `cancelled`.
+
+### App and server versions
+
+The desktop app ships in the same release as the server. A server that seals files needs an app that opens them, and a new app no longer saves files from an older server.
+
+| App | Server | Download |
+| --- | --- | --- |
+| Old | New | The page shows "Update the desktop app to download files". Old apps drop unknown bridge messages, so they never save sealed bytes |
+| New | Old | "Download failed" with a hint to update the server |
+| New | New | Works |
+
+Update the app with TmuxDE, then Check for Updates, or from the disk image of the server's release.
 
 ## Build on a Mac
 

@@ -1,7 +1,12 @@
 import { useEffect } from "react";
 import { toast } from "@/shared/ui/kit";
 import { USER_DOCUMENT_NAMES, type ConnectionState, type UserDocumentName } from "@/protocol";
-import { useConnectionStore } from "@/features/connection/connectionStore";
+import {
+  ensureHubSocket,
+  hubStatus,
+  onHubMessage,
+  onHubStatus,
+} from "@/features/connection/hubSocket";
 import { readSelfHostedToken } from "@/features/connection/storageKeys";
 import { applyKeybindingsText } from "@/features/keybindings/keybindingsStore";
 import { startSettingsBridge } from "./settingsBridge";
@@ -30,18 +35,22 @@ import {
  * before the first fetch and while offline. These links live as long as the
  * page.
  *
- * `useUserDocumentsSync` runs while the terminal layout is mounted. It loads
- * both documents on mount and when the browser comes back online, since the
- * hub serves them with no machine online. It loads again each time the socket
- * connects, which catches broadcasts missed while offline. It runs the legacy
- * migration once and shows toasts for conflicts and failed saves.
+ * `useUserDocumentsSync` runs while the terminal layout is mounted. It opens
+ * the hub socket, which carries the documents with no machine online. It
+ * loads both documents each time that socket connects, on mount when it is
+ * connected already, which also catches broadcasts missed while offline.
+ * `settings:changed` broadcasts on the hub socket reload a document. It runs
+ * the legacy migration once and shows toasts for conflicts and failed saves.
  *
- * A settings change waits out a pause before it saves. The pause ends early
- * when the page hides and when the layout unmounts. Otherwise a reload would
- * lose the change and the server copy would later bring the old value back.
+ * A settings change waits out a short pause before it saves. The pause ends
+ * early when the page hides and when the layout unmounts. Otherwise a reload
+ * would lose the change and the server copy would later bring the old value
+ * back. A WebSocket cannot outlive the page as a keepalive fetch could, so
+ * the save on page hide is best effort: it goes out when the hub socket is
+ * connected and the page lives long enough to seal and write one frame.
  */
 
-/** Load both documents when the socket has just connected and a token is held. */
+/** Load both documents when the hub socket has just connected and a token is held. */
 export function shouldLoadDocuments(
   previous: ConnectionState | null,
   next: ConnectionState,
@@ -203,9 +212,9 @@ function showDocumentToast(name: UserDocumentName, note: DocumentToast): void {
   }
 }
 
-/** Save a waiting settings change before the page goes away. */
+/** Save a waiting settings change before the page goes away. Best effort. */
 function flushOnHide(): void {
-  void flushSettingsSave({ keepalive: true });
+  void flushSettingsSave();
 }
 
 function flushWhenHidden(): void {
@@ -215,17 +224,21 @@ function flushWhenHidden(): void {
 /** Body of `useUserDocumentsSync`. Returns its cleanup. */
 export function startUserDocumentsSync(): () => void {
   initUserDocuments();
-  const loadWithToken = () => {
-    if (readSelfHostedToken()) void loadDocuments();
-  };
-  loadWithToken();
-  let previous: ConnectionState | null = useConnectionStore.getState().status;
+  ensureHubSocket();
+  let previous: ConnectionState | null = null;
   const onStatus = (status: ConnectionState) => {
     const load = shouldLoadDocuments(previous, status, !!readSelfHostedToken());
     previous = status;
     if (load) void loadDocuments();
   };
-  const stopStatus = useConnectionStore.subscribe((state) => onStatus(state.status));
+  onStatus(hubStatus());
+  const stopStatus = onHubStatus(onStatus);
+  const stopMessages = onHubMessage((message) => {
+    if (message.type !== "settings:changed") return;
+    // The hub saved a user document, from this browser or another one.
+    // The store reloads it unless the etag is already known.
+    void useUserDocumentsStore.getState().noteChanged(message.name, message.etag);
+  });
   const stopToasts = useUserDocumentsStore.subscribe((state, before) => {
     for (const name of USER_DOCUMENT_NAMES) {
       const note = documentToast(name, before.documents[name], state.documents[name]);
@@ -234,14 +247,13 @@ export function startUserDocumentsSync(): () => void {
   });
   const page = typeof window === "undefined" ? null : window;
   const view = typeof document === "undefined" ? null : document;
-  page?.addEventListener("online", loadWithToken);
   page?.addEventListener("pagehide", flushOnHide);
   view?.addEventListener("visibilitychange", flushWhenHidden);
   return () => {
-    page?.removeEventListener("online", loadWithToken);
     page?.removeEventListener("pagehide", flushOnHide);
     view?.removeEventListener("visibilitychange", flushWhenHidden);
     stopStatus();
+    stopMessages();
     stopToasts();
     void flushSettingsSave();
   };

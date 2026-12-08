@@ -1,9 +1,12 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useNavigate } from "react-router";
-import { Button, TextInput, toast } from "@/shared/ui/kit";
-import { RelayClient } from "@/features/connection/wsClient";
+import { Button, Callout, TextInput, toast } from "@/shared/ui/kit";
+import { RelayClient, type StopReason } from "@/features/connection/wsClient";
 import { resolveRelayWsUrl } from "@/features/connection/relayUrl";
-import { TOKEN_KEY, clearStored, writeStored } from "@/features/connection/storageKeys";
+import { TOKEN_KEY, readSelfHostedToken, writeStored } from "@/features/connection/storageKeys";
+import { clearTokenRefused, tokenRefused } from "@/features/connection/tokenRefused";
+import { isSealSupported } from "@/features/e2ee/machineTrust";
+import { UnsupportedScreen } from "@/features/e2ee/UnsupportedScreen";
 
 /** The token of a `#token=<64 hex>` sign-in link, if the page was opened with one. */
 function linkToken(): string | null {
@@ -12,61 +15,86 @@ function linkToken(): string | null {
   return params.get("token")?.trim() || null;
 }
 
-/** Connect to the server with its token. */
+/** What a failed sign-in says, by the reason the socket stopped. */
+function stopText(reason: StopReason): string {
+  switch (reason) {
+    case "auth":
+      return "Authentication failed";
+    case "busy":
+      return "Server is busy. Try again shortly.";
+    case "unsupported":
+      return "This browser cannot connect securely here. Use HTTPS or localhost.";
+    case "version":
+      return "The server runs a newer version. Reload the page.";
+    default:
+      return "Failed to connect to relay server";
+  }
+}
+
+/** Connect to the server with its token, where this browser can encrypt. */
 export function LoginPage() {
+  return isSealSupported() ? <LoginForm /> : <UnsupportedScreen />;
+}
+
+function LoginForm() {
   const navigate = useNavigate();
   const [token, setToken] = useState("");
   // A sign-in link connects at mount, so the page starts busy.
   const [isLoading, setIsLoading] = useState(() => linkToken() !== null);
+  // The hub refused the saved token. It stays saved, see tokenRefused.ts.
+  const [refused] = useState(tokenRefused);
+  const [hasSaved] = useState(() => readSelfHostedToken() !== null);
   const clientRef = useRef<RelayClient | null>(null);
+
+  // Shown once. A reload of this page starts clean.
+  useEffect(() => clearTokenRefused(), []);
 
   // Validate a token by attempting a WebSocket connection, then redirect on
   // success. Shared by the manual paste form and fragment-based auto-login.
   // Callers mark the page busy. A failed attempt clears it, and a good one
-  // leaves the page.
+  // leaves the page. Only a token that signed in replaces the saved one.
   const connectWithToken = useCallback(
     (trimmedToken: string) => {
-      // Store token first
-      writeStored(TOKEN_KEY, trimmedToken);
-
-      // Validate by attempting a WebSocket connection
       const timeoutId = setTimeout(() => {
         clientRef.current?.disconnect();
         clientRef.current = null;
-        clearStored(TOKEN_KEY);
         setIsLoading(false);
         toast.error(
           "No relay answered on this origin. Check that your local Docker stack is running.",
         );
       }, 5000);
 
-      const loginUrl = new URL(resolveRelayWsUrl());
-      loginUrl.searchParams.set("machine", "hub");
+      // The hub socket carries channel H only. Its handshake proves the
+      // token without sending it.
       const client = new RelayClient({
-        url: loginUrl.toString(),
+        url: resolveRelayWsUrl("hub"),
         token: trimmedToken,
+        machineId: "hub",
+        reconnect: false,
         onMessage: (msg) => {
           if (msg.type === "auth:success") {
             clearTimeout(timeoutId);
+            writeStored(TOKEN_KEY, trimmedToken);
+            clearTokenRefused();
             // Clear ref BEFORE disconnect to prevent the status handler
             // from treating this intentional disconnect as a failure
             clientRef.current = null;
             client.disconnect();
             navigate("/");
-          } else if (msg.type === "auth:failure") {
-            clearTimeout(timeoutId);
-            clientRef.current = null;
-            client.disconnect();
-            clearStored(TOKEN_KEY);
-            setIsLoading(false);
-            toast.error(msg.reason || "Authentication failed");
           }
+        },
+        onStop: (reason) => {
+          // Runs before the status handler below, which then finds no ref.
+          if (!clientRef.current) return;
+          clearTimeout(timeoutId);
+          clientRef.current = null;
+          setIsLoading(false);
+          toast.error(stopText(reason));
         },
         onStatusChange: (status) => {
           if (status === "disconnected" && clientRef.current) {
             clearTimeout(timeoutId);
             clientRef.current = null;
-            clearStored(TOKEN_KEY);
             setIsLoading(false);
             toast.error("Failed to connect to relay server");
           }
@@ -107,6 +135,20 @@ export function LoginPage() {
         <h1 className="text-xl font-semibold tracking-tight">Connect with a token</h1>
         <p className="text-sm text-text-muted">Use AUTH_TOKEN configured on your server.</p>
       </div>
+
+      {refused && (
+        <Callout tone="danger">
+          <p>The server refused the saved sign-in token. Enter the token again.</p>
+          {hasSaved && (
+            <p className="mt-1 text-text-muted">
+              If the token should still work, something on the network may have interfered.{" "}
+              <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
+                Try the saved token again
+              </Button>
+            </p>
+          )}
+        </Callout>
+      )}
 
       <form onSubmit={onSubmit} className="space-y-4">
         <TextInput

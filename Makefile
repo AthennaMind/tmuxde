@@ -7,7 +7,7 @@ UI_TEST_ARGS ?=
 VERSION ?= dev
 
 .DEFAULT_GOAL := help
-.PHONY: help setup deps vet lint go-lint ui-lint ui-format test go-test ui-test integration race typecheck check ui ui-build build desktop-check desktop-mac
+.PHONY: help setup deps vet lint go-lint ui-lint ui-format test go-test ui-test integration race typecheck check ui ui-build build dev-pair desktop-check desktop-mac
 
 help: ## List targets
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  %-15s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -69,6 +69,13 @@ check: vet lint test typecheck ## Vet, lint, unit tests and typecheck without bu
 build: ui ## Build Linux tmuxde with embedded UI in server-dev
 	$(GO_EXEC) mkdir -p dist
 	$(GO_EXEC) env CGO_ENABLED=0 go build -trimpath -ldflags '-s -w -buildid= -X main.version=$(VERSION)' -o dist/tmuxde ./cmd/tmuxde
+
+# Each service pairs with its own TMUXDE_CONFIG_DIR from docker-compose.yml.
+dev-pair: ## Pairing codes for the dev server and both dev agents
+	@for service in server-dev agent-alpha agent-beta; do \
+		echo "$$service:"; \
+		docker compose exec -T -w /workspace $$service go run ./cmd/tmuxde pair || exit 1; \
+	done
 
 # Desktop app. desktop-check runs in server-dev and builds macOS code without
 # cgo. desktop-mac is the one target that runs on the host: a Mac with Go and

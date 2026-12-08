@@ -1,0 +1,10 @@
+[
+  {
+    "field": "code",
+    "message": { "type": "pair:created", "code": "AB2CAAEAQCAMBAFAYDQIBEBIFAYDQA", "expires": "2026-12-07T10:25:00Z" }
+  },
+  {
+    "field": "expires",
+    "message": { "type": "pair:created", "code": "AB2CA-AEAQC-AMBAF-AYDQI-BEBIF-AYDQA", "expires": "" }
+  }
+]

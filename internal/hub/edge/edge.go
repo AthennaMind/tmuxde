@@ -5,8 +5,8 @@
 // Otherwise it is the embedded build, passed in as Options.Static.
 //
 // Other hub packages mount their routes with Edge.Handle before the server
-// starts. /_relay, /file and /user belong to them. Until they are mounted
-// the edge answers 404 for those paths. /_relay, /file, /user and /health
+// starts. /_relay and /file belong to them. Until they are mounted the
+// edge answers 404 for those paths. /_relay, /_sealed, /file and /health
 // never reach the web app.
 package edge
 
@@ -141,9 +141,10 @@ func notFound(w http.ResponseWriter) {
 }
 
 // hubPaths are served by the hub only. A request for one of them, or for a
-// path below one, never reaches the web app, mounted or not. /user holds
-// the user documents below /user/.
-var hubPaths = []string{"/_relay", "/file", "/health", "/user"}
+// path below one, never reaches the web app, mounted or not. /_sealed/ is
+// the service worker's virtual media path. A request that reaches the hub
+// there had no service worker in the way and gets 404.
+var hubPaths = []string{"/_relay", "/_sealed", "/file", "/health"}
 
 func isHubPath(path string) bool {
 	for _, p := range hubPaths {

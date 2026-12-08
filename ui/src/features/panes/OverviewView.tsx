@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Loader2, Plus, PlugZap, SquareTerminal } from "lucide-react";
+import { KeyRound, Loader2, Lock, Plus, PlugZap, ShieldAlert, SquareTerminal } from "lucide-react";
 import type { ClientMessage } from "@/protocol";
 import { Button, cx } from "@/shared/ui/kit";
 import { LivePreview } from "./LivePreview";
@@ -9,6 +9,8 @@ import { isMobileViewport } from "@/shared/mobileQuery";
 import { openMachineSession, openWorkspace } from "@/features/workspace/workspaceTarget";
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
 import { useMachineStore } from "@/features/connection/machineStore";
+import { useTrustStore } from "@/features/e2ee/machineTrust";
+import { openPairDialog } from "@/features/e2ee/pairDialogStore";
 import { TERMINAL_TAB, useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { usePaneStore } from "./paneStore";
 import { useSessionStore } from "@/features/session/sessionStore";
@@ -16,9 +18,11 @@ import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
 import { paneCellName, paneCellText } from "./paneGridLayout";
 import {
   buildMachine,
+  isTrustState,
   overviewPanes,
   machineStatusLabel,
   type LiveState,
+  type OverviewMachine,
   type OverviewPane,
 } from "./overviewModel";
 
@@ -94,11 +98,16 @@ export function OverviewView({ className }: { className?: string }) {
   const error = useMachineStore((s) => s.error);
   const inventory = useMachineStore((s) => s.inventory);
   const live = useLiveState();
+  // Trust is read here so a pairing or a revoke redraws the overview.
+  const trust = useTrustStore((s) => s.trust);
   const readOnly = useConnectionStore((s) => isReadOnly(s.capabilities));
   const [previewSize, setPreviewSize] = useState("20rem");
   const all = useMemo(
-    () => machines.map((machine) => buildMachine(machine, inventory[machine.id], live)),
-    [machines, inventory, live],
+    () =>
+      machines.map((machine) =>
+        buildMachine(machine, inventory[machine.id], live, trust[machine.id] ?? "unknown"),
+      ),
+    [machines, inventory, live, trust],
   );
   const panes = useMemo(() => overviewPanes(all, ""), [all]);
   const available = all.find((view) => view.connected);
@@ -174,14 +183,61 @@ export function OverviewView({ className }: { className?: string }) {
         <div className="mt-6 space-y-2 text-xs text-text-muted">
           {all
             .filter((view) => !view.connected || view.sessions.some((session) => session.loading))
-            .map((view) => (
-              <p key={view.machine.id}>
-                {view.machine.name}:{" "}
-                {view.connected ? "Loading panes…" : machineStatusLabel(view.state, view.connected)}
-              </p>
-            ))}
+            .map((view) =>
+              isTrustState(view.state) ? (
+                <TrustRow key={view.machine.id} view={view} />
+              ) : (
+                <p key={view.machine.id}>
+                  {view.machine.name}:{" "}
+                  {view.connected
+                    ? "Loading panes…"
+                    : machineStatusLabel(view.state, view.connected)}
+                </p>
+              ),
+            )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A machine stopped for trust: its lock state and the way out. */
+function TrustRow({ view }: { view: OverviewMachine }) {
+  const { machine, state } = view;
+  const keyChanged = state === "key-changed";
+  const canPair = state === "unpaired" || state === "unknown-device";
+  const Icon = keyChanged || state === "device-key" ? ShieldAlert : Lock;
+  const pair = () =>
+    openPairDialog({
+      machineId: machine.id,
+      name: machine.name,
+      host: machine.hostname,
+      local: machine.id === "local",
+    });
+  // The key screens are the machine's workspace.
+  const reviewKey = () =>
+    openWorkspace({ machineId: machine.id, sessionName: "", tabId: TERMINAL_TAB, messages: [] });
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Icon aria-hidden className={cx("h-3.5 w-3.5", keyChanged && "text-signal-failed")} />
+      <span>
+        {machine.name}: {machineStatusLabel(state, false)}
+      </span>
+      {canPair && (
+        <Button size="sm" variant="primary" icon={KeyRound} onClick={pair}>
+          Pair this machine
+        </Button>
+      )}
+      {keyChanged && (
+        <Button size="sm" icon={ShieldAlert} onClick={reviewKey}>
+          Review key change
+        </Button>
+      )}
+      {state === "device-key" && (
+        <Button size="sm" icon={ShieldAlert} onClick={reviewKey}>
+          Reset device key
+        </Button>
+      )}
     </div>
   );
 }

@@ -2,31 +2,47 @@
 // apps/relay/src/ws-server.ts and wire-connections.ts, plus the dispatch
 // frame of message-router.ts.
 //
+// Every frame is a binary seal frame, see internal/seal. A text frame
+// closes the socket. Channel H, byte 0, runs between browser and hub.
+// Channel N, byte 1, runs between a paired device and the machine. The hub
+// never decodes N.
+//
 // One connection goes through these steps:
 //
-//  1. Upgrade. Only on /_relay, only from an allowed Origin, no
-//     compression, inbound frames capped at MaxFrame.
-//  2. Admission. Over a connection cap the socket closes with 1013 and is
-//     never registered.
-//  3. Auth. The first valid frame must be auth with the right token, within
-//     the auth timeout. A failure sends auth:failure and closes.
-//  4. Routing. Every later frame goes through the connection's serial
-//     queue. The hub answers ping and a second auth itself. Dictation goes
-//     to the connection's session on the speech service bridge.
-//     Everything else goes to the node.
-//  5. Close. Queued work drains, the access log gets a line and the
-//     connection leaves the registry. Its dictation ends, then the node
-//     releases it.
+//  1. Admission. Only on /_relay, only from an allowed Origin. Over the
+//     cap of sockets that wait in the hub handshake, or over the
+//     connection cap, the request gets HTTP 503 and is never upgraded or
+//     registered.
+//  2. Upgrade. No compression. Until the hub confirm verified, an inbound
+//     frame is at most a hub hello plus a small margin. Then MaxFrame.
+//  3. Hub handshake. The first frame must be a hub mode hello on H. The
+//     browser confirms first with a key derived from AUTH_TOKEN, within
+//     the auth timeout. A confirm that does not verify gets a plaintext
+//     alert, then the socket closes. A socket that fails here gives back
+//     both slots before its close handshake, and the peer gets CloseGrace
+//     to answer the close. No limit keys on the client address.
+//  4. Welcome. The hub sends its confirm, then auth:success and server:info
+//     sealed on H, then opens the machine's sealed endpoint.
+//  5. Routing. H carries hub messages only: ping, dictation and
+//     hub:request. Every N frame goes to the sealed endpoint as it is. Both
+//     go through the connection's serial queue, so they keep arrival
+//     order. A slow hub request moves on to the socket's slow lane, so it
+//     never holds up ping or dictation.
+//  6. Close. Queued work drains, the access log gets a line and the
+//     connection leaves the registry. Its dictation ends, then the sealed
+//     endpoint releases it.
 //
-// Every frame touches the idle clock and counts against the rate limit,
-// before and after auth. All messages to the browser, hub replies and node
-// messages alike, go through one bounded queue per connection and one
-// writer goroutine, so they leave in the order they were queued.
+// Every frame touches the idle clock and counts against the rate limit.
+// All frames to the browser, hub replies and node frames alike, go through
+// one bounded queue per connection and one writer goroutine. The writer
+// seals H messages right before it writes them, so sequence order is wire
+// order whatever goroutine sent them.
 package ws
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -40,11 +56,13 @@ import (
 	"github.com/coder/websocket"
 
 	"tmuxde/internal/hub/accesslog"
-	"tmuxde/internal/hub/auth"
+	"tmuxde/internal/hub/admit"
 	"tmuxde/internal/hub/conns"
 	"tmuxde/internal/hub/dictation"
 	"tmuxde/internal/node"
+	"tmuxde/internal/protocol/client"
 	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
 )
 
 // Path is the only path that upgrades.
@@ -56,13 +74,28 @@ const ServerVersion = "1.0.0"
 
 // Limits and timeouts. Options can change most of them.
 const (
-	// MaxFrame caps one inbound message. A bigger one closes with 1009.
-	MaxFrame = 1 << 20
+	// MaxFrame caps one inbound frame once the hub confirm verified: the
+	// client to server plaintext limit plus the seal overhead. A bigger one
+	// closes with 1009.
+	MaxFrame = seal.MaxC2SPlaintext + seal.Overhead
+	// hubHelloFrame is the size of a hub mode hello frame.
+	hubHelloFrame = seal.HeaderSize + 1 + seal.PublicKeySize
+	// maxHandshakeFrame caps one inbound frame until the hub confirm
+	// verified: a hub hello plus a small margin. The browser confirm is
+	// smaller. A bigger frame closes with 1009, so a socket that has not
+	// proved the token never makes the hub read a large frame.
+	maxHandshakeFrame = hubHelloFrame + 256
 	// QueueSize is how many messages wait for one browser before senders
 	// block.
 	QueueSize = 256
+	// SlowLaneSize is how many slow hub requests wait on one socket. One
+	// more answers BUSY.
+	SlowLaneSize = 8
 
-	DefaultAuthTimeout  = 5 * time.Second
+	// DefaultAuthTimeout bounds the hub handshake. Hello to confirm takes
+	// about two round trips, so a short wait keeps sockets that never sign
+	// in from holding a handshake slot for long.
+	DefaultAuthTimeout  = 3 * time.Second
 	DefaultPingInterval = 30 * time.Second
 	DefaultIdleSweep    = 60 * time.Second
 	DefaultCloseGrace   = 250 * time.Millisecond
@@ -70,6 +103,12 @@ const (
 	DefaultDrainTimeout = 10 * time.Second
 	DefaultRateLimit    = 100
 	DefaultRateWindow   = time.Second
+
+	// DefaultMaxHandshakes caps the sockets that wait in the hub handshake
+	// at once. Each hello costs the hub one encapsulation, so this bounds
+	// the key work in flight. It leaves most of the connection cap to
+	// sockets that authenticated.
+	DefaultMaxHandshakes = 64
 )
 
 // FeatureDictation is added to the features while dictation is available.
@@ -89,25 +128,44 @@ func Features(dictation bool) []string {
 	return out
 }
 
-// Codes of the error message sent by the hub.
+// Codes of the error message. The hub sends them on H.
 const (
-	CodeRateLimited          = "RATE_LIMITED"
-	CodeInvalidMessage       = "INVALID_MESSAGE"
-	CodeAlreadyAuthenticated = "ALREADY_AUTHENTICATED"
-	CodeHandlerError         = "HANDLER_ERROR"
+	CodeRateLimited    = "RATE_LIMITED"
+	CodeInvalidMessage = "INVALID_MESSAGE"
+	// CodeMachineRequired answers a node message on a socket without a
+	// machine, such as machine=hub.
+	CodeMachineRequired = "MACHINE_REQUIRED"
+	// CodeWrongChannel answers a node message sent on H. Node messages
+	// travel sealed on N.
+	CodeWrongChannel = "WRONG_CHANNEL"
+	// CodeHandlerError is what a sealed endpoint sends on N when its node
+	// fails a message. The hub itself never sends it.
+	CodeHandlerError = "HANDLER_ERROR"
 )
 
 // Close reasons and fixed reply texts. The browser shows some of them.
 const (
-	reasonServerFull  = "Server at capacity"
-	reasonAddressFull = "Too many connections from your address"
-	reasonIdle        = "Idle timeout"
-	reasonShutdown    = "Server shutting down"
-	reasonInternal    = "Internal error"
-	reasonAuthTimeout = "Authentication timeout"
+	// reasonServerFull answers HTTP 503 over the connection cap.
+	reasonServerFull = "Server at capacity"
+	// reasonHandshakesFull answers HTTP 503 over the handshake cap.
+	reasonHandshakesFull = "Too many connections waiting to sign in"
+	reasonIdle           = "Idle timeout"
+	reasonShutdown       = "Server shutting down"
+	reasonInternal       = "Internal error"
+	reasonAuthTimeout    = "Authentication timeout"
+	reasonBinaryOnly     = "Binary frames only"
+	reasonProtocol       = "Protocol error"
+	reasonHandshake      = "Handshake failed"
+	reasonMachineEnd     = "Machine connection ended"
 
-	textRateLimited   = "Too many messages"
-	textAlreadyAuthed = "This connection is already authenticated."
+	textRateLimited     = "Too many messages"
+	textMachineRequired = "Select a machine"
+	textWrongChannel    = "Node messages travel sealed on the node channel"
+
+	textUnsupported = "Operation not supported"
+	textBusy        = "Too many requests waiting"
+	textInternal    = "Request failed"
+	textTooLarge    = "Result too large"
 )
 
 // ErrClosed is returned by a sink once its connection is gone.
@@ -116,15 +174,19 @@ var ErrClosed = errors.New("ws: connection closed")
 // Target binds one browser socket to one machine for its whole lifetime.
 // An Info without uptime gets the hub uptime, see Options.Uptime.
 type Target struct {
-	Node     node.Node
+	// Node is the machine's sealed endpoint. N frames go to it as they
+	// are. Nil means a socket without a machine, such as machine=hub,
+	// which carries H only.
+	Node     node.Sealed
 	Info     server.ServerInfo
 	Features []string
 }
 
-// Options configure New. Token and Node are required. Other zero values
-// pick the defaults, except IdleTimeout, where zero disables the reaper.
+// Options configure New. Token and either Node or Resolve are required.
+// Other zero values pick the defaults, except IdleTimeout, where zero
+// disables the reaper.
 type Options struct {
-	// Token is AUTH_TOKEN.
+	// Token is AUTH_TOKEN. The hub handshake key comes from it.
 	Token string
 	// Origins are the allowed browser origins, in the form config stores
 	// them. An Origin header must match one exactly. Empty allows every
@@ -132,14 +194,13 @@ type Options struct {
 	Origins []string
 	// DefaultPath goes out as server:info defaultPath. See DefaultPath.
 	DefaultPath string
-	// Node gets every message the hub does not answer itself.
-	Node node.Node
-	// Resolve selects a machine after browser authentication.
+	// Node is the sealed endpoint every socket uses when Resolve is nil.
+	Node node.Sealed
+	// Resolve selects a machine after the hub handshake. It gets the
+	// machine query parameter.
 	Resolve func(string) (Target, error)
 	// AccessLog records connects and disconnects. Nil records nothing.
 	AccessLog *accesslog.Logger
-	// Throttle is the per address auth backoff. Nil means a new one.
-	Throttle *auth.Throttle
 	// Dictation is the speech service bridge. A connection takes a
 	// session from it on its first dictation message. Nil means a bridge
 	// without a service, so every start answers UNAVAILABLE. The caller
@@ -148,6 +209,10 @@ type Options struct {
 	// DictationAvailable reports whether auth:success offers dictation.
 	// It is asked once per login. Nil means Dictation.Available.
 	DictationAvailable func() bool
+	// Ops answer hub:request, keyed by operation name. An operation
+	// without an entry answers UNSUPPORTED. Only a socket whose hub
+	// handshake verified ever reaches them.
+	Ops map[string]Op
 	// Logger gets connection records. Nil means slog.Default().
 	Logger *slog.Logger
 
@@ -156,13 +221,15 @@ type Options struct {
 	IdleTimeout time.Duration
 	// IdleSweep is how often idle connections are looked for.
 	IdleSweep time.Duration
-	// AuthTimeout is how long a new connection has to authenticate.
+	// AuthTimeout is how long a new connection has to finish the hub
+	// handshake.
 	AuthTimeout time.Duration
 	// PingInterval is the liveness tick. A ping without a pong by the next
 	// tick drops the connection.
 	PingInterval time.Duration
 	// CloseGrace is how long Shutdown waits for close handshakes before it
-	// drops the sockets.
+	// drops the sockets. A socket that fails before it signs in gets the
+	// same wait.
 	CloseGrace time.Duration
 	// WriteTimeout bounds one frame write. A browser that takes longer is
 	// dropped.
@@ -170,14 +237,19 @@ type Options struct {
 	// DrainTimeout bounds how long a closed connection waits for its queued
 	// work.
 	DrainTimeout time.Duration
-	// RateLimit is how many frames one connection may send per RateWindow.
+	// RateLimit is how many frames one connection may send per RateWindow,
+	// handshake frames included.
 	RateLimit int
 	// RateWindow is the fixed rate limit window.
 	RateWindow time.Duration
-	// MaxConns and MaxConnsPerAddr are the connection caps. Zero means
-	// the conns defaults.
-	MaxConns        int
-	MaxConnsPerAddr int
+	// Wait pauses the reader while an N frame past the rate limit is held.
+	// Defaults to time.Sleep. Tests swap it for a fake clock step.
+	Wait func(time.Duration)
+	// MaxConns is the connection cap. Zero means the conns default.
+	MaxConns int
+	// MaxHandshakes caps the sockets that wait in the hub handshake at
+	// once.
+	MaxHandshakes int
 
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
@@ -189,13 +261,30 @@ type Options struct {
 	Uptime func() float64
 }
 
+// Op is one hub:request operation.
+type Op struct {
+	// Run answers one request. Return a *server.HubError to send its code
+	// and message. Any other error is logged and answers INTERNAL with a
+	// fixed message, so no detail of a failure reaches the browser. ctx
+	// ends when the socket closes.
+	Run func(ctx context.Context, req *client.HubRequest) (*server.HubOutcome, error)
+	// Slow runs the operation in the socket's slow lane: one at a time, in
+	// arrival order, beside the connection queue. Use it for work that
+	// waits on the network or other processes.
+	Slow bool
+}
+
 // Server serves /_relay. Create it with New, mount it on Path and call
 // Shutdown before the process exits.
 type Server struct {
-	opts     Options
-	log      *slog.Logger
-	reg      *conns.Registry
-	throttle *auth.Throttle
+	opts Options
+	log  *slog.Logger
+	reg  *conns.Registry
+	// handshakes caps the sockets between admission and the end of the
+	// hub handshake.
+	handshakes *admit.Gate
+	// psk is psk_hub, derived from Token once.
+	psk []byte
 
 	mu       sync.Mutex
 	closed   bool
@@ -214,11 +303,12 @@ func New(opts Options) (*Server, error) {
 	if opts.Node == nil && opts.Resolve == nil {
 		return nil, errors.New("ws: node is required")
 	}
+	psk, err := seal.HubPSK(opts.Token)
+	if err != nil {
+		return nil, fmt.Errorf("ws: hub key: %w", err)
+	}
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
-	}
-	if opts.Throttle == nil {
-		opts.Throttle = auth.NewThrottle(opts.Now)
 	}
 	if opts.Dictation == nil {
 		opts.Dictation = dictation.New(dictation.Options{Logger: opts.Logger})
@@ -228,6 +318,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Wait == nil {
+		opts.Wait = time.Sleep
 	}
 	if opts.Hostname == nil {
 		opts.Hostname = hostname
@@ -243,17 +336,19 @@ func New(opts Options) (*Server, error) {
 	setDefault(&opts.DrainTimeout, DefaultDrainTimeout)
 	setDefault(&opts.RateWindow, DefaultRateWindow)
 	setDefault(&opts.RateLimit, DefaultRateLimit)
+	setDefault(&opts.MaxHandshakes, DefaultMaxHandshakes)
 	opts.Origins = slices.Clone(opts.Origins)
+	opts.Ops = maps.Clone(opts.Ops)
 
 	return &Server{
-		opts:     opts,
-		log:      opts.Logger,
-		throttle: opts.Throttle,
+		opts:       opts,
+		log:        opts.Logger,
+		handshakes: admit.NewGate(opts.MaxHandshakes),
+		psk:        psk,
 		reg: conns.New(conns.Options{
-			Logger:          opts.Logger,
-			Now:             opts.Now,
-			MaxConns:        opts.MaxConns,
-			MaxConnsPerAddr: opts.MaxConnsPerAddr,
+			Logger:   opts.Logger,
+			Now:      opts.Now,
+			MaxConns: opts.MaxConns,
 		}),
 		sockets: map[*socket]struct{}{},
 		stop:    make(chan struct{}),
@@ -272,8 +367,10 @@ func (s *Server) Conns() *conns.Registry {
 }
 
 // ServeHTTP upgrades a request for Path. The origin check comes first and
-// answers 403 "Forbidden origin" without an upgrade. After Shutdown it
-// answers 503. It returns when the connection has ended.
+// answers 403 "Forbidden origin" without an upgrade. After Shutdown, over
+// the handshake cap or over the connection cap it answers 503 with the
+// reason, also without an upgrade. It returns when the connection has
+// ended.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != Path {
 		writeText(w, http.StatusNotFound, "Not found")
@@ -290,7 +387,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.handlers.Done()
 
-	hw := &hijackWriter{ResponseWriter: w}
+	k, refused := s.admitSocket(r)
+	if k == nil {
+		writeText(w, http.StatusServiceUnavailable, refused)
+		return
+	}
+	hw := &admit.HijackWriter{ResponseWriter: w}
 	c, err := websocket.Accept(hw, r, &websocket.AcceptOptions{
 		// The origin is checked above, against the configured list only.
 		InsecureSkipVerify: true,
@@ -298,23 +400,50 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		// Accept has answered the request.
+		k.abandon()
 		s.log.Debug("upgrade failed", "error", err)
 		return
 	}
-	c.SetReadLimit(MaxFrame)
-
-	k := newSocket(s, c, hw.conn, clientAddr(r), r.UserAgent())
+	// readConfirm raises the limit to MaxFrame.
+	c.SetReadLimit(maxHandshakeFrame)
+	k.ws, k.raw = c, hw.Conn
 	k.machineID = r.URL.Query().Get("machine")
 	if !s.track(k) {
 		// Shutdown ran between the upgrade and track, so its close and
 		// terminate loops never saw this socket. Give the peer the same grace
 		// they would have, then drop it. A silent peer must not hold the
 		// handler, and with it Shutdown, for the library's handshake timeout.
+		k.abandon()
 		k.closeWithin(s.opts.CloseGrace, websocket.StatusGoingAway, reasonShutdown)
 		return
 	}
 	defer s.untrack(k)
 	k.run()
+}
+
+// admitSocket takes a handshake slot and a registry slot for a new socket
+// before the upgrade. A refused request gets no socket and the reason for
+// its 503. So a refusal costs no upgrade and no close handshake.
+func (s *Server) admitSocket(r *http.Request) (*socket, string) {
+	addr := admit.ClientAddr(r)
+	// A socket holds a handshake slot until its hub handshake ends, so
+	// sockets that never sign in cannot fill the connection cap.
+	release, ok := s.handshakes.Enter()
+	if !ok {
+		s.log.Warn("rejected connection", "remoteAddr", addr, "reason", reasonHandshakesFull)
+		return nil, reasonHandshakesFull
+	}
+	k := newSocket(s, addr, r.UserAgent())
+	k.handshakeDone = release
+	c, err := s.reg.Add(addr, r.UserAgent(), k.registrySend)
+	if err != nil {
+		release()
+		s.log.Warn("rejected connection", "remoteAddr", addr, "reason", reasonServerFull)
+		return nil, reasonServerFull
+	}
+	k.conn = c
+	k.log = s.log.With("conn", c.ID())
+	return k, ""
 }
 
 // originAllowed mirrors isOriginAllowed in ws-server.ts.

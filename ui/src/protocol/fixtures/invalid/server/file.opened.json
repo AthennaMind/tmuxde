@@ -1,0 +1,57 @@
+[
+  {
+    "field": "fileId",
+    "message": {
+      "type": "file:opened",
+      "path": "/home/dev/a.png",
+      "fileId": "../../etc/passwd",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "size": 10,
+      "chunkSize": 65536
+    }
+  },
+  {
+    "field": "key",
+    "message": {
+      "type": "file:opened",
+      "path": "/home/dev/a.png",
+      "fileId": "9f86d081884c7d659a2feaa0c55ad015",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "size": 10,
+      "chunkSize": 65536
+    }
+  },
+  {
+    "field": "key",
+    "message": {
+      "type": "file:opened",
+      "path": "/home/dev/a.png",
+      "fileId": "9f86d081884c7d659a2feaa0c55ad015",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwd-h8=",
+      "size": 10,
+      "chunkSize": 65536
+    }
+  },
+  {
+    "field": "size",
+    "message": {
+      "type": "file:opened",
+      "path": "/home/dev/a.png",
+      "fileId": "9f86d081884c7d659a2feaa0c55ad015",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "size": -1,
+      "chunkSize": 65536
+    }
+  },
+  {
+    "field": "chunkSize",
+    "message": {
+      "type": "file:opened",
+      "path": "/home/dev/a.png",
+      "fileId": "9f86d081884c7d659a2feaa0c55ad015",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "size": 10,
+      "chunkSize": 4096
+    }
+  }
+]

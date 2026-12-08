@@ -73,7 +73,7 @@ jobs:
       # Every key also covers this workflow and the record-pass action, so
       # a change to how a job runs reruns it. Go contract tests read UI
       # protocol fixtures, and Go checks run GoReleaser. Desktop bundles
-      # use the UI icon.
+      # use the UI icon, and desktop tests read the seal vectors.
       - name: Fingerprint job inputs
         id: fingerprint
         run: |
@@ -84,7 +84,7 @@ jobs:
           {
             echo "go=$(fingerprint cmd internal web vendor go.mod go.sum .golangci.yml .goreleaser.yaml ui/src/protocol)"
             echo "ui=$(fingerprint ui)"
-            echo "desktop=$(fingerprint desktop ui/public/icon-512.png)"
+            echo "desktop=$(fingerprint desktop ui/public/icon-512.png ui/src/protocol/fixtures/seal)"
             echo "tmux=$(jq -c . <<< "$TMUX_MATRIX")"
           } | tee -a "$GITHUB_OUTPUT"
       # Markers from fork runs and expired markers do not count. A failed

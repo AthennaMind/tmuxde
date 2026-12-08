@@ -1,54 +1,35 @@
-import { UpdateJobSchema, UpdateStatusSchema, StartUpdateSchema } from "@/protocol/updates";
-import { resolveRelayHttpBase } from "./relayUrl";
-import { readSelfHostedToken } from "./storageKeys";
+import { StartUpdateSchema } from "@/protocol/updates";
+import { hubRequest } from "./hubSocket";
 
-async function request(
-  path: string,
-  method: "GET" | "POST",
-  signal?: AbortSignal,
-  body?: unknown,
-): Promise<unknown> {
-  const base = resolveRelayHttpBase();
-  const token = readSelfHostedToken();
-  if (!base || !token) throw new Error("Sign in to manage updates");
-  const options: RequestInit = {
-    method,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    cache: "no-store",
-    signal,
-  };
-  if (method === "POST" && body !== undefined) options.body = JSON.stringify(body);
-  // oxlint-disable-next-line no-restricted-globals -- authenticated update requests stay in connection helpers.
-  const response = await fetch(`${base}/updates${path}`, options);
-  if (!response.ok) {
-    const message = (await response.text()).slice(0, 500).trim();
-    throw new Error(message || `Update request failed (${response.status})`);
-  }
-  return response.json();
-}
+/**
+ * Manual updates through hub requests on the hub socket. Each call rejects
+ * with `HubRequestError`, whose message is safe to show.
+ */
 
 /** Reads local state only. This never asks GitHub for a release. */
 export async function getUpdateStatus(signal?: AbortSignal) {
-  return UpdateStatusSchema.parse(await request("", "GET", signal));
+  return (await hubRequest({ op: "updates:status" }, { signal })).status;
 }
 
 /** Call only from explicit Check for updates action. */
 export async function checkForUpdates(signal?: AbortSignal) {
-  return UpdateStatusSchema.parse(await request("/check", "POST", signal));
+  return (await hubRequest({ op: "updates:check" }, { signal })).status;
 }
 
+/**
+ * Start an update. Sent once. A lost answer rejects with `DISCONNECTED` and
+ * is never sent again. Read the status to learn what happened.
+ */
 export async function startUpdate(
   id: string,
   snapshot: string,
   targets: string[],
   signal?: AbortSignal,
 ) {
-  const body = StartUpdateSchema.parse({ id, snapshot, targets });
-  return UpdateJobSchema.parse(await request("/jobs", "POST", signal, body));
+  const selection = StartUpdateSchema.parse({ id, snapshot, targets });
+  return (await hubRequest({ op: "updates:start", ...selection }, { signal })).job;
 }
 
 export async function cancelUpdate(id: string, signal?: AbortSignal) {
-  return UpdateStatusSchema.parse(
-    await request(`/jobs/${encodeURIComponent(id)}/cancel`, "POST", signal),
-  );
+  return (await hubRequest({ op: "updates:cancel", id }, { signal })).status;
 }

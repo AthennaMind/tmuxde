@@ -1,0 +1,425 @@
+import { type Bytes, copyBytes, toHex, utf8, wipe } from "./bytes";
+import { SealError } from "./frame";
+import { OrderedQueue } from "./record";
+import {
+  type HybridKeyPair,
+  MLKEM_SEED_LENGTH,
+  PUBLIC_KEY_LENGTH,
+  fingerprint,
+  generateKeyPair,
+} from "./xwing";
+
+// Device key D and node pins, kept in IndexedDB.
+//
+// The X25519 half of D is a non-extractable CryptoKey. The ML-KEM seed is
+// wrapped with a non-extractable AES-GCM key from the same database. This
+// stops a script from reading the raw key. It does not stop a copy of the
+// whole profile: the wrapping key travels with it.
+//
+// Pins map a machine ID to the node public key pk_A seen at pairing. One
+// node key is never pinned under two machine IDs. Sign out keeps both.
+
+const SEED_AAD = "tmuxde-v2 device seed";
+const WRAP_IV_LENGTH = 12;
+const DB_NAME = "tmuxde-seal";
+const DB_VERSION = 1;
+const DEVICE_STORE = "device";
+const PIN_STORE = "pins";
+const DEVICE_KEY = "device";
+
+/** Device key as stored. Neither CryptoKey can be exported. */
+export interface StoredDeviceKey {
+  x25519: CryptoKey;
+  /** AES-GCM key that wraps the ML-KEM seed. */
+  wrapKey: CryptoKey;
+  iv: Bytes;
+  /** AES-GCM of the 64 byte seed, tag included. */
+  wrappedSeed: Bytes;
+  /** pk_M ‖ pk_X, 1216 bytes. */
+  publicKey: Bytes;
+  createdAt: number;
+}
+
+/** A node public key pinned for one machine ID. */
+export interface MachinePin {
+  machineId: string;
+  /** pk_A, 1216 bytes. */
+  publicKey: Bytes;
+  /** fp(pk_A) as lowercase hex. */
+  fingerprint: string;
+  /** Machine name the node sent at pairing. */
+  name: string;
+  pairedAt: number;
+}
+
+/** Storage under the keystore. Tests use the memory backend. */
+export interface KeystoreBackend {
+  /** Keys live in page memory only, so a reload loses them. */
+  readonly memory?: boolean;
+  readDevice(): Promise<StoredDeviceKey | undefined>;
+  /** Stores the key unless one exists. Returns the key that is stored. */
+  addDevice(key: StoredDeviceKey): Promise<StoredDeviceKey>;
+  /** Removes the stored device key. Pins stay. */
+  deleteDevice(): Promise<void>;
+  readPin(machineId: string): Promise<MachinePin | undefined>;
+  readPins(): Promise<MachinePin[]>;
+  writePin(pin: MachinePin): Promise<void>;
+  deletePin(machineId: string): Promise<void>;
+}
+
+export function memoryBackend(): KeystoreBackend {
+  let device: StoredDeviceKey | undefined;
+  const pins = new Map<string, MachinePin>();
+  return {
+    memory: true,
+    readDevice: () => Promise.resolve(device),
+    addDevice: (key) => {
+      device ??= key;
+      return Promise.resolve(device);
+    },
+    deleteDevice: () => {
+      device = undefined;
+      return Promise.resolve();
+    },
+    readPin: (machineId) => Promise.resolve(pins.get(machineId)),
+    readPins: () => Promise.resolve([...pins.values()]),
+    writePin: (pin) => {
+      pins.set(pin.machineId, pin);
+      return Promise.resolve();
+    },
+    deletePin: (machineId) => {
+      pins.delete(machineId);
+      return Promise.resolve();
+    },
+  };
+}
+
+function request<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error("indexedDB request failed"));
+  });
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const name of [DEVICE_STORE, PIN_STORE]) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error("indexedDB open failed"));
+    req.onblocked = () => reject(new Error("indexedDB open blocked"));
+  });
+}
+
+/** Runs one transaction and resolves with its result once it commits. */
+function transact<T>(
+  db: IDBDatabase,
+  store: string,
+  mode: IDBTransactionMode,
+  run: (objects: IDBObjectStore) => Promise<T>,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode);
+    let result: T;
+    tx.oncomplete = () => resolve(result);
+    tx.onerror = () => reject(tx.error ?? new Error("indexedDB transaction failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("indexedDB transaction aborted"));
+    run(tx.objectStore(store)).then(
+      (value) => {
+        result = value;
+      },
+      (error: unknown) => {
+        try {
+          tx.abort();
+        } catch {}
+        reject(error);
+      },
+    );
+  });
+}
+
+export function indexedDbBackend(): KeystoreBackend {
+  let dbPromise: Promise<IDBDatabase> | undefined;
+  const db = (): Promise<IDBDatabase> => {
+    dbPromise ??= openDb().catch((error: unknown) => {
+      dbPromise = undefined;
+      throw error;
+    });
+    return dbPromise;
+  };
+  return {
+    readDevice: async () =>
+      transact(await db(), DEVICE_STORE, "readonly", (store) =>
+        request(store.get(DEVICE_KEY) as IDBRequest<StoredDeviceKey | undefined>),
+      ),
+    // Read and write in one readwrite transaction, so two tabs that start
+    // together end up with the same key.
+    addDevice: async (key) =>
+      transact(await db(), DEVICE_STORE, "readwrite", async (store) => {
+        const existing = await request(
+          store.get(DEVICE_KEY) as IDBRequest<StoredDeviceKey | undefined>,
+        );
+        if (existing) return existing;
+        await request(store.put(key, DEVICE_KEY));
+        return key;
+      }),
+    deleteDevice: async () => {
+      await transact(await db(), DEVICE_STORE, "readwrite", (store) =>
+        request(store.delete(DEVICE_KEY)),
+      );
+    },
+    readPin: async (machineId) =>
+      transact(await db(), PIN_STORE, "readonly", (store) =>
+        request(store.get(machineId) as IDBRequest<MachinePin | undefined>),
+      ),
+    readPins: async () =>
+      transact(await db(), PIN_STORE, "readonly", (store) =>
+        request(store.getAll() as IDBRequest<MachinePin[]>),
+      ),
+    writePin: async (pin) => {
+      await transact(await db(), PIN_STORE, "readwrite", (store) =>
+        request(store.put(pin, pin.machineId)),
+      );
+    },
+    deletePin: async (machineId) => {
+      await transact(await db(), PIN_STORE, "readwrite", (store) =>
+        request(store.delete(machineId)),
+      );
+    },
+  };
+}
+
+async function newDeviceKey(): Promise<StoredDeviceKey> {
+  const pair = await generateKeyPair();
+  try {
+    const wrapKey = (await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+      "encrypt",
+      "decrypt",
+    ])) as CryptoKey;
+    const iv = crypto.getRandomValues(new Uint8Array(WRAP_IV_LENGTH));
+    const wrappedSeed = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv, additionalData: seedAad(pair.publicKey) },
+        wrapKey,
+        pair.privateKey.mlkemSeed,
+      ),
+    );
+    return {
+      x25519: pair.privateKey.x25519,
+      wrapKey,
+      iv,
+      wrappedSeed,
+      publicKey: pair.publicKey,
+      createdAt: Date.now(),
+    };
+  } finally {
+    wipe(pair.privateKey.mlkemSeed);
+  }
+}
+
+function seedAad(publicKey: Uint8Array): Bytes {
+  const label = utf8(SEED_AAD);
+  const out = new Uint8Array(label.length + publicKey.length);
+  out.set(label, 0);
+  out.set(publicKey, label.length);
+  return out;
+}
+
+function damaged(cause?: unknown): SealError {
+  return new SealError("device-key", "stored device key is damaged", { cause });
+}
+
+function isDeviceKey(value: StoredDeviceKey | undefined): value is StoredDeviceKey {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    ArrayBuffer.isView(value.publicKey) &&
+    value.publicKey.length === PUBLIC_KEY_LENGTH &&
+    ArrayBuffer.isView(value.iv) &&
+    ArrayBuffer.isView(value.wrappedSeed) &&
+    value.x25519 instanceof CryptoKey &&
+    value.wrapKey instanceof CryptoKey
+  );
+}
+
+/**
+ * Asks the browser to keep this origin's storage under pressure, so an
+ * eviction does not orphan this device on its machines. Safari evicts
+ * after a week without a visit unless the site is persisted. Failures and
+ * refusals change nothing.
+ */
+function requestPersistence(): void {
+  try {
+    const storage = typeof navigator === "undefined" ? undefined : navigator.storage;
+    if (typeof storage?.persist !== "function") return;
+    storage.persist().catch(() => {});
+  } catch {
+    // Not offered here.
+  }
+}
+
+interface KeystoreOptions {
+  /** Runs once a new device key is stored. Defaults to navigator.storage.persist. */
+  persist?: () => void;
+}
+
+export class Keystore {
+  readonly #backend: KeystoreBackend;
+  readonly #persist: () => void;
+  #device: Promise<StoredDeviceKey> | undefined;
+  readonly #pinWrites = new OrderedQueue();
+
+  constructor(backend: KeystoreBackend, options: KeystoreOptions = {}) {
+    this.#backend = backend;
+    this.#persist = options.persist ?? requestPersistence;
+  }
+
+  /** Keys live in page memory only: a reload loses the device key and pins. */
+  get inMemory(): boolean {
+    return this.#backend.memory === true;
+  }
+
+  #stored(): Promise<StoredDeviceKey> {
+    this.#device ??= (async () => {
+      const existing = await this.#backend.readDevice();
+      if (isDeviceKey(existing)) return existing;
+      if (existing !== undefined) throw damaged();
+      const created = await newDeviceKey();
+      const stored = await this.#backend.addDevice(created);
+      if (!isDeviceKey(stored)) throw damaged();
+      // Only the tab that stored the key asks, and only where it lasts.
+      if (stored === created && !this.inMemory) this.#persist();
+      return stored;
+    })().catch((error: unknown) => {
+      this.#device = undefined;
+      throw error;
+    });
+    return this.#device;
+  }
+
+  /**
+   * This device's key pair. Creates it on first use. The seed is a fresh
+   * copy: wipe privateKey.mlkemSeed when the handshake is done.
+   */
+  async deviceKey(): Promise<HybridKeyPair> {
+    const stored = await this.#stored();
+    let seed: Bytes;
+    try {
+      seed = new Uint8Array(
+        await crypto.subtle.decrypt(
+          { name: "AES-GCM", iv: stored.iv, additionalData: seedAad(stored.publicKey) },
+          stored.wrapKey,
+          stored.wrappedSeed,
+        ),
+      );
+    } catch (error) {
+      // The wrapped seed or its key no longer match.
+      if (error instanceof DOMException && error.name === "OperationError") throw damaged(error);
+      throw error;
+    }
+    if (seed.length !== MLKEM_SEED_LENGTH) {
+      wipe(seed);
+      throw damaged();
+    }
+    return {
+      privateKey: { x25519: stored.x25519, mlkemSeed: seed },
+      publicKey: copyBytes(stored.publicKey),
+    };
+  }
+
+  async devicePublicKey(): Promise<Bytes> {
+    return copyBytes((await this.#stored()).publicKey);
+  }
+
+  pin(machineId: string): Promise<MachinePin | undefined> {
+    return this.#backend.readPin(machineId);
+  }
+
+  pins(): Promise<MachinePin[]> {
+    return this.#backend.readPins();
+  }
+
+  /**
+   * Checks that pk_A may be pinned for machineId and returns its
+   * fingerprint as hex. Rejects with reason "pin-conflict" when another
+   * machine ID holds the same node key.
+   */
+  async checkPin(machineId: string, publicKey: Uint8Array): Promise<string> {
+    if (publicKey.length !== PUBLIC_KEY_LENGTH) {
+      throw new SealError("malformed", "node public key must be 1216 bytes");
+    }
+    const fp = toHex(await fingerprint(publicKey));
+    const pins = await this.#backend.readPins();
+    const other = pins.find((pin) => pin.fingerprint === fp && pin.machineId !== machineId);
+    if (other) {
+      throw new SealError(
+        "pin-conflict",
+        `this node key is already pinned for machine ${other.machineId}`,
+      );
+    }
+    return fp;
+  }
+
+  /** Pins pk_A for machineId. Replaces an older pin of that machine. */
+  savePin(machineId: string, publicKey: Uint8Array, name: string): Promise<MachinePin> {
+    return this.#pinWrites.run(async () => {
+      const fp = await this.checkPin(machineId, publicKey);
+      const pin: MachinePin = {
+        machineId,
+        publicKey: copyBytes(publicKey),
+        fingerprint: fp,
+        name,
+        pairedAt: Date.now(),
+      };
+      await this.#backend.writePin(pin);
+      return pin;
+    });
+  }
+
+  /**
+   * Deletes this device's key. The next connection makes a new one, which
+   * no machine knows, so every machine needs pairing again. Pins stay.
+   */
+  async resetDevice(): Promise<void> {
+    this.#device = undefined;
+    await this.#backend.deleteDevice();
+    this.#device = undefined;
+  }
+
+  /** Drops the pin of one machine. The device key stays. */
+  forgetPin(machineId: string): Promise<void> {
+    return this.#pinWrites.run(() => this.#backend.deletePin(machineId));
+  }
+
+  /**
+   * Deletes the device key and every pin. This browser then has no
+   * identity on any machine. Forget this device runs it.
+   */
+  forgetAll(): Promise<void> {
+    return this.#pinWrites.run(async () => {
+      this.#device = undefined;
+      for (const pin of await this.#backend.readPins()) {
+        await this.#backend.deletePin(pin.machineId);
+      }
+      await this.#backend.deleteDevice();
+      this.#device = undefined;
+    });
+  }
+}
+
+let shared: Keystore | undefined;
+
+/**
+ * The browser's keystore. Falls back to memory where IndexedDB is missing.
+ * Then inMemory is true and the trust screens warn that a reload loses the
+ * keys.
+ */
+export function defaultKeystore(): Keystore {
+  shared ??= new Keystore(typeof indexedDB === "undefined" ? memoryBackend() : indexedDbBackend());
+  return shared;
+}

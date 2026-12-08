@@ -2,95 +2,200 @@ package ws
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"runtime"
 
 	"github.com/coder/websocket"
 
 	"tmuxde/internal/hub/accesslog"
-	"tmuxde/internal/hub/auth"
 	"tmuxde/internal/hub/conns"
 	"tmuxde/internal/hub/dictation"
 	"tmuxde/internal/hub/useragent"
 	"tmuxde/internal/node"
+	"tmuxde/internal/protocol"
 	"tmuxde/internal/protocol/client"
 	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
 )
 
 // handleFrame runs the per frame steps after the idle clock is touched:
-// rate limit, decode, then auth or routing.
-func (k *socket) handleFrame(data []byte) {
+// rate limit, frame check, then the handshake or routing by channel. Logs
+// name channel, kind and size, never content.
+func (k *socket) handleFrame(typ websocket.MessageType, data []byte) {
 	ph := k.getPhase()
 	if ph == phaseFailed {
-		// auth:failure and the close are queued. Nothing said now counts,
-		// and it must not count against the throttle either.
+		// The close is queued. Nothing said now counts.
 		return
 	}
-	if !k.limiter.allow(k.srv.opts.Now()) {
-		k.reply(errorMessage(CodeRateLimited, textRateLimited))
+	if !k.limiter.allow(k.srv.opts.Now()) && !k.holdNodeFrame(ph, typ, data) {
+		k.overLimit(ph, typ, data)
 		return
 	}
-	msg, err := client.Decode(data)
+	if typ != websocket.MessageBinary {
+		k.log.Info("text frame refused", "size", len(data))
+		k.fail(websocket.StatusUnsupportedData, reasonBinaryOnly)
+		return
+	}
+	h, _, err := seal.ParseFrame(data)
 	if err != nil {
-		// An unknown type fails here too, as it failed the relay's schema.
-		// That covers dropped types such as device:* and pair:*. The web
-		// client expects INVALID_MESSAGE for them, not UNKNOWN_MESSAGE.
-		k.reply(errorMessage(CodeInvalidMessage, err.Error()))
+		k.log.Info("malformed frame", "size", len(data), "error", err)
+		// A wrong version gets its alert while H has no keys yet, so a
+		// stale page knows to reload.
+		if alert, ok := seal.AlertFor(err); ok && ph < phaseAuthing {
+			k.failAlert(alert)
+			return
+		}
+		k.fail(websocket.StatusProtocolError, reasonProtocol)
 		return
 	}
-	if ph == phaseUnauth {
-		k.authenticate(msg)
-		return
+	switch {
+	case h.Channel == seal.ChannelHub && ph == phaseHello:
+		k.readHello(data)
+	case h.Channel == seal.ChannelHub && ph == phaseConfirm:
+		k.readConfirm(data)
+	case h.Channel == seal.ChannelHub:
+		k.readHub(data)
+	case h.Channel == seal.ChannelNode && ph == phaseAuthed && k.node != nil:
+		k.enqueue(func(ctx context.Context) { k.forward(ctx, data) })
+	default:
+		// N before the hub confirm, N on a socket without a machine, or a
+		// channel that never travels here.
+		k.log.Info("frame refused", "channel", h.Channel, "kind", h.Kind, "size", len(data), "phase", int(ph))
+		k.fail(websocket.StatusPolicyViolation, reasonProtocol)
 	}
-	k.enqueue(func(ctx context.Context) { k.dispatch(ctx, msg) })
 }
 
-// authTimedOut fires AuthTimeout after admission unless a valid frame
-// came first.
-func (k *socket) authTimedOut() {
-	k.mu.Lock()
-	if k.phase != phaseUnauth {
-		k.mu.Unlock()
-		return
+// holdNodeFrame slows an N frame past the rate limit instead of closing.
+// The hub cannot drop a sealed N frame, and a burst of terminal input is
+// normal use. The reader waits for the next window, so the browser feels
+// backpressure. It reports whether the frame may go on.
+func (k *socket) holdNodeFrame(ph phase, typ websocket.MessageType, data []byte) bool {
+	if ph != phaseAuthed || typ != websocket.MessageBinary || k.node == nil {
+		return false
 	}
-	k.phase = phaseFailed
-	k.mu.Unlock()
-	k.log.Info("auth timeout")
-	k.replyThenClose(authFailure(reasonAuthTimeout), websocket.StatusNoStatusRcvd, "")
+	h, _, err := seal.ParseFrame(data)
+	if err != nil || h.Channel != seal.ChannelNode {
+		return false
+	}
+	wait := k.limiter.start.Add(k.limiter.window).Sub(k.srv.opts.Now())
+	if wait <= 0 || wait > k.limiter.window {
+		wait = k.limiter.window
+	}
+	k.srv.opts.Wait(wait)
+	return k.limiter.allow(k.srv.opts.Now())
 }
 
-// authenticate handles the first frame that passed rate limit and decode.
-// It stops the auth timer whatever the outcome. A failure sends
-// auth:failure and closes without a status code, as the relay's
-// ws.close() did.
-func (k *socket) authenticate(msg client.Message) {
+// overLimit handles a frame past the rate limit. Sealed frames cannot be
+// dropped, since the next one would break the sequence. An H message after
+// the handshake is opened and dropped with RATE_LIMITED, as before. A hub
+// request gets its own answer, BUSY, so the browser does not wait for a
+// timeout. An N frame is held first, see holdNodeFrame. Any other frame
+// closes the socket.
+func (k *socket) overLimit(ph phase, typ websocket.MessageType, data []byte) {
+	if ph == phaseAuthed && typ == websocket.MessageBinary {
+		if h, _, err := seal.ParseFrame(data); err == nil && h.Channel == seal.ChannelHub {
+			if plaintext, ok := k.openHub(data); ok {
+				if id, ok := hubRequestID(plaintext); ok {
+					k.reply(hubFailure(id, server.HubCodeBusy, textRateLimited))
+				} else {
+					k.reply(errorMessage(CodeRateLimited, textRateLimited))
+				}
+			}
+			return
+		}
+	}
+	k.log.Info("rate limited, closing", "size", len(data))
+	k.fail(websocket.StatusPolicyViolation, textRateLimited)
+}
+
+// readHello answers the hub hello. A hello that does not parse gets the
+// alert the responder names.
+func (k *socket) readHello(data []byte) {
+	r, err := seal.NewHubResponder(k.srv.psk)
+	if err != nil {
+		k.log.Error("hub responder", "error", err)
+		k.fail(websocket.StatusInternalError, reasonInternal)
+		return
+	}
+	reply, err := r.ReadHello(data)
+	if err != nil {
+		r.Close()
+		alert, _ := seal.AlertFor(err)
+		k.log.Info("hub hello refused", "alert", alert, "size", len(data), "error", err)
+		k.failAlert(alert)
+		return
+	}
+	if !k.advance(phaseHello, phaseConfirm) {
+		// The auth timer won.
+		r.Close()
+		return
+	}
+	k.hello = r
+	if err := k.sendFrame(context.Background(), reply); err != nil {
+		k.log.Debug("hub reply not queued", "error", err)
+	}
+}
+
+// readConfirm checks the browser confirm, which proves AUTH_TOKEN. It
+// stops the auth timer whatever the outcome. A failure gets alert auth and
+// closes. Success queues the hub confirm and welcomes the socket.
+func (k *socket) readConfirm(data []byte) {
 	k.mu.Lock()
-	if k.phase != phaseUnauth {
+	if k.phase != phaseConfirm {
 		k.mu.Unlock()
 		return
 	}
 	k.phase = phaseAuthing
 	k.authTimer.Stop()
 	k.mu.Unlock()
+	k.leaveHandshake()
 
-	res := auth.Authenticate(msg, k.conn.RemoteAddr(), k.srv.opts.Token, k.srv.throttle)
-	if !res.OK {
-		k.setPhase(phaseFailed)
-		k.log.Info("auth failed", "reason", res.Reason, "throttled", res.Throttled)
-		k.replyThenClose(res.Failure(), websocket.StatusNoStatusRcvd, "")
+	r := k.hello
+	k.hello = nil
+	defer r.Close()
+	confirm, sess, err := r.ReadConfirm(data)
+	if err != nil {
+		if sess != nil {
+			sess.Close()
+		}
+		k.log.Info("auth failed", "reason", "Invalid token")
+		k.failAlert(seal.AlertAuth)
 		return
+	}
+	k.hub.Store(sess)
+	// The token is proved, so full frames may come now. Only the reader
+	// reads, and it is here, so no frame is read under the old limit.
+	k.ws.SetReadLimit(MaxFrame)
+	if err := k.sendFrame(context.Background(), confirm); err != nil {
+		k.log.Debug("hub confirm not queued", "error", err)
 	}
 	k.welcome()
 }
 
-// welcome admits an authenticated socket. It binds the socket to its
-// machine first. A machine that does not resolve gets MACHINE_OFFLINE and
-// a close, and the socket fails as after a bad token: it never counts as
-// authenticated, the access log gets no line and later frames are dropped.
-// Then it follows the relay's order: mark it authenticated, which notifies
-// registry listeners, log the connect, send auth:success and server:info,
-// then start liveness. The node is opened after the two replies are
-// queued, so anything it sends comes after them.
+// authTimedOut fires AuthTimeout after admission unless the hub handshake
+// reached its confirm first.
+func (k *socket) authTimedOut() {
+	k.mu.Lock()
+	if k.phase != phaseHello && k.phase != phaseConfirm {
+		k.mu.Unlock()
+		return
+	}
+	k.phase = phaseFailed
+	k.mu.Unlock()
+	k.leaveHandshake()
+	k.log.Info("auth timeout")
+	k.queueClose(websocket.StatusPolicyViolation, reasonAuthTimeout)
+}
+
+// welcome admits a socket whose confirm verified. It binds the socket to
+// its machine first. A machine that does not resolve gets MACHINE_OFFLINE
+// on H and a close, and the socket fails: it never counts as
+// authenticated, the access log gets no line and later frames are
+// dropped. Then it follows the relay's order: mark it authenticated, which
+// notifies registry listeners, log the connect, send auth:success and
+// server:info, then start liveness. The sealed endpoint is opened after
+// the two replies are queued, so the browser has them before any N frame.
 //
 // Close hooks run in the order they are added. Dictation is added before
 // the node, so a removed connection ends its dictation first, as the
@@ -168,14 +273,13 @@ func (k *socket) welcome() {
 		return
 	}
 	id := k.nodeID()
-	if err := k.node.Open(k.conn.Context(), id, sink{k}); err != nil {
+	if err := k.node.OpenSealed(k.conn.Context(), id, frameSink{k}); err != nil {
 		k.log.Error("node open failed", "error", err)
 		// Queued, so the close does not overtake the two replies.
-		k.setPhase(phaseFailed)
-		k.queueClose(websocket.StatusInternalError, reasonInternal)
+		k.fail(websocket.StatusInternalError, reasonInternal)
 		return
 	}
-	k.conn.OnClose(func() { k.node.Close(id) })
+	k.conn.OnClose(func() { k.node.CloseSealed(id) })
 	if remote, ok := k.node.(interface {
 		Done(node.ConnID) <-chan struct{}
 	}); ok {
@@ -197,7 +301,7 @@ func (k *socket) watchMachine(done <-chan struct{}) {
 	defer k.workers.Done()
 	select {
 	case <-done:
-		k.queueClose(websocket.StatusTryAgainLater, "Machine connection ended")
+		k.queueClose(websocket.StatusTryAgainLater, reasonMachineEnd)
 	case <-k.done:
 	case <-k.conn.Context().Done():
 	}
@@ -221,33 +325,212 @@ func (k *socket) enqueue(work func(ctx context.Context)) {
 	}
 }
 
-// dispatch routes one message after auth. The hub answers auth, ping and
-// dictation. The node gets the rest.
+// openHub opens one H data frame. Any failure is final for the session,
+// so the socket closes.
+func (k *socket) openHub(data []byte) ([]byte, bool) {
+	plaintext, err := k.hub.Load().Open(data)
+	if err != nil {
+		k.log.Info("hub frame failed", "size", len(data), "error", err)
+		k.fail(websocket.StatusProtocolError, reasonProtocol)
+		return nil, false
+	}
+	return plaintext, true
+}
+
+// readHub opens and decodes one H message after the handshake and queues
+// it. A message that does not decode gets INVALID_MESSAGE at once, as
+// before.
+func (k *socket) readHub(data []byte) {
+	plaintext, ok := k.openHub(data)
+	if !ok {
+		return
+	}
+	msg, err := client.Decode(plaintext)
+	if err != nil {
+		// A hub request that names its ID gets its answer, so the browser
+		// does not wait for a timeout. The decode error names fields,
+		// never values.
+		if id, ok := hubRequestID(plaintext); ok {
+			k.reply(hubFailure(id, server.HubCodeInvalidRequest, err.Error()))
+			return
+		}
+		// An unknown type fails here too, as it failed the relay's schema.
+		// That covers dropped types such as auth. Node types such as
+		// device:list decode and get WRONG_CHANNEL in dispatch.
+		k.reply(errorMessage(CodeInvalidMessage, err.Error()))
+		return
+	}
+	k.enqueue(func(ctx context.Context) { k.dispatch(ctx, msg) })
+}
+
+// dispatch answers one H message. H carries ping, dictation and hub
+// requests only. Any other message is refused here and never reaches a
+// node.
 func (k *socket) dispatch(ctx context.Context, msg client.Message) {
 	switch m := msg.(type) {
-	case *client.Auth:
-		k.answer(ctx, errorMessage(CodeAlreadyAuthenticated, textAlreadyAuthed))
 	case *client.Ping:
 		k.answer(ctx, &server.Pong{Type: "pong", Timestamp: m.Timestamp})
 	case *client.DictationStart, *client.DictationAudio, *client.DictationStop, *client.DictationCancel:
 		k.dictation(ctx, msg)
+	case *client.HubRequest:
+		k.hubRequest(ctx, m)
 	default:
 		if k.node == nil {
-			k.answer(ctx, errorMessage("MACHINE_REQUIRED", "Select a machine"))
+			k.answer(ctx, errorMessage(CodeMachineRequired, textMachineRequired))
 			return
 		}
-		err := k.node.Handle(ctx, k.nodeID(), msg)
-		if err == nil {
-			return
-		}
-		if ctx.Err() != nil || k.conn.Closing() {
-			// The connection is gone. Nobody is left to tell.
-			k.log.Debug("handler ended with the connection", "type", msg.WireType(), "error", err)
-			return
-		}
-		k.log.Error("message handler failed", "type", msg.WireType(), "error", err)
-		k.answer(ctx, errorMessage(CodeHandlerError, err.Error()))
+		k.answer(ctx, errorMessage(CodeWrongChannel, textWrongChannel))
 	}
+}
+
+// hubRequest answers one hub:request through its operation. A quick
+// operation runs here, in the connection queue, so it keeps its order with
+// the other H messages. A slow one moves on to the slow lane. A full lane
+// answers BUSY at once.
+func (k *socket) hubRequest(ctx context.Context, req *client.HubRequest) {
+	op, ok := k.srv.opts.Ops[req.Op]
+	if !ok || op.Run == nil {
+		k.answer(ctx, hubFailure(req.RequestID, server.HubCodeUnsupported, textUnsupported))
+		return
+	}
+	if !op.Slow {
+		k.runOp(ctx, op, req)
+		return
+	}
+	if !k.slowLane(func(ctx context.Context) { k.runOp(ctx, op, req) }) {
+		k.answer(ctx, hubFailure(req.RequestID, server.HubCodeBusy, textBusy))
+	}
+}
+
+// runOp runs one operation and sends its hub:result. A result too large
+// for one frame answers TOO_LARGE instead. A result that does not encode
+// is a hub bug: it is logged and answers INTERNAL.
+func (k *socket) runOp(ctx context.Context, op Op, req *client.HubRequest) {
+	outcome, err := op.Run(ctx, req)
+	var res *server.HubResult
+	switch {
+	case err != nil:
+		res = k.opFailure(req, err)
+	case outcome == nil:
+		k.log.Error("hub request without a result", "op", req.Op)
+		res = hubFailure(req.RequestID, server.HubCodeInternal, textInternal)
+	default:
+		res = &server.HubResult{Type: "hub:result", RequestID: req.RequestID, OK: true, Result: outcome}
+	}
+	err = k.send(ctx, res)
+	if err == nil || errors.Is(err, ErrClosed) || ctx.Err() != nil {
+		return
+	}
+	code, text := server.HubCodeInternal, textInternal
+	if errors.Is(err, errTooLarge) {
+		code, text = server.HubCodeTooLarge, textTooLarge
+	} else {
+		k.log.Error("hub result not sent", "op", req.Op, "error", err)
+	}
+	k.answer(ctx, hubFailure(req.RequestID, code, text))
+}
+
+// opFailure turns an operation error into a hub:result. A HubError keeps
+// its code and message. Anything else stays in the log.
+func (k *socket) opFailure(req *client.HubRequest, err error) *server.HubResult {
+	var he *server.HubError
+	if errors.As(err, &he) {
+		return hubFailure(req.RequestID, he.Code, he.Message)
+	}
+	k.log.Error("hub request failed", "op", req.Op, "error", err)
+	return hubFailure(req.RequestID, server.HubCodeInternal, textInternal)
+}
+
+// slowLane queues task for the socket's slow lane and reports whether it
+// was taken. The lane runs one task at a time, in order, beside the
+// connection queue. Its context ends when the socket stops writing.
+func (k *socket) slowLane(task func(context.Context)) bool {
+	k.slowMu.Lock()
+	defer k.slowMu.Unlock()
+	if k.slowClosed {
+		return false
+	}
+	select {
+	case <-k.done:
+		return false
+	default:
+	}
+	if k.slowJobs == nil {
+		k.slowJobs = make(chan func(context.Context), SlowLaneSize)
+		k.slowWG.Add(1)
+		go k.runSlowLane(k.slowJobs)
+	}
+	select {
+	case k.slowJobs <- task:
+		return true
+	default:
+		return false
+	}
+}
+
+// runSlowLane is the slow lane worker. Tasks still queued when the socket
+// stops are dropped. Nobody is left to answer.
+func (k *socket) runSlowLane(jobs <-chan func(context.Context)) {
+	defer k.slowWG.Done()
+	for {
+		select {
+		case <-k.done:
+			return
+		case task := <-jobs:
+			task(k.slowCtx)
+		}
+	}
+}
+
+// closeSlowLane refuses new slow tasks and waits for the worker. finish
+// calls it after the slow context is cancelled.
+func (k *socket) closeSlowLane() {
+	k.slowMu.Lock()
+	k.slowClosed = true
+	k.slowMu.Unlock()
+	k.slowWG.Wait()
+}
+
+// hubRequestID returns the request ID of a plaintext that names
+// hub:request, when the ID itself is usable. It reads only those two
+// fields, so it works on a message that did not decode.
+func hubRequestID(plaintext []byte) (string, bool) {
+	var head struct {
+		Type      *string `json:"type"`
+		RequestID *string `json:"requestId"`
+	}
+	if json.Unmarshal(plaintext, &head) != nil || head.Type == nil || head.RequestID == nil {
+		return "", false
+	}
+	id := *head.RequestID
+	if *head.Type != "hub:request" || protocol.LengthBetween("requestId", id, 1, protocol.HubRequestIDMax) != nil {
+		return "", false
+	}
+	return id, true
+}
+
+func hubFailure(requestID, code, text string) *server.HubResult {
+	return &server.HubResult{
+		Type:      "hub:result",
+		RequestID: requestID,
+		Error:     server.NewHubError(code, text),
+	}
+}
+
+// forward hands one N frame to the sealed endpoint, in arrival order. An
+// error means the channel is broken, so the socket closes.
+func (k *socket) forward(ctx context.Context, frame []byte) {
+	err := k.node.HandleSealed(ctx, k.nodeID(), frame)
+	if err == nil {
+		return
+	}
+	if ctx.Err() != nil || k.conn.Closing() {
+		// The connection is gone. Nobody is left to tell.
+		k.log.Debug("node frame ended with the connection", "size", len(frame), "error", err)
+		return
+	}
+	k.log.Info("node channel failed, closing", "size", len(frame), "error", err)
+	k.fail(websocket.StatusTryAgainLater, reasonMachineEnd)
 }
 
 // dictation hands a dictation message to the connection's session. What
@@ -306,16 +589,16 @@ func (k *socket) closeDictation() {
 	}
 }
 
-// dictationSend is how a dictation talks to the browser: through the
-// sink, behind every reply queued before. The session holds its lock
-// while it sends, so the wait for room in the queue ends when the
-// connection is removed, before the close hooks run.
+// dictationSend is how a dictation talks to the browser: on H, behind
+// every reply queued before. The session holds its lock while it sends,
+// so the wait for room in the queue ends when the connection is removed,
+// before the close hooks run.
 func (k *socket) dictationSend(msg server.Message) error {
-	return sink{k}.Send(k.conn.Context(), msg)
+	return k.send(k.conn.Context(), msg)
 }
 
 // answer sends a reply from queued work. It waits for room in the queue
-// like a node message would.
+// like a node frame would.
 func (k *socket) answer(ctx context.Context, msg server.Message) {
 	if err := k.send(ctx, msg); err != nil && !errors.Is(err, ErrClosed) && ctx.Err() == nil {
 		k.log.Error("reply failed", "type", msg.WireType(), "error", err)
@@ -333,14 +616,30 @@ func errorMessage(code, text string) *server.Error {
 	return &server.Error{Type: "error", Code: code, Message: text}
 }
 
-func authFailure(reason string) *server.AuthFailure {
-	return &server.AuthFailure{Type: "auth:failure", Reason: reason}
+// frameSink is the sealed endpoint's view of a socket: one bounded queue,
+// shared with the hub's own H messages, so order holds across both.
+type frameSink struct{ k *socket }
+
+// errNotNodeFrame refuses a frame from a node that is not on channel N. A
+// node must never speak for the hub.
+var errNotNodeFrame = errors.New("ws: node sent a frame outside channel N")
+
+// SendFrame queues one N frame as it is. Only the header is read.
+func (s frameSink) SendFrame(ctx context.Context, frame []byte) error {
+	h, _, err := seal.ParseFrame(frame)
+	if err != nil {
+		return err
+	}
+	if h.Channel != seal.ChannelNode {
+		return errNotNodeFrame
+	}
+	return s.k.sendFrame(ctx, frame)
 }
 
-// sink is the node's view of a socket: one bounded queue, shared with the
-// hub's own replies, so order holds across both.
-type sink struct{ k *socket }
-
-func (s sink) Send(ctx context.Context, msg server.Message) error {
-	return s.k.send(ctx, msg)
+// Close drops the socket behind the frames already queued, so a last
+// message such as pair:done still goes out. It does not block.
+func (s frameSink) Close() {
+	k := s.k
+	k.setPhase(phaseFailed)
+	go k.queueClose(websocket.StatusTryAgainLater, reasonMachineEnd)
 }

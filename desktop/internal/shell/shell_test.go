@@ -103,7 +103,7 @@ func TestParseMessage(t *testing.T) {
 		{`tmuxde:{"type":"connect","server":"dev.example.com"}`, start},
 		{`tmuxde:{"type":"open","url":"https://github.com/"}`, page},
 		{`tmuxde:{"type":"open","url":"https://github.com/"}`, start},
-		{`tmuxde:{"type":"download","url":"https://dev.example.com/file?path=%2Fa&ticket=t","name":"a.txt"}`, page},
+		{`tmuxde:{"type":"download-sealed","url":"https://dev.example.com/file?machine=local&id=00112233445566778899aabbccddeeff&ticket=t","name":"a.txt","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","fileId":"00112233445566778899aabbccddeeff","size":1}`, page},
 		{`tmuxde:{"type":"save","name":"export.json","text":"{}"}`, page},
 		{`tmuxde:{"type":"titlebar","native":true}`, page},
 		{`tmuxde:{"type":"change-server"}`, page},
@@ -125,9 +125,11 @@ func TestParseMessage(t *testing.T) {
 		{`tmuxde:{"type":"open","url":"https://github.com/"}`, Unknown},
 		{`tmuxde:{"type":"open","url":"file:///etc/passwd"}`, page},
 		{`tmuxde:{"type":"open","url":"javascript:alert(1)"}`, page},
+		{`tmuxde:{"type":"download","url":"https://dev.example.com/file?path=%2Fa&ticket=t","name":"a.txt"}`, page},
 		{`tmuxde:{"type":"download","url":"https://evil.test/file?path=a"}`, page},
 		{`tmuxde:{"type":"download","url":"https://dev.example.com/other"}`, page},
 		{`tmuxde:{"type":"download","url":"https://dev.example.com/file?path=a"}`, start},
+		{`tmuxde:{"type":"download-sealed","url":"https://dev.example.com/file?machine=local&id=00112233445566778899aabbccddeeff&ticket=t","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","fileId":"00112233445566778899aabbccddeeff"}`, start},
 		{`tmuxde:{"type":"save","name":"a","text":"x"}`, start},
 		{`tmuxde:{"type":"titlebar","native":true}`, start},
 		{`tmuxde:{"type":"change-server"}`, start},
@@ -222,16 +224,13 @@ func TestSupportsOverlayTitleBar(t *testing.T) {
 	}
 }
 
-func TestDownloadAndProbe(t *testing.T) {
+func TestSaveTextAndProbe(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/health":
-			_, _ = io.WriteString(w, "ok")
-		case "/file":
-			_, _ = io.WriteString(w, "content")
-		default:
+		if r.URL.Path != "/health" {
 			http.NotFound(w, r)
+			return
 		}
+		_, _ = io.WriteString(w, "ok")
 	}))
 	defer srv.Close()
 	ctx := context.Background()
@@ -239,23 +238,15 @@ func TestDownloadAndProbe(t *testing.T) {
 		t.Fatalf("Probe = %v", err)
 	}
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "a.txt")
-	if err := Download(ctx, srv.Client(), srv.URL+"/file?path=a", dest); err != nil {
+	dest := filepath.Join(dir, "b.json")
+	if err := SaveText(dest, "{}"); err != nil {
 		t.Fatal(err)
 	}
-	if data, _ := os.ReadFile(dest); string(data) != "content" {
-		t.Fatalf("downloaded %q", data)
+	if data, _ := os.ReadFile(dest); string(data) != "{}" {
+		t.Fatalf("saved %q", data)
 	}
-	missing := filepath.Join(dir, "missing.txt")
-	if err := Download(ctx, srv.Client(), srv.URL+"/nope", missing); err == nil {
-		t.Fatal("404 download succeeded")
-	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 {
-		t.Fatalf("leftover files after failed download: %v", entries)
-	}
-	if err := SaveText(filepath.Join(dir, "b.json"), "{}"); err != nil {
-		t.Fatal(err)
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("leftover files after save: %v", entries)
 	}
 
 	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -264,5 +255,109 @@ func TestDownloadAndProbe(t *testing.T) {
 	defer broken.Close()
 	if err := Probe(ctx, broken.Client(), broken.URL); err == nil {
 		t.Fatal("Probe accepted a 502")
+	}
+}
+
+// A save removes the temporary files a crashed save left in its
+// directory, once they are an hour old. Nothing else goes.
+func TestSaveRemovesStaleTemps(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * time.Hour)
+	file := func(name string, when time.Time) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("plaintext"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, when, when); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	stale := []string{
+		file(".tmuxde-download-123", old),
+		file(".tmuxde-download-4294967295", old),
+	}
+	kept := []string{
+		file(".tmuxde-download-456", time.Now()),
+		file(".tmuxde-download-789", time.Now().Add(-50*time.Minute)),
+		file(".tmuxde-download-123x", old),
+		file(".tmuxde-download-", old),
+		file(".tmuxde-download-12345678901", old),
+		file(".tmuxde-download-12.part", old),
+		file("tmuxde-download-123", old),
+		file(".other-download-123", old),
+		file("notes.txt", old),
+	}
+	sub := filepath.Join(dir, ".tmuxde-download-321")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(sub, old, old); err != nil {
+		t.Fatal(err)
+	}
+	target := file("target.txt", old)
+	link := filepath.Join(dir, ".tmuxde-download-654")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	kept = append(kept, sub, target, link)
+	// A temp file in another directory is not this save's business.
+	elsewhere := filepath.Join(t.TempDir(), ".tmuxde-download-123")
+	if err := os.WriteFile(elsewhere, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(elsewhere, old, old); err != nil {
+		t.Fatal(err)
+	}
+	kept = append(kept, elsewhere)
+
+	if err := SaveText(filepath.Join(dir, "saved.json"), "{}"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range stale {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("%s left: %v", filepath.Base(path), err)
+		}
+	}
+	for _, path := range kept {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(path), err)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "saved.json")); err != nil || string(data) != "{}" {
+		t.Fatalf("saved %q, %v", data, err)
+	}
+}
+
+// The client times out a server that hangs but sets no overall timeout,
+// so large downloads may take long.
+func TestNewClient(t *testing.T) {
+	c := NewClient()
+	if c.Timeout != 0 {
+		t.Errorf("overall timeout %v", c.Timeout)
+	}
+	tr, ok := c.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport %T", c.Transport)
+	}
+	if tr.DialContext == nil || tr.TLSHandshakeTimeout != tlsHandshakeTimeout ||
+		tr.ResponseHeaderTimeout != responseHeaderTimeout || tr.IdleConnTimeout != idleConnTimeout {
+		t.Errorf("transport timeouts: TLS %v, header %v, idle %v", tr.TLSHandshakeTimeout, tr.ResponseHeaderTimeout, tr.IdleConnTimeout)
+	}
+	if tr.Proxy == nil {
+		t.Error("proxy settings dropped")
+	}
+
+	// A server that sends no header fails after responseHeaderTimeout.
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	defer srv.Close()
+	defer close(hang)
+	tr.ResponseHeaderTimeout = 50 * time.Millisecond
+	res, err := c.Get(srv.URL)
+	if err == nil {
+		res.Body.Close()
+		t.Fatal("hanging server answered")
 	}
 }

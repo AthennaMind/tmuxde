@@ -43,13 +43,54 @@ import {
   readSelfHostedToken,
   readStored,
 } from "@/features/connection/storageKeys";
+import * as relayRegistry from "@/features/connection/relayRegistry";
+import { getRelayClient } from "@/features/connection/useWebsocket";
+import { isSealSupported, useMachineTrust, type MachineTrust } from "@/features/e2ee/machineTrust";
+import { MachineTrustScreen } from "@/features/e2ee/MachineTrustScreen";
+import { PairMachineDialog } from "@/features/e2ee/PairMachineDialog";
+import type { PairTarget } from "@/features/e2ee/pairDialogStore";
+import { UnsupportedScreen } from "@/features/e2ee/UnsupportedScreen";
+import { MachinesTree } from "@/features/workspace/MachinesTree";
+import { OVERVIEW_TAB, SETTINGS_TAB } from "@/features/workspace/mainTabsStore";
+import { EntryHeader } from "./EntryHeader";
+
+/** Trust states that stop every socket to a machine. */
+const TRUST_STOPS: ReadonlySet<MachineTrust> = new Set([
+  "unpaired",
+  "unknown-device",
+  "key-changed",
+  "device-key",
+  "unsupported",
+]);
 
 export function TerminalLayout() {
+  // Every message is sealed in the page. Without WebCrypto in a secure
+  // context nothing could connect, so nothing tries.
+  if (!isSealSupported()) {
+    return (
+      <div className="flex min-h-[var(--app-height)] flex-col bg-surface-base">
+        <EntryHeader />
+        <main className="flex flex-1 flex-col">
+          <UnsupportedScreen />
+        </main>
+      </div>
+    );
+  }
   return (
     <MachineWorkspace>
       <TerminalLayoutInner />
     </MachineWorkspace>
   );
+}
+
+/** Opens the active machine's sockets again with the same pin. */
+function retryActiveMachine(machine: string) {
+  getRelayClient()?.connect();
+  relayRegistry.get(`inventory:${machine}`)?.connect();
+}
+
+function openCreateSession() {
+  useMachineStore.setState({ createSession: true });
 }
 
 function TerminalLayoutInner() {
@@ -147,6 +188,20 @@ function TerminalLayoutInner() {
   // Settings and keybindings from the hub, loaded on every connect.
   useUserDocumentsSync();
 
+  // A machine stopped for trust shows why in place of its workspace. Views
+  // that need no machine, the overview and settings, stay open.
+  const activeTrust = useMachineTrust(activeMachine);
+  const mainTab = useMainTabsStore((s) => s.active);
+  const sidebarWidth = useUiStore((s) => s.sidebarWidth);
+  const activeInfo = useMachineStore((s) => s.machines.find((m) => m.id === s.activeMachine));
+  const retrying = useConnectionStore(
+    (s) => s.status === "connecting" || s.status === "reconnecting",
+  );
+  const machineFree = isMobile
+    ? mobileTab === "sessions" || mobileTab === "settings"
+    : mainTab === OVERVIEW_TAB || mainTab === SETTINGS_TAB;
+  const gated = TRUST_STOPS.has(activeTrust) && !machineFree;
+
   if (!token) {
     // A screen reader user gets told what is happening, and a sighted one can
     // tell "leaving" apart from "crashed".
@@ -165,9 +220,11 @@ function TerminalLayoutInner() {
   // Desktop has no header row. Window strip and actions sit in the terminal
   // bar, connection status in the sidebar. Banners stay here so a degraded
   // connection pushes the terminal down instead of covering its first row.
+  // A trust screen says why the socket is down, so the banner and its
+  // retry stay away.
   const header = (
     <>
-      {!isMobile && <ConnectionBanner />}
+      {!isMobile && !gated && <ConnectionBanner />}
       {!isMobile && <CapabilityBanner />}
     </>
   );
@@ -178,9 +235,9 @@ function TerminalLayoutInner() {
 
   const toolbar = isMobile ? (
     <div>
-      <ConnectionBanner />
+      {!gated && <ConnectionBanner />}
       <CapabilityBanner />
-      {mobileTab === "terminal" && terminalTabActive && canType && (
+      {mobileTab === "terminal" && terminalTabActive && canType && !gated && (
         <KeyboardToolbar
           onFocusTerminal={() => getTerminalHandle()?.focus()}
           onBlurTerminal={() => getTerminalHandle()?.blur()}
@@ -195,6 +252,30 @@ function TerminalLayoutInner() {
       </div>
     </div>
   ) : undefined;
+
+  const trustTarget: PairTarget = {
+    machineId: activeMachine,
+    name: activeInfo?.name ?? (activeMachine === "local" ? "This server" : activeMachine),
+    host: activeInfo?.hostname ?? "",
+    local: activeMachine === "local",
+  };
+  // The machine list stays beside the screen, so another machine is one
+  // click away.
+  const trustGate = (
+    <div className="absolute inset-0 flex">
+      {!isMobile && !zenMode && (
+        <div className="flex min-w-0 shrink-0 flex-col border-e" style={{ width: sidebarWidth }}>
+          <MachinesTree onCreateSession={openCreateSession} sidebarToggle={false} />
+        </div>
+      )}
+      <MachineTrustScreen
+        key={activeMachine}
+        target={trustTarget}
+        retrying={retrying}
+        onRetry={() => retryActiveMachine(activeMachine)}
+      />
+    </div>
+  );
 
   return (
     <AppShell
@@ -213,12 +294,13 @@ function TerminalLayoutInner() {
       <VisualViewportSync />
       <TerminalErrorBoundary fallbackMessage="Terminal crashed">
         <Outlet />
-        <TerminalWorkspace />
+        {gated ? trustGate : <TerminalWorkspace />}
       </TerminalErrorBoundary>
       {!zenMode && <TransferPanel />}
       <Palette />
       {!zenMode && <CommandComposer />}
       <KeyboardShortcutsDialog />
+      <PairMachineDialog />
     </AppShell>
   );
 }

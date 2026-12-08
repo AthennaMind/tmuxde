@@ -3,7 +3,7 @@ package server
 import "tmuxde/internal/protocol"
 
 // registry holds every server wire type. Each group file owns one map.
-var registry = protocol.Merge(authTypes, sessionTypes, paneTypes, fileTypes, fileEditTypes, repoWatchTypes, dictationTypes, terminalSearchTypes, terminalPreviewTypes, settingsTypes)
+var registry = protocol.Merge(authTypes, sessionTypes, paneTypes, fileTypes, fileEditTypes, fileOpenTypes, repoWatchTypes, dictationTypes, terminalSearchTypes, terminalPreviewTypes, settingsTypes, hubTypes, deviceTypes)
 
 // Types lists every registered server wire type, sorted.
 func Types() []string {

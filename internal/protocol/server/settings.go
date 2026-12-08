@@ -11,9 +11,10 @@ var settingsTypes = map[string]func() Message{
 }
 
 // SettingsChanged says a user document on the hub was saved. The hub
-// sends it to every authenticated browser socket after a successful PUT
-// /user/{name}. Browsers refetch the document when ETag differs from
-// theirs. It is hub owned, so an agent can never send it.
+// sends it sealed on channel H to every authenticated browser socket after
+// a successful document:put hub request. Browsers refetch the document
+// with document:get when ETag differs from theirs. It is hub owned, so an
+// agent can never send it.
 type SettingsChanged struct {
 	Type string `json:"type"`
 	Name string `json:"name"`

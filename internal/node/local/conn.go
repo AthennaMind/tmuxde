@@ -16,29 +16,45 @@ import (
 // conn is the node side of one browser connection.
 //
 // Handle runs one message at a time per connection. The hub guarantees
-// that, as the relay's queue did. Repository reads leave that order and
-// answer from their own goroutines. The mutex guards the fields below it
-// against the output pump, broadcasts from other connections, the monitor,
-// repository reads and Close. It is never held across tmux, pty, file or
-// sink calls.
+// that, as the relay's queue did. File, repository and history search
+// messages leave that order for the connection's lanes, see lanes.go.
+// Broadcasts reach the connection through its outbox, see broadcast.go.
+// The mutex guards the fields below it against the output pump, broadcasts
+// from other connections, the monitor, lane tasks, repository reads and
+// Close. It is never held across tmux, pty, file or sink calls.
 type conn struct {
 	id   node.ConnID
 	sink node.Sink
-	// ctx lives until Close. Bridges, the pump and watchers run under it.
+	// ctx lives until Close. Bridges, the pump, watchers and lane tasks
+	// run under it.
 	ctx    context.Context
 	cancel context.CancelFunc
 	// uploads holds this connection's unfinished uploads, so two
 	// connections never share a partial file. Nil without the file
 	// service. Set at Open and safe for concurrent use.
 	uploads *files.Uploads
+	// laneQueue bounds the lane tasks waiting or running.
+	laneQueue chan struct{}
 	// repoQueue and repoSlots bound this connection's repository reads,
-	// waiting and running. reads counts the goroutines Close waits for.
+	// waiting and running. reads counts the goroutines Close waits for:
+	// lane tasks, reads and the outbox sender.
 	repoQueue chan struct{}
 	repoSlots chan struct{}
 	reads     sync.WaitGroup
 
-	mu      sync.Mutex
-	closed  bool
+	mu     sync.Mutex
+	closed bool
+	// tails holds the done channel of the newest task of each lane.
+	tails [laneCount]chan struct{}
+	// search is the newest filename or content search, nil when none runs.
+	search *searchRun
+	// outbox holds the broadcasts not yet sent, oldest first. delivering
+	// is set while a goroutine sends them. dropped is set once the outbox
+	// overflowed and the connection was asked to close.
+	outbox     [][]server.Message
+	delivering bool
+	dropped    bool
+
 	preview *previewWatch
 	// gen counts attach state changes. An attachment acts only while its
 	// gen is the current one.

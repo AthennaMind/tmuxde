@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Download, Upload, X } from "lucide-react";
 import { Button, ConfirmDialog, IconButton, Panel } from "@/shared/ui/kit";
+import { isDesktopShell } from "@/shared/desktop";
 import { machineId } from "@/features/connection/machineContext";
 import { uploadLimit } from "./fileUpload";
 import { formatFileSize } from "./fileUtils";
@@ -166,7 +167,9 @@ export function TransferPanel() {
             const status =
               item.state === "done"
                 ? item.direction === "download"
-                  ? "Sent to browser"
+                  ? isDesktopShell()
+                    ? "Saved"
+                    : "Sent to browser"
                   : "Uploaded"
                 : item.state;
             return (

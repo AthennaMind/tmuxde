@@ -258,6 +258,9 @@ type desktopState struct {
 	NativeTitleBar bool   `json:"nativeTitleBar"`
 	Updates        bool   `json:"updates"`
 	AutoUpdate     bool   `json:"autoUpdate"`
+	// DownloadSealed says the app takes download-sealed messages. Always
+	// true here. Older apps leave it out.
+	DownloadSealed bool `json:"downloadSealed"`
 }
 
 // pushState sends app settings to the UI as a tmuxde:desktop-state event.
@@ -270,6 +273,7 @@ func (d *desktop) pushState() {
 		NativeTitleBar: d.settings.NativeTitleBar,
 		Updates:        d.canUpdate(),
 		AutoUpdate:     d.settings.AutoUpdate,
+		DownloadSealed: true,
 	}
 	w := d.window
 	d.mu.Unlock()

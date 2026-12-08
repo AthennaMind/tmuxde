@@ -161,6 +161,13 @@ func TestIsHubPath(t *testing.T) {
 		{"/_relay/x", true},
 		{"/file", true},
 		{"/file/x", true},
+		// The old ticket route stays a hub path, so it never reaches the
+		// web app.
+		{"/file/ticket", true},
+		{"/_sealed", true},
+		{"/_sealed/0123/a.mp4", true},
+		{"/_sealedx", false},
+		{"/user/settings", false},
 		{"/health", true},
 		{"/health/", true},
 		{"/_relayx", false},

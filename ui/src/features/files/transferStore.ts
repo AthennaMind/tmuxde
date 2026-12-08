@@ -10,7 +10,7 @@ import {
 } from "./fileUpload";
 import { onDisconnectAll } from "@/features/connection/relayRegistry";
 import { resolveRelayWsUrl } from "@/features/connection/relayUrl";
-import { RelayClient } from "@/features/connection/wsClient";
+import { RelayClient, type StopReason } from "@/features/connection/wsClient";
 import { useMachineStore } from "@/features/connection/machineStore";
 
 export interface Transfer {
@@ -90,8 +90,11 @@ function start(
         }));
       }
     } catch (error) {
+      // The desktop app reports a closed save panel as an AbortError.
+      const cancelled =
+        signal.aborted || (error instanceof DOMException && error.name === "AbortError");
       update(id, {
-        state: signal.aborted ? "cancelled" : "failed",
+        state: cancelled ? "cancelled" : "failed",
         error: error instanceof Error ? error.message : "Transfer failed",
       });
     } finally {
@@ -119,6 +122,23 @@ onDisconnectAll(() => {
   useTransferStore.setState({ transfers: [], revisions: {} });
 });
 
+/** Why an upload socket could not open, by the reason it stopped. */
+function uploadStopText(reason: StopReason): string {
+  switch (reason) {
+    case "unpaired":
+    case "unknown-device":
+      return "Pair this machine to upload files";
+    case "key-changed":
+      return "This machine's key changed. Pair it again to upload files";
+    case "device-key":
+      return "This browser's device key is damaged. Reset it, then pair to upload files";
+    case "auth":
+      return "Sign in to upload files";
+    default:
+      return "Connection lost. Check destination before retrying.";
+  }
+}
+
 export function startUploads(files: File[], directory: string, target = machineId()) {
   const token = getStoredToken();
   const url = resolveRelayWsUrl(target);
@@ -140,17 +160,21 @@ export function startUploads(files: File[], directory: string, target = machineI
     start(target, path, "upload", file.size, async (signal, progress) => {
       if (!token) throw new Error("Sign in to upload files");
       if (file.size > MAX_UPLOAD_SIZE) throw new Error("Upload limit is 1 GiB per file");
-      const client = new RelayClient({ url, token, reconnect: false });
+      const client = new RelayClient({ url, token, machineId: target, reconnect: false });
       // Abort also covers time spent reading slices between acknowledgements.
       const abort = () => client.disconnect();
       signal.addEventListener("abort", abort, { once: true });
       try {
+        // auth:success reaches handlers once both channels are open.
         const auth = await uploadReply(
           client,
           (msg) => msg.type === "auth:success",
           signal,
           () => client.connect(),
-        );
+        ).catch((error: unknown) => {
+          const reason = client.stopReason;
+          throw reason ? new Error(uploadStopText(reason)) : error;
+        });
         if (auth.type !== "auth:success" || !auth.features?.includes("file:upload:ack"))
           throw new Error("Update this machine to upload files");
         if (file.size > uploadLimit(auth.features ?? [])) {

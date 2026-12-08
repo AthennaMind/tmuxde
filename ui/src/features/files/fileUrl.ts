@@ -1,26 +1,36 @@
 import { machineId } from "@/features/connection/machineContext";
 import { resolveRelayHttpBase } from "@/features/connection/relayUrl";
-
 import { readSelfHostedToken } from "@/features/connection/storageKeys";
-import { downloadInShell, isDesktopShell } from "@/shared/desktop";
-import { FileTicketSchema } from "@/protocol/fileTicket";
+import { type Bytes, fromBase64, fromHex } from "@/features/e2ee/bytes";
+import {
+  decryptFileChunk,
+  fileChunkCount,
+  importFileKey,
+  sealedChunkLength,
+} from "@/features/e2ee/fileChunk";
+import {
+  type DesktopDownloadStatus,
+  downloadSealedInShell,
+  isDesktopShell,
+  onDesktopDownload,
+  supportsSealedDownload,
+} from "@/shared/desktop";
+import { fileMimeType } from "./fileUtils";
+import { FILE_ABORTED, FileOpenError, type SealedFile, openSealedFile } from "./sealedFile";
 
 /**
- * Thrown when the current connection has no HTTP route to the relay.
+ * File bytes for previews and downloads. The only place in features that
+ * calls fetch for files.
  *
- * Distinguishing this from a transport failure matters: it is not retryable and
- * the UI should say so plainly rather than showing a network error.
+ * Every read opens the file on its machine first, see sealedFile.ts. The
+ * `/file` URL carries the machine, a random file ID and a ticket, never a
+ * path or a token. The bytes are sealed chunks, and the page opens them
+ * with the key from `file:opened`.
  */
-export class FilesUnavailableError extends Error {
-  constructor() {
-    super("Files are not available over the relay tunnel.");
-    this.name = "FilesUnavailableError";
-  }
-}
 
 /**
- * Read the credential for server HTTP requests (client side only). The token
- * from login, kept in localStorage.
+ * Read the browser token. Upload sockets prove it in their hub handshake.
+ * No file URL carries it.
  */
 export function getStoredToken(): string {
   if (typeof window === "undefined") return "";
@@ -32,132 +42,271 @@ export function filesAvailable(): boolean {
   return resolveRelayHttpBase() !== "";
 }
 
-/**
- * Build the `/file?path=..` URL WITHOUT the token in the query. Use this for
- * resources loaded via `fetchFileObjectUrl` (embedded media), where the token
- * travels in an `Authorization` header instead of leaking into the URL (and
- * thus into browser history, referrers, and server access logs).
- */
-export function getFileUrl(path: string, download?: boolean, target = machineId()): string {
-  const httpBase = resolveRelayHttpBase();
-  if (!httpBase) throw new FilesUnavailableError();
-  const params = new URLSearchParams({ path });
-  if (target !== "local") params.set("machine", target);
-  if (download) params.set("download", "1");
-  return `${httpBase}/file?${params.toString()}`;
+/** A sealed read that went wrong after the open. Reading again may help. */
+export class SealedReadError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "SealedReadError";
+  }
+}
+
+export const DESKTOP_UPDATE_TEXT = "Update the desktop app to download files";
+
+function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
+  return (
+    !!signal?.aborted ||
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (error instanceof FileOpenError && error.code === FILE_ABORTED)
+  );
 }
 
 /**
- * Download a file, authenticating with a header rather than the URL.
- *
- * An `<a href download>` navigation cannot carry an `Authorization` header,
- * which is why the token used to travel in the query. Fetching the bytes and
- * handing the browser an object URL gets the same "save as" behaviour with the
- * credential never leaving the request headers.
+ * Fetches the sealed bytes of an open file and opens them chunk by chunk.
+ * Each plaintext chunk goes to onPlain in order. Checks the length, every
+ * tag and, through the AAD, each chunk's index and last flag.
  */
-export async function downloadFile(
-  path: string,
-  fileName: string,
-  options: {
-    machineId?: string;
-    signal?: AbortSignal;
-    progress?: (bytes: number, total: number) => void;
-  } = {},
+export async function readSealedFile(
+  file: Pick<SealedFile, "url" | "fileId" | "key" | "size">,
+  onPlain: (plain: Bytes) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
-  // The desktop webview has no downloads. The app fetches a ticket URL
-  // itself, so the bearer token never leaves the page.
-  if (isDesktopShell()) {
-    const url = await fetchFileStreamUrl(path, options.machineId, options.signal);
-    if (downloadInShell(url, fileName)) return;
-  }
-  const token = getStoredToken();
-  // oxlint-disable-next-line no-restricted-globals -- sanctioned file download path, token stays in the header.
-  const res = await fetch(getFileUrl(path, true, options.machineId), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    signal: options.signal,
-  });
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
-  const total = Number(res.headers.get("Content-Length")) || 0;
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const rawKey = fromBase64(file.key);
+  const key = await importFileKey(rawKey);
+  rawKey.fill(0);
+  const fileId = fromHex(file.fileId);
+  // oxlint-disable-next-line no-restricted-globals -- sanctioned sealed file read. The URL holds machine, file ID and ticket only.
+  const res = await fetch(file.url, { signal, cache: "no-store", referrerPolicy: "no-referrer" });
+  if (!res.ok) throw new SealedReadError(`File read failed (${res.status})`, res.status);
   const reader = res.body?.getReader();
-  if (!reader) throw new Error("Download body unavailable");
-  let received = 0;
+  if (!reader) throw new SealedReadError("File body unavailable");
+  const count = fileChunkCount(file.size);
+  let index = 0;
+  let chunk = new Uint8Array(sealedChunkLength(file.size, 0));
+  let filled = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value);
-      received += value.length;
-      options.progress?.(received, total);
+      let at = 0;
+      while (at < value.length) {
+        if (index >= count) throw new SealedReadError("File is longer than it was");
+        const take = Math.min(chunk.length - filled, value.length - at);
+        chunk.set(value.subarray(at, at + take), filled);
+        filled += take;
+        at += take;
+        if (filled < chunk.length) continue;
+        onPlain(await decryptFileChunk({ key, fileId, size: file.size, index, sealed: chunk }));
+        index++;
+        if (index < count) chunk = new Uint8Array(sealedChunkLength(file.size, index));
+        filled = 0;
+      }
     }
-    options.signal?.throwIfAborted();
-    if (total && received !== total) throw new Error("Download interrupted");
-    const objectUrl = URL.createObjectURL(new Blob(chunks));
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = fileName;
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    // Give mobile browsers time to consume download URL.
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    signal?.throwIfAborted();
+    if (index !== count) throw new SealedReadError("File read was interrupted");
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
 
+/** Blob reads at once per page. Each holds a file open on its node. */
+const MAX_READS = 4;
+let reads = 0;
+const readQueue: (() => void)[] = [];
+
+async function readSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (reads >= MAX_READS) await new Promise<void>((resolve) => readQueue.push(resolve));
+  reads++;
+  try {
+    return await work();
+  } finally {
+    reads--;
+    readQueue.shift()?.();
+  }
+}
+
 /**
- * Fetch a file as a blob using the `Authorization: Bearer <token>` header
- * (never the URL) and return an object URL. The caller MUST revoke the
- * returned URL on cleanup/unmount to avoid leaks. See `useFileObjectUrl`.
- * `target` names the machine. It defaults to the active route.
+ * Opens path on target, runs work on it and closes it. A failed read opens
+ * the file again once, with a new file ID and ticket: the file may have
+ * changed size since the open, its socket may have dropped, or the hub may
+ * have refused the ticket. `first` is a file the caller opened already.
+ */
+export async function withSealedFile<T>(
+  path: string,
+  target: string,
+  signal: AbortSignal | undefined,
+  work: (file: SealedFile) => Promise<T>,
+  first?: SealedFile,
+): Promise<T> {
+  let file = first ?? (await openSealedFile(path, target, { signal }));
+  try {
+    try {
+      return await work(file);
+    } catch (error) {
+      if (isAbort(error, signal) || error instanceof FileOpenError) throw error;
+      file.close();
+      file = await openSealedFile(path, target, { signal });
+      return await work(file);
+    }
+  } finally {
+    file.close();
+  }
+}
+
+/** Reads an open file into a Blob typed by its name. */
+function readBlob(file: SealedFile, path: string, signal?: AbortSignal): Promise<Blob> {
+  const parts: Bytes[] = [];
+  return readSealedFile(file, (plain) => parts.push(plain), signal).then(
+    () => new Blob(parts, { type: fileMimeType(path) }),
+  );
+}
+
+/**
+ * The plaintext of a file as a Blob, typed from its name in the browser.
+ * `first` is a file the caller opened already. It is closed here.
+ */
+export function fetchFileBlob(
+  path: string,
+  target = machineId(),
+  signal?: AbortSignal,
+  first?: SealedFile,
+): Promise<Blob> {
+  return readSlot(() =>
+    withSealedFile(path, target, signal, (file) => readBlob(file, path, signal), first),
+  );
+}
+
+/**
+ * Fetch a file and return an object URL of its plaintext. The caller MUST
+ * revoke the returned URL on cleanup. See `useFileObjectUrl`. `target`
+ * names the machine. It defaults to the active route.
  */
 export async function fetchFileObjectUrl(
   path: string,
   signal?: AbortSignal,
   target = machineId(),
 ): Promise<string> {
-  const token = getStoredToken();
-  // oxlint-disable-next-line no-restricted-globals -- sanctioned file preview path, token stays in the header.
-  const res = await fetch(getFileUrl(path, false, target), {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    signal,
+  return URL.createObjectURL(await fetchFileBlob(path, target, signal));
+}
+
+interface DownloadOptions {
+  machineId?: string;
+  signal?: AbortSignal;
+  progress?: (bytes: number, total: number) => void;
+}
+
+/** Resolves with promise, or rejects when signal aborts first. */
+function untilAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
   });
-  if (!res.ok) {
-    throw new Error(`Failed to load file (${res.status})`);
-  }
-  const blob = await res.blob();
-  return URL.createObjectURL(blob);
 }
 
 /**
- * A `/file` URL the browser loads by itself, for a video, an audio element
- * or a PDF frame. Those cannot send the bearer header, so the URL carries
- * a ticket for this one file instead, minted here with the bearer and good
- * for about fifteen minutes. The server answers Range requests on it, so
- * playback starts before the whole file is down and seeks freely.
+ * The desktop app saves the file itself after the user picks a place. The
+ * file stays open on its node until the app reports the end, then closes.
+ * A cancelled wait leaves it open for the app, which may still read it.
  */
-export async function fetchFileStreamUrl(
+async function downloadInShell(
   path: string,
-  target = machineId(),
-  signal?: AbortSignal,
-): Promise<string> {
-  const httpBase = resolveRelayHttpBase();
-  if (!httpBase) throw new FilesUnavailableError();
-  const token = getStoredToken();
-  // oxlint-disable-next-line no-restricted-globals -- sanctioned ticket request, token stays in the header.
-  const res = await fetch(`${httpBase}/file/ticket`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(target === "local" ? { path } : { path, machine: target }),
-    signal,
+  fileName: string,
+  target: string,
+  { signal, progress }: DownloadOptions,
+): Promise<void> {
+  const file = await openSealedFile(path, target, { signal });
+  let stop = () => {};
+  const ended = new Promise<DesktopDownloadStatus>((resolve) => {
+    stop = onDesktopDownload((fileId, status) => {
+      if (fileId !== file.fileId) return;
+      stop();
+      file.close();
+      resolve(status);
+    });
   });
-  if (!res.ok) throw new Error(`Failed to open file (${res.status})`);
-  const { ticket } = FileTicketSchema.parse(await res.json());
-  return `${getFileUrl(path, false, target)}&ticket=${encodeURIComponent(ticket)}`;
+  const sent = downloadSealedInShell({
+    url: file.url,
+    name: fileName,
+    key: file.key,
+    fileId: file.fileId,
+    size: file.size,
+  });
+  if (!sent) {
+    stop();
+    file.close();
+    throw new Error(DESKTOP_UPDATE_TEXT);
+  }
+  progress?.(0, file.size);
+  const status = await untilAbort(ended, signal);
+  if (status === "cancelled") throw new DOMException("Download cancelled", "AbortError");
+  // The app shows its own dialog with the reason.
+  if (status === "failed") throw new Error("Download failed");
+  progress?.(file.size, file.size);
+}
+
+/**
+ * Download a file. The browser gets the plaintext as a Blob and saves it
+ * under fileName. The desktop app has no downloads in its webview, so it
+ * gets the sealed URL and the key, and fetches and opens the file itself.
+ */
+export async function downloadFile(
+  path: string,
+  fileName: string,
+  options: DownloadOptions = {},
+): Promise<void> {
+  const target = options.machineId ?? machineId();
+  const { signal } = options;
+  if (isDesktopShell()) {
+    if (!supportsSealedDownload()) throw new Error(DESKTOP_UPDATE_TEXT);
+    await downloadInShell(path, fileName, target, options);
+    return;
+  }
+  const parts: Bytes[] = [];
+  await withSealedFile(path, target, signal, async (file) => {
+    parts.length = 0;
+    let received = 0;
+    options.progress?.(0, file.size);
+    await readSealedFile(
+      file,
+      (plain) => {
+        parts.push(plain);
+        received += plain.length;
+        options.progress?.(received, file.size);
+      },
+      signal,
+    );
+  });
+  signal?.throwIfAborted();
+  const objectUrl = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = fileName;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  // Give mobile browsers time to consume download URL.
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+/**
+ * Checks that a `/_sealed/` URL answers through the service worker, with
+ * the first plaintext byte. False on any failure. Media and frames report
+ * errors late or never, so the page asks first.
+ */
+export async function probeSealedMediaUrl(url: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    // oxlint-disable-next-line no-restricted-globals -- sanctioned probe of a same origin service worker URL. Without a worker the hub sees only the file ID and extension.
+    const res = await fetch(url, { signal, cache: "no-store", headers: { Range: "bytes=0-0" } });
+    await res.body?.cancel().catch(() => {});
+    return res.status === 206 || res.status === 200;
+  } catch {
+    return false;
+  }
 }

@@ -78,13 +78,17 @@ export const UpdateStatusSchema = z.object({
   job: UpdateJobSchema.nullable(),
 });
 
-const UpdateIDSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+/** Update job, snapshot and component IDs. */
+export const UpdateIDSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+
+/** Most components one update job updates. */
+export const UPDATE_TARGETS_MAX = 64;
 
 export const StartUpdateSchema = z
   .object({
     id: UpdateIDSchema,
     snapshot: UpdateIDSchema,
-    targets: z.array(UpdateIDSchema).min(1).max(64),
+    targets: z.array(UpdateIDSchema).min(1).max(UPDATE_TARGETS_MAX),
   })
   .strict()
   .refine((value) => new Set(value.targets).size === value.targets.length, {

@@ -16,10 +16,9 @@ import (
 )
 
 func TestIntegrationRemoteTerminalPreview(t *testing.T) {
-	hub := NewHub(t.TempDir(), strings.Repeat("b", 32))
+	hub := newTestHub(t)
 	site := httptest.NewTLSServer(hub)
 	t.Cleanup(site.Close)
-	t.Cleanup(hub.Close)
 	for _, name := range []string{"alpha", "beta"} {
 		n, root := realNode(t)
 		script := filepath.Join(root, "preview.sh")
@@ -34,17 +33,13 @@ func TestIntegrationRemoteTerminalPreview(t *testing.T) {
 			out, err := exec.Command("tmux", "-S", socket, "capture-pane", "-p", "-t", "same").Output()
 			return err == nil && strings.Contains(string(out), "preview-")
 		})
-		record, _, _ := startAgent(t, hub, site, n, name)
+		record, agent, _ := startAgent(t, hub, site, n, name)
 		remote, _, _, _, err := hub.Resolve(record.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		sink := make(messageSink, 16)
-		if err := remote.Open(t.Context(), 1, sink); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { remote.Close(1) })
-		if err := remote.Handle(t.Context(), 1, &client.TerminalPreview{Type: "terminal:preview", RequestID: "same-request", Targets: []protocol.PreviewTarget{{Session: "same", PaneID: "%0"}}, Once: true}); err != nil {
+		conn, sink := agent.dial(t, remote, 1)
+		if err := conn.Handle(t, &client.TerminalPreview{Type: "terminal:preview", RequestID: "same-request", Targets: []protocol.PreviewTarget{{Session: "same", PaneID: "%0"}}, Once: true}); err != nil {
 			t.Fatal(err)
 		}
 		reply := receive(t, sink, "terminal:preview:frame").(*server.TerminalPreviewFrame)

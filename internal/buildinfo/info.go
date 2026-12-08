@@ -12,10 +12,14 @@ import (
 
 // ProtocolVersion changes when server, agent or speech wire changes break
 // compatibility. Additive changes keep this version. Updates require equality.
-const ProtocolVersion = 1
+// Version 2 seals every browser message end to end.
+const ProtocolVersion = 2
 
 // UpdateProtocol covers supervisor control, readiness and update streams.
 // Keep it compatible with parents that stay alive across application updates.
+// Wire version 2 seals update streams, but they run only inside a version 2
+// control link, so ProtocolVersion already keeps mixed pairs apart. The
+// supervisor and readiness contracts did not change, so this stays.
 const UpdateProtocol = "update-v1"
 
 type Info struct {

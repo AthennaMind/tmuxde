@@ -53,7 +53,11 @@ func (n *Node) route(ctx context.Context, c *conn, msg client.Message) error {
 	case *client.TerminalPreview:
 		return n.terminalPreview(c, m)
 	case *client.TerminalSearch:
-		return n.terminalSearch(ctx, c, m)
+		// Captures of every pane's history can take seconds. They run on a
+		// lane, one search of this connection at a time.
+		return n.onLane(ctx, c, laneSearch, m.WireType(), func(ctx context.Context) error {
+			return n.terminalSearch(ctx, c, m)
+		})
 	case *client.SessionList:
 		return n.sessionList(ctx, c)
 	case *client.SessionCreate:
@@ -286,9 +290,20 @@ func (n *Node) route(ctx context.Context, c *conn, msg client.Message) error {
 	case *client.RepoRequest:
 		return n.repoDispatch(ctx, c, m)
 	case *client.RepoWatch:
-		return n.repoWatch(ctx, c, m)
+		if n.repo == nil {
+			return &notWiredError{wireType: m.WireType(), missing: ErrFilesNotWired}
+		}
+		// Read now, as for repo:request. A watch start walks the work tree
+		// and can take seconds, so it runs on its own lane, in order with
+		// repo:unwatch.
+		session := c.attachedSession()
+		return n.onLane(ctx, c, laneWatch, m.WireType(), func(ctx context.Context) error {
+			return n.repoWatch(ctx, c, session, m)
+		})
 	case *client.RepoUnwatch:
-		return n.repoUnwatch(c, m)
+		return n.onLane(ctx, c, laneWatch, m.WireType(), func(context.Context) error {
+			return n.repoUnwatch(c, m)
+		})
 
 	case *client.TmuxPrefix:
 		return n.withSession(ctx, c, func(s string) error {

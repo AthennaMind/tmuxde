@@ -231,125 +231,100 @@ func (n *Node) fileUpload(ctx context.Context, c *conn, m *client.FileUpload) er
 	return c.send(ctx, res)
 }
 
-const (
-	// connRepoReads bounds the repository reads one connection runs at once.
-	connRepoReads = 4
-	// nodeRepoReads bounds them across connections.
-	nodeRepoReads = 8
-	// connRepoQueue bounds the reads one connection has waiting or running.
-	// Past it Handle waits, which holds the connection queue as before.
-	connRepoQueue = 64
-)
-
-// concurrentRepoActions only read. They run beside the connection queue,
-// so terminal input and file messages never wait for Git. Searches keep
-// their one at a time rule. Mutations stay in order, and a read sent after
-// one still starts after it.
+// concurrentRepoActions only read. They leave the file lane for their own
+// goroutines, so a slow Git call holds up neither terminal input nor file
+// messages. A read sent after a mutation still starts after it, since the
+// lane runs the mutation first.
 var concurrentRepoActions = map[string]bool{
 	"context": true, "roots": true, "workspace": true, "list": true, "read": true,
 	"baseline": true, "status": true, "diff": true, "log": true, "show": true,
 }
 
-// repoDispatch answers a read from its own goroutine and anything else in
-// order. The attached session is read now, so a read sent before a session
-// switch is checked against the session it was sent for.
+// searchActions are the scans of repo:request. They leave the file lane
+// too, and a newer one from the same connection cancels the older one,
+// see search.
+var searchActions = map[string]bool{"search": true, "content-search": true}
+
+// repoDispatch puts a repository request on the file lane, in order with
+// file messages. There a read or a search leaves for its own goroutine,
+// and a mutation runs in place. The attached session is read now, so a
+// request sent before a session switch is checked against the session it
+// was sent for.
 func (n *Node) repoDispatch(ctx context.Context, c *conn, m *client.RepoRequest) error {
+	if n.repo == nil {
+		return &notWiredError{wireType: m.WireType(), missing: ErrFilesNotWired}
+	}
 	session := c.attachedSession()
-	if n.repo == nil || !concurrentRepoActions[m.Action] {
+	return n.onLane(ctx, c, laneFiles, m.WireType(), func(ctx context.Context) error {
+		switch {
+		case searchActions[m.Action]:
+			n.search(c, session, m)
+			return nil
+		case concurrentRepoActions[m.Action]:
+			n.spawnRead(c, m.WireType(), func() {
+				if err := n.repoRequest(c.ctx, c, session, m); err != nil && c.ctx.Err() == nil {
+					n.log.Warn("repository read failed", "conn", c.id, "action", m.Action, "error", err)
+				}
+			})
+			return nil
+		}
 		return n.repoRequest(ctx, c, session, m)
-	}
-	select {
-	case c.repoQueue <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-c.ctx.Done():
-		return nil
-	}
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		<-c.repoQueue
-		return nil
-	}
-	// Under c.mu and before closed is set, so Close waits for this read.
-	c.reads.Add(1)
-	c.mu.Unlock()
-	go func() {
-		defer c.reads.Done()
-		defer func() { <-c.repoQueue }()
-		if !acquire(c.ctx, c.repoSlots) {
-			return
-		}
-		defer func() { <-c.repoSlots }()
-		if !acquire(c.ctx, n.repoSlots) {
-			return
-		}
-		defer func() { <-n.repoSlots }()
-		if err := n.repoRequest(c.ctx, c, session, m); err != nil && c.ctx.Err() == nil {
-			n.log.Warn("repository read failed", "conn", c.id, "action", m.Action, "error", err)
-		}
-	}()
-	return nil
+	})
 }
 
-// acquire takes a slot of sem, or gives up when ctx ends first.
-func acquire(ctx context.Context, sem chan struct{}) bool {
-	select {
-	case sem <- struct{}{}:
-		return true
-	case <-ctx.Done():
-		return false
-	}
-}
-
-// repoRequest answers repository reads, content searches and mutations.
-// The pane must belong to session, the session attached when the request
-// arrived. That is the ownership rule. The pane directory comes from tmux,
-// never from the browser. One unscoped list-panes gives both. Every
-// refusal is a repo:result of kind error with the request id, so the
-// browser can match it to its request.
+// repoRequest answers repository reads, searches and mutations. The pane
+// must belong to session, the session attached when the request arrived.
+// That is the ownership rule. The pane directory comes from tmux, never
+// from the browser. One unscoped list-panes gives both. Every refusal is a
+// repo:result of kind error with the request id, so the browser can match
+// it to its request.
+//
+// The work runs under ctx. The answer goes out under the connection
+// context, so a search canceled by a newer one still answers, with
+// "Request canceled".
 func (n *Node) repoRequest(ctx context.Context, c *conn, s string, m *client.RepoRequest) error {
 	if n.repo == nil {
 		return &notWiredError{wireType: m.WireType(), missing: ErrFilesNotWired}
 	}
 	if s == "" {
-		return c.send(ctx, repo.ErrorResult(m.RequestID, textNotAttached))
+		return c.send(c.ctx, repo.ErrorResult(m.RequestID, textNotAttached))
+	}
+	if ctx.Err() != nil {
+		return c.send(c.ctx, repo.ErrorResult(m.RequestID, repo.Message(ctx.Err())))
 	}
 	panes, err := n.tmux.ListPanes(ctx, s, "")
+	if ctx.Err() != nil {
+		return c.send(c.ctx, repo.ErrorResult(m.RequestID, repo.Message(ctx.Err())))
+	}
 	if err != nil {
 		// A failed lookup refuses, as in the ownership rule.
 		n.log.Warn("ownership lookup failed", "conn", c.id, "session", s, "error", err)
-		return c.send(ctx, repo.ErrorResult(m.RequestID, paneNotFound(m.ID)))
+		return c.send(c.ctx, repo.ErrorResult(m.RequestID, paneNotFound(m.ID)))
 	}
 	i := slices.IndexFunc(panes, func(p protocol.PaneInfo) bool { return p.ID == m.ID })
 	if i < 0 {
-		return c.send(ctx, repo.ErrorResult(m.RequestID, paneNotFound(m.ID)))
+		return c.send(c.ctx, repo.ErrorResult(m.RequestID, paneNotFound(m.ID)))
 	}
 	dir := panes[i].Path
 	if dir == nil || *dir == "" {
-		return c.send(ctx, repo.ErrorResult(m.RequestID, textNoPaneDirectory))
+		return c.send(c.ctx, repo.ErrorResult(m.RequestID, textNoPaneDirectory))
 	}
-	requestCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	stop := context.AfterFunc(c.ctx, cancel)
-	defer stop()
-	return c.send(ctx, n.repo.Request(requestCtx, *dir, m))
+	return c.send(c.ctx, n.repo.Request(ctx, *dir, m))
 }
 
-// repoWatch answers repo:watch. The pane must belong to the attached
-// session, as for repo:request, and the watch starts from its folder as
-// tmux reports it, or from the captured context path. Every refusal is a
-// repo:watch:result with ok false, never an error message, so the browser
-// falls back to polling without a toast. A second watch of the same root
-// answers ok and changes nothing.
-func (n *Node) repoWatch(ctx context.Context, c *conn, m *client.RepoWatch) error {
+// repoWatch answers repo:watch. The pane must belong to session, the
+// session attached when the watch arrived, as for repo:request, and the
+// watch starts from its folder as tmux reports it, or from the captured
+// context path. Every refusal is a repo:watch:result with ok false, never
+// an error message, so the browser falls back to polling without a toast.
+// A second watch of the same root answers ok and changes nothing.
+func (n *Node) repoWatch(ctx context.Context, c *conn, s string, m *client.RepoWatch) error {
 	if n.repo == nil {
 		return &notWiredError{wireType: m.WireType(), missing: ErrFilesNotWired}
 	}
 	refuse := func(root *string, text string) error {
 		return c.send(ctx, &server.RepoWatchResult{Type: "repo:watch:result", Root: root, Message: &text})
 	}
-	s := c.attachedSession()
 	if s == "" {
 		return refuse(nil, textNotAttached)
 	}

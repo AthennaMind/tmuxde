@@ -1,0 +1,4 @@
+[
+  { "field": "id", "message": { "type": "device:revoke" } },
+  { "field": "id", "message": { "type": "device:revoke", "id": "not-a-device" } }
+]

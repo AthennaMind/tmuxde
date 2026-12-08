@@ -4,9 +4,10 @@ Every message between the browser and the tmuxde server, as defined in
 `ui/src/protocol`, imported as `@/protocol`.
 
 `clientMessages.ts` and `serverMessages.ts` hold Zod discriminated unions,
-one JSON object per WebSocket message on `/_relay`. `codec.ts` validates both
-directions. **61** client types and **35** server types, the `repo:*` types
-from `repository.ts` included. The Go server has a hand written
+one JSON object per message on `/_relay`. Each message travels sealed in one
+binary WebSocket frame, see [Wire encryption](#wire-encryption). `codec.ts`
+validates both directions. **73** client types and **41** server types, the
+`repo:*` types from `repository.ts` included. The Go server has a hand written
 type for each one in `internal/protocol/client` and `internal/protocol/server`.
 `fixtures/` holds a sample of every type plus invalid cases, and both the
 Vitest fixture test (`fixtures.test.ts`) and the Go contract test
@@ -18,10 +19,19 @@ Vitest fixture test (`fixtures.test.ts`) and the Go contract test
 
 ### Authentication and keep-alive
 
+No message carries the token. The browser proves `AUTH_TOKEN` with the hub
+handshake on channel H, within 3 seconds of the upgrade. `auth` is an
+unknown type and gets `INVALID_MESSAGE`.
+
 | Type | Fields | Description |
 | --- | --- | --- |
-| `auth` | `token: string` | Must be the first message, within 5 seconds |
-| `ping` | `timestamp: number` | Latency measurement |
+| `ping` | `timestamp: number` | Latency measurement. Travels on H |
+
+### Hub requests
+
+| Type | Fields | Description |
+| --- | --- | --- |
+| `hub:request` | `requestId`, `op`, fields of the operation | Asks the hub for its own data. Travels on H. See [Hub requests on H](#hub-requests-on-h) |
 
 ### Sessions
 
@@ -141,7 +151,7 @@ app handles scrolling, so shell history rail stays hidden during TUI use.
 | `file:list` | `path` | List a directory |
 | `file:read` | `path` | Read a file (truncated above 100 KB) |
 | `file:stat` | `path` | File metadata |
-| `file:write` | `path`, `content` | Overwrite a file (max 1 MB) |
+| `file:write` | `path`, `content` | Overwrite a file (max 1 MB). The browser sends a save of 64 KiB or more, `file:edit:save` included, on a socket of its own, so the frame never sits ahead of terminal input |
 | `file:create` | `path`, `content?` | Create a file |
 | `file:mkdir` | `path` | Create a directory |
 | `file:delete` | `path` | Delete a file or directory |
@@ -149,8 +159,26 @@ app handles scrolling, so shell history rail stays hidden during TUI use.
 | `file:upload` | `path`, `content` (base64), `final`, `ack?` | Chunked upload (max 1 GiB with `file:upload:1gib` in machine features, otherwise 10 MiB). With `ack: true`, each chunk returns `file:op:result` with `final` echoed after write completes. Wait for acknowledgement before sending next chunk. Requires `file:upload:ack` in `auth:success.features`. General file transfers use a dedicated machine-bound socket. Closing it discards partial files; final acknowledgement confirms atomic replacement. Transfers do not resume after disconnect. |
 | `file:watch` | `path` | Watch a directory (`depth: 0`) |
 | `file:unwatch` | `path` | Stop watching |
+| `file:open` | `path` | Open a file for a sealed download. See [Sealed file downloads](#sealed-file-downloads) |
+| `file:close` | `fileId` | Release a file ID early. An unknown ID is ignored. No reply |
 
 Every one of these passes the `ALLOWED_PATHS` guard before touching the disk.
+They run in arrival order among themselves, beside terminal messages, see
+[Node message order](#node-message-order). `file:open` and `file:close` are
+answered by the sealed endpoint in arrival order.
+
+### Devices
+
+The sealed endpoint of the node answers these itself, on a device mode
+socket only. See [Device management](#device-management).
+
+| Type | Fields | Description |
+| --- | --- | --- |
+| `device:list` | None | Devices paired with this machine |
+| `device:rename` | `id`, `name` | Rename a paired device |
+| `device:revoke` | `id` | Unpair a device and close its sockets |
+| `pair:create` | None | Make a pairing code on this machine |
+| `device:invite` | `codeId`, `psk` | Store an invite share as a pairing code |
 
 ### Repository viewer
 
@@ -199,10 +227,14 @@ deadline and stop after 64 roots. A root past either limit has no `summary`.
 A root whose status failed has `error` instead. Request `status` for a root
 to get its entries.
 
-Read actions may answer out of order: `context`, `roots`, `workspace`,
-`list`, `read`, `baseline`, `status`, `diff`, `log` and `show` run beside the
-connection's other messages, 4 at a time. Searches and mutations keep message
-order. A read sent after a mutation starts after that mutation answers.
+Reads and searches may answer out of order: `context`, `roots`,
+`workspace`, `list`, `read`, `baseline`, `status`, `diff`, `log`, `show`,
+`search` and `content-search` run beside the connection's other messages, 4
+at a time. Mutations keep message order, with each other and with file
+messages. A read or search sent after a mutation starts after that mutation
+answers. A newer `search` or `content-search` from the same connection
+cancels the older one, which answers kind `error` with "Request canceled".
+See [Node message order](#node-message-order).
 
 `log` and `show` require `repo:history` in `auth:success.features`. `log`
 pages history from `HEAD`, 100 commits per page, starting after `skip`
@@ -244,7 +276,8 @@ context folder, absolute, checked against allowed paths. An empty or relative
 `path` is refused. A second watch of a watched root answers `ok` again and
 changes nothing. A connection holds at most 4 repository watches. All end when
 the connection closes, so a client sends `repo:watch` again after it
-reconnects.
+reconnects. Watches start beside the connection's other messages, in order
+with `repo:unwatch`, so a slow start never holds up typing.
 
 The server watches the Git directory, and the common directory of a linked
 work tree, for `HEAD`, `ORIG_HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`,
@@ -282,11 +315,18 @@ None of these messages are queued across a reconnect.
 
 | Type | Fields | Description |
 | --- | --- | --- |
-| `auth:success` | `serverVersion` | Authenticated |
-| `auth:failure` | `reason` | Rejected; the socket then closes |
+| `auth:success` | `serverVersion` | First message on H after the hub confirm |
 | `pong` | `timestamp` | Reply to `ping` |
 | `error` | `code`, `message` | Error response, e.g. `RATE_LIMITED` |
 | `server:info` | `hostname`, `platform`, `uptime` | Sent right after `auth:success` |
+| `hub:result` | `requestId`, `ok`, `result` or `error` | Answers one `hub:request`. Travels on H |
+
+A wrong token gets the plaintext alert `auth` instead of a message, then the
+socket closes. No `auth:failure` type exists. `error` travels on H when the
+hub sends it and on N when the node sends it. Hub codes are
+`MACHINE_OFFLINE`, `MACHINE_REQUIRED`, `WRONG_CHANNEL`, `RATE_LIMITED` and
+`INVALID_MESSAGE`. A node message that fails on the node gets
+`HANDLER_ERROR` on N.
 
 ### Sessions
 
@@ -328,6 +368,15 @@ None of these messages are queued across a reconnect.
 | `file:changed` | `path`, `event` | Filesystem change event |
 | `file:write:result` | `path`, `success`, `error?`, `size?` | Result of `file:write` |
 | `file:op:result` | `op`, `path`, `success`, `error?` | Result of create/mkdir/delete/rename/upload |
+| `file:opened` | `path`, `fileId`, `key`, `size`, `chunkSize` | Answers `file:open`. See [Sealed file downloads](#sealed-file-downloads) |
+
+### Devices
+
+| Type | Fields | Description |
+| --- | --- | --- |
+| `device:listed` | `devices: DeviceInfo[]` | Answers `device:list`, `device:rename` and `device:revoke` |
+| `pair:created` | `code`, `expires` | Answers `pair:create` |
+| `device:invited` | `codeId`, `expires` | Answers `device:invite` |
 
 ### Repository results
 
@@ -414,10 +463,11 @@ or `FAILED`. `message` is safe to show.
 
 `name` is `settings` or `keybindings`. `etag` is the new ETag of the
 document, 1 to 80 characters. The hub sends it to every authenticated
-browser socket on every machine after a successful `PUT /user/{name}`, the
-writer included. A client whose ETag differs refetches the document. The
-type is hub owned: the hub drops an agent stream that sends it. No client
-type exists for settings.
+browser socket on every machine after a successful `document:put`, the
+writer included. The browser applies it from its hub socket only. Machine
+sockets get it too and ignore it, so it applies once. A client whose ETag
+differs reads the document again. The type is hub owned and travels on H.
+A browser closes a socket that gets it on N.
 
 
 ## Shared schemas
@@ -509,41 +559,605 @@ browser.
 4. Add a fixture in `ui/src/protocol/fixtures`, plus invalid cases. The
    samples together set every field, and each optional field is left out by
    one of them.
-5. Handle client messages in `internal/node/local/router.go`.
+5. Handle client messages in `internal/node/local/router.go`. They reach it
+   sealed on N through `internal/node/sealed`. A hub owned type is handled
+   in `internal/hub/ws` instead and travels on H. Add it to the channel
+   ownership list below on both sides.
 6. Handle server messages in `ui/src/features/connection/useWebsocket.ts`.
+
+Hub data needs no new type. Add a hub request operation instead, see
+[Adding a hub operation](#adding-a-hub-operation).
+
+## Wire encryption
+
+Every message on `/_relay` travels sealed in a binary WebSocket frame. A text
+frame closes the socket. TLS terminators, proxies and logs see ciphertext
+only. This is version 2 of the wire. `internal/seal` implements it in Go and
+`ui/src/features/e2ee` in TypeScript. Cross-language vectors live in
+`fixtures/seal/`, and both test suites check them.
+
+Integers are big endian. `fp(pk) = SHA-256(pk)` and `kid(pk) = fp(pk)[0:8]`.
+`‖` joins byte strings.
+
+### Frame
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 1 | version, 2 |
+| 1 | 1 | channel |
+| 2 | 1 | kind: 1 hello, 2 reply, 3 data, 4 alert |
+| 3 | 8 | seq, 0 unless kind is data |
+
+| Channel | Name | Ends | Carries |
+| --- | --- | --- | --- |
+| 0 | H | browser and hub | hub owned messages |
+| 1 | N | paired device and node | every other message |
+| 2 | C | agent and hub | control link, see Agent protocol version 2 |
+| 3 | update stream | agent and hub | update streams, see Manual binary updates |
+
+An unknown version, channel or kind closes the socket. A frame with the wrong
+version gets the alert `version` first while H has no keys.
+
+### Channel ownership
+
+Hub owned types travel on H only. Client: `ping`, `dictation:*` and
+`hub:request`. Server: `auth:success`, `server:info`, `pong`, `dictation:*`,
+`settings:changed`, `hub:result` and `error` messages the hub makes.
+Everything else travels on N. The hub answers any other client message on H
+with `WRONG_CHANNEL`, or `MACHINE_REQUIRED` on a socket without a machine,
+and never passes it on. The browser closes the socket when a hub owned type
+arrives on N, so a machine can never fake one. The hub never decodes N. Its
+logs name channel, kind and size, never content. A hub owned client type
+that reaches a node on N, `hub:request` included, answers `INVALID_MESSAGE`
+there and never touches hub data.
+
+Browser rules, in `ui/src/features/e2ee/sessionDriver.ts`:
+
+- Every frame is binary. A text frame ends the socket.
+- H runs first. An H frame before the hello, or an N frame before the hub
+  confirm, ends the socket. An alert counts only before that channel has
+  keys. Any frame other than data after the keys ends the socket.
+- A `machine=hub` socket runs H only and sends no node message.
+- Client messages go out on the channel of their type, as listed above.
+- A server type on the wrong channel ends the socket. `error` is allowed on
+  both.
+- A message that is not JSON or fails its Zod schema is dropped. The socket
+  stays.
+- `auth:success` and what follows it wait until both channels are ready.
+  The socket counts as connected only then.
+- A pairing socket carries only the pair messages on N, see
+  [Pairing](#pairing).
+
+### Socket order
+
+1. The browser sends the hub hello on H.
+2. The hub replies. The browser sends its confirm, H data seq 0. A wrong
+   token gets the alert `auth`, then the socket closes. Failed attempts are
+   not counted per address.
+3. The hub sends its confirm, H data seq 0, then `auth:success` and
+   `server:info` at seq 1 and 2.
+4. From then on the hub takes N frames and copies each one as it is to the
+   selected machine's sealed endpoint, in arrival order. It copies the
+   endpoint's frames back the same way. An N frame before the hub confirm
+   closes the socket.
+5. The browser runs device or pair mode on N. It counts as connected once
+   both channels are ready.
+
+The 3 second auth timeout covers the whole hub handshake. The rate limit
+counts every frame, handshake frames included. An H message past the limit
+is opened, so the sequence holds, then dropped with `RATE_LIMITED`. An N frame
+past the limit is never dropped, since that would break the sequence the node
+expects. The hub holds it until the next window and stops reading meanwhile, so
+a burst of terminal input slows down instead of closing the socket. Any other
+frame past the limit closes the socket.
+
+At most 64 sockets wait in the hub handshake at once, and at most 256 are
+open. Admission runs before the upgrade. Over the handshake cap the request
+gets HTTP 503 with the body `Too many connections waiting to sign in`, over
+the connection cap 503 `Server at capacity`. Neither is upgraded or
+registered. The browser sees a failed WebSocket, close 1006 without a
+reason, and reconnects as before.
+
+A socket that fails before the hub confirm, through a bad hello, a wrong
+token, the auth timeout, an unknown machine or a peer that left, gives back
+its handshake slot and its connection slot before the close handshake. The
+peer then gets 250 ms to answer the close, then the connection drops. A
+peer that never answers holds no slot.
+
+No limit keys on the client address, since many clients share one behind
+NAT or a proxy. So one client can still fill all 64 handshake slots, each
+for at most 3 seconds, and everyone else gets 503 until they free up. Open
+sockets keep working. A public server needs a reverse proxy in front that
+limits connections per client address on `/_relay`.
+
+The token itself must resist guessing. The server refuses to start with
+fewer than 32 characters. Use `openssl rand -hex 32`. The browser confirm is
+an offline check value of the token for anyone who answers the hello, such as
+a TLS terminating proxy, see [Sign in token](../../../docs/SECURITY-MODEL.md#sign-in-token).
+
+| Close | Reason | When |
+| --- | --- | --- |
+| 1002 | `Protocol error` | Malformed frame, or an H frame that does not open |
+| 1003 | `Binary frames only` | Text frame |
+| 1008 | `Handshake failed` | After an alert |
+| 1008 | `Authentication timeout` | No hub confirm within 3 seconds |
+| 1008 | `Protocol error` | N before the hub confirm, N on `machine=hub`, channel 2 or 3 |
+| 1008 | `Too many messages` | Rate limit, as above |
+| 1009 | | Frame above the size limit, see [Limits](#limits) |
+| 1013 | `Machine offline` | After the `MACHINE_OFFLINE` error, see [Machine routing](#machine-routing) |
+| 1013 | `Machine connection ended` | The sealed endpoint closed N, or the machine link ended |
+
+### Alerts
+
+An alert payload is one byte. Its header seq is 0.
+
+| Value | Alert | Meaning |
+| --- | --- | --- |
+| 1 | `version` | Frame version not supported. Reload at most once per 60 s |
+| 2 | `unpaired` | The node has no paired device |
+| 3 | `unknown-device` | Device ID unknown or sealed ID did not open |
+| 4 | `bad-code` | Pairing code unknown, expired, used or wrong. Sent only after the initiator confirm |
+| 5 | `auth` | Hub confirm failed: wrong `AUTH_TOKEN` |
+| 6 | `node-key` | Hello names another node key: changed or interfered |
+| 7 | `handshake` | Malformed hello, decrypt failure or unknown mode |
+| 8 | `busy` | Rate limited, try later. Reserved: no hub, node or agent sends it today |
+
+Alerts are valid only before keys exist on that channel. They are not
+authenticated. A receiver treats them as hints and never deletes keys or pins
+because of one.
+
+### Hybrid KEM
+
+Every long-term and one-time key is X25519 plus ML-KEM-768. A public key is
+`pk_M ‖ pk_X`, 1216 bytes. A ciphertext is `ct_M ‖ ct_X`, 1120 bytes. The
+shared secret is 32 bytes, the X-Wing combiner:
+`SHA3-256(ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ 5c2e2f2f5e5c)`. An all-zero X25519
+output is refused. Stored private keys are the X25519 secret, 32 bytes, plus
+the ML-KEM seed, 64 bytes. Fingerprints show the first 16 bytes of `fp`, hex,
+grouped by 4.
+
+### Handshakes
+
+| Mode | Channel | Initiator, responder | Hello payload | Reply payload |
+| --- | --- | --- | --- | --- |
+| 1 device | N | browser, node | `01 ‖ node_kid(8) ‖ pk_E(1216) ‖ ct_A(1120) ‖ sealed_id(32)` | `01 ‖ ct_D(1120) ‖ ct_E(1120) ‖ tag_r(32)` |
+| 2 pair | N | browser, node | `02 ‖ code_id(4 ASCII) ‖ pk_E(1216)` | `02 ‖ ct_E(1120)` |
+| 3 hub | H | browser, hub | `03 ‖ pk_E(1216)` | `03 ‖ ct_E(1120)` |
+| 4 control | C | agent, hub | `04 ‖ hub_kid(8) ‖ pk_E(1216) ‖ ct_H(1120)` | `04 ‖ ct_E(1120) ‖ tag_r(32)` |
+
+E is a one-time key of the initiator. A is the node key, D the device key and
+H the hub key. `ct_X` encapsulates to key X and gives `ss_X`.
+
+- Static binding S: device `fp(pk_A) ‖ fp(pk_D)`, control `fp(pk_H)`, pair and
+  hub empty.
+- Transcript: `T = "tmuxde-seal-v2" ‖ hello ‖ reply_without_tag_r ‖ S`, with
+  whole frames, headers included. `th = SHA-256(T)`.
+- IKM, in this order: device `ss_A ‖ ss_D ‖ ss_E`, pair `ss_E ‖ psk_pair`,
+  hub `ss_E ‖ psk_hub`, control `ss_H ‖ ss_E`.
+- `psk_hub = HKDF(ikm = UTF8(AUTH_TOKEN), salt = "tmuxde v2 hub psk", info = "", 32)`.
+- `psk_pair = HKDF(ikm = secret, salt = "tmuxde v2 pair psk", info = code_id, 32)`.
+
+Device ID: `device_id = SHA-256("tmuxde-v2 device" ‖ pk_D)[0:16]`, shown as
+hex. The hello seals it so the hub never learns it. Let `P` be the hello
+frame from offset 0 through the end of `ct_A`.
+`k_id = Expand(Extract(salt = SHA-256("tmuxde-seal-v2" ‖ P ‖ fp(pk_A)), ikm = ss_A), "tmuxde v2 device id", 32)`
+and `sealed_id = AES-256-GCM(k_id, nonce = 0^12, aad = P, device_id)`.
+
+A device mode responder checks in this order: `node_kid` is not its own key,
+alert `node-key`. No paired device, alert `unpaired`. `sealed_id` does not open
+or names an unknown device, alert `unknown-device`. Anything else, alert
+`handshake`.
+
+Confirm order:
+
+- Device and control: `tag_r` is in the reply. The initiator checks it, then
+  sends data seq 0 with plaintext exactly `tag_i`.
+- Pair and hub: the reply carries nothing derived from the PSK. The initiator
+  sends data seq 0 with `tag_i`. The responder checks it. On a mismatch it
+  answers with an alert, and a pair responder counts a failure against a
+  live code. Otherwise it sends data seq 0 with `tag_r`.
+- In hub mode the hub proves no key of its own. So whoever answers the
+  hello learns `th` and gets `tag_i`, an offline check value of
+  `AUTH_TOKEN`. Pair mode has the same shape, but its 128 bit secret makes
+  that harmless.
+- Application data then starts at seq 1 on each side that sent a confirm.
+- The first initiator data frame must be seq 0 with exactly `tag_i`. Anything
+  else closes the socket. E, `prk`, the confirm keys and every `ss` are wiped
+  after the confirm.
+
+### Key schedule
+
+All steps are HKDF with HMAC-SHA256.
+
+- `prk = Extract(salt = th, ikm)`
+- `ts_i = Expand(prk, "tmuxde v2 c2s", 32)`, initiator to responder
+- `ts_r = Expand(prk, "tmuxde v2 s2c", 32)`
+- `kc_i = Expand(prk, "tmuxde v2 confirm i", 32)`, `kc_r` with `confirm r`
+- `exp = Expand(prk, "tmuxde v2 exporter", 32)`, control mode only
+- `tag_i = HMAC(kc_i, th)`, `tag_r = HMAC(kc_r, th)`, compared in constant time
+
+An update stream takes `ss_t = Expand(exp, "tmuxde v2 stream " ‖ ticket, 32)`
+as `prk` and expands `ts_i` and `ts_r` with the same labels. It has no
+confirm. The agent is the initiator.
+
+### Records
+
+A data payload is `AES-256-GCM(key_e, iv_e XOR (0^4 ‖ u64(seq)), aad = header, plaintext)`,
+ciphertext and 16 byte tag. The plaintext is the JSON message, optionally
+followed by zero bytes. Receivers strip trailing `0x00` before decoding.
+Senders add none for now. They are reserved for padding.
+
+- Each direction of each channel counts its own seq from 0. A relay socket
+  has four counters: H and N, each direction.
+- A receiver takes exactly the next seq. A gap, a repeat or a bad tag closes
+  the socket. Nothing resumes: a new socket runs a new handshake, and no
+  mutation replays.
+- A direction closes at seq 2^40.
+- A sender seals and writes in one order. The hub seals H in its single
+  writer, so sequence order is wire order.
+
+Key update needs no message. Epoch `e = seq >> 16`. `ts_0` is `ts_i` or `ts_r`.
+
+- `key_e = Expand(ts_e, "tmuxde v2 key", 32)`
+- `iv_e = Expand(ts_e, "tmuxde v2 iv", 12)`
+- `ts_{e+1} = Expand(ts_e, "tmuxde v2 ku", 32)`. The old secret is wiped.
+
+### Pairing
+
+`tmuxde pair` on the machine prints a code: `ID(4) ‖ secret(26)` in RFC 4648
+base32, upper case, without padding, shown in groups of five. Input accepts
+lower case, spaces and hyphens. The 2 trailing bits of the secret must be 0.
+The code lives 10 minutes and works once. The node stores the code ID,
+`psk_pair`, expiry and creator in `pairing.json`, never the secret. Five
+hellos without a valid confirm burn the code.
+
+A hello whose code ID is unknown, expired or burned gets a decoy reply: the
+same reply under a random PSK. The confirm then fails with alert `bad-code`,
+as for a wrong secret, so no frame tells a live code ID from another. Decoy
+attempts count nowhere. No node-wide failure limit exists, so unknown IDs
+never block a live code.
+
+After both pair mode confirms, JSON messages inside N, from seq 1:
+
+1. Node: `{"type":"pair:node","publicKey":"<base64 of pk_A>","name":"<machine name>"}`
+2. Browser: `{"type":"pair:device","publicKey":"<base64 of pk_D>","name":"<device name>"}`
+3. Node stores D, burns the code, sends `{"type":"pair:done","deviceId":"<hex>"}`
+   and closes.
+4. The browser shows the fingerprint of pk_A and the name from `pair:node`.
+   It pins A and reconnects in device mode only after the user confirms
+   that the fingerprint matches the one `tmuxde pair` printed.
+
+| Type | From | Fields | Rules |
+| --- | --- | --- | --- |
+| `pair:node` | node | `publicKey`, `name` | `publicKey` is standard base64 of pk_A, 1216 bytes. `name` is the machine name, at most 256 characters. The browser refuses a key pinned under another machine before it answers. It shows `name` beside the fingerprint, without control and format characters, and warns when it differs from the hub's label after trim and case fold |
+| `pair:device` | browser | `publicKey`, `name` | `publicKey` is standard base64 of pk_D, 1216 bytes. The browser trims `name` to 64 characters, `Browser` when blank. The node names a blank one `Device`, then needs 1 to 64 characters without control characters or bidi controls, see [Device management](#device-management) |
+| `pair:done` | node | `deviceId` | 32 lower case hex characters, `SHA-256("tmuxde-v2 device" ‖ pk_D)[0:16]`. The browser checks it is its own ID, then waits for the fingerprint compare |
+
+The compare step closes only through It matches or It does not match.
+It matches checks for a pin conflict again, pins pk_A and reconnects the
+machine's sockets. It does not match pins nothing and sends nothing to the
+node. The node still lists the new device, so the browser shows its own
+device ID and tells the user to run `tmuxde devices list` and
+`tmuxde devices revoke <id>` on the machine. Invite join has no compare
+step and pins each machine at once, see [Invites](#invites).
+
+The node burns the code before it stores the device, so a code pairs one
+device at most. A `pair:device` that does not parse, or names an invalid
+key or name, closes the socket and stores nothing. The browser gives the
+whole pairing 30 seconds. A sealed `error` from the node, a hub `error`,
+any other message or an early close ends the attempt. These messages are
+not part of `ClientMessage` or `ServerMessage`. They exist only on a
+pairing socket. `ui/src/features/e2ee/pairing.ts` and
+`internal/node/sealed` define them.
+
+Machine IDs are in no AAD or label. Node identity is `fp(pk_A)`. A browser
+refuses one `fp(pk_A)` pinned under two machine IDs. A pinned key that changes
+is a hard stop until the device pairs again.
+
+### File chunks
+
+`GET /file` carries files in this format, see
+[Sealed file downloads](#sealed-file-downloads). `fileKey` is 32 random
+bytes and `fileId` 16 random bytes. Chunk i is
+`nonce12 ‖ AES-256-GCM(fileKey, nonce12, aad = "tmuxde v2 file" ‖ fileId ‖ u64(i) ‖ u8(last) ‖ u64(size), plain)`,
+with a random nonce per chunk and at most 65536 plaintext bytes.
+`n = max(1, ceil(size / 65536))` and the ciphertext is `size + 28n` bytes.
+An empty file is one chunk with `last = 1`. Every chunk but the last is
+65564 sealed bytes, so chunk i starts at `65564 * i`.
+
+### Limits
+
+- Client to server plaintext at most 1 MiB, server to client 2 MiB. Sealing
+  adds 27 bytes: 11 header and 16 tag. The browser takes frames up to 2 MiB
+  plus 27 bytes.
+- Until the hub confirm verifies, the hub reads browser frames of at most a
+  hub hello plus 256 bytes: 1484 bytes. A bigger frame closes with 1009 and
+  frees both slots. Once the confirm verifies, the limit rises to 1 MiB plus
+  27 bytes.
+- Agent sockets have their own limits, see
+  [Agent protocol version 2](#agent-protocol-version-2).
+- Browsers need a secure context. Plain HTTP on a LAN address gets an
+  "HTTPS or localhost required" screen.
+
+## Hub requests on H
+
+The browser reads and changes the hub's own data with `hub:request` on
+channel H, and gets one `hub:result` with the same `requestId`. No browser
+request carries `AUTH_TOKEN` over HTTP: the socket proved it in the hub
+handshake, and the hub checked the origin at the upgrade. A socket only
+reaches an operation after its hub confirm verified. The HTTP routes
+`GET /machines`, `GET` and `PUT /user/{name}`, `GET /updates`,
+`POST /updates/check`, `POST /updates/jobs`, `GET /updates/jobs/{id}`,
+`POST /updates/jobs/{id}/cancel` and `POST /file/ticket` are gone, with
+their bearer checks. No hub route serves those paths any more. They reach
+the web app like any other page path. `/health`, static assets and
+`GET /file` stay HTTP. The `file:ticket` operation replaces the ticket
+route.
+
+The browser keeps one lasting socket for this, `/_relay?machine=hub`,
+opened on first use while a token exists. It reconnects with backoff and
+stays open until sign out. An `auth` alert or a failed hub confirm stops
+every socket and does a full navigation to the login page, as on every
+socket. Neither is authenticated, so the browser keeps the stored token.
+The login page says the server refused the saved token and offers Try the
+saved token again. The form stores a token only after it signs in. Only
+Disconnect or Forget this device removes the token. Nothing on the login
+page connects by itself, so a wrong token cannot loop.
+`ui/src/features/connection/tokenRefused.ts` holds this.
+`ui/src/features/connection/hubSocket.ts`
+holds it and `hubRequest`. `hub.ts` holds the shared schemas. Go mirrors
+them in `internal/protocol/hub.go`, `client/hub.go` and `server/hub.go`.
+
+`hub:request` fields: `requestId`, 1 to 128 characters, unique per socket,
+and `op` with the fields of that operation.
+
+| `op` | Request fields | Result body | Lane |
+| --- | --- | --- | --- |
+| `machines:list` | | `machines`: the inventory of `machines.ts` | quick |
+| `document:get` | `name` | `name`, `text`, `etag` | quick |
+| `document:put` | `name`, `ifMatch` (1 to 256 characters), `text` | `name`, `etag` | quick |
+| `updates:status` | | `status`: `UpdateStatus` of `updates.ts` | slow |
+| `updates:check` | | `status` after the release lookup | slow |
+| `updates:start` | `id`, `snapshot`, `targets` (1 to 64, unique) | `job`: `UpdateJob` | slow |
+| `updates:job` | `id` | `job`, the current job | slow |
+| `updates:cancel` | `id` | `status` after the cancel | slow |
+| `file:ticket` | `machine`, `fileId` (32 lower case hex) | `ticket`, `expires` in Unix milliseconds | quick |
+
+`hub:result` is `{requestId, ok: true, result}` or
+`{requestId, ok: false, error: {code, message}}`. `result.op` repeats the
+operation. `message` is safe to show and never holds a secret. A failure
+without its own code answers `INTERNAL` with a fixed text, and the detail
+stays in the hub log.
+
+| Code | When |
+| --- | --- |
+| `INVALID_REQUEST` | The request does not decode but names a usable `requestId`, or `ifMatch` is blank. The message names fields, never values |
+| `UNSUPPORTED` | The hub serves no such operation |
+| `BUSY` | The slow lane is full, or the request came past the rate limit |
+| `INTERNAL` | Anything else. Fixed text |
+| `TOO_LARGE` | A document above 256 KiB, or a result above the 2 MiB frame limit |
+| `UNAVAILABLE` | The hub could not read or write its state |
+| `STALE` | `document:put` with an `ifMatch` that no longer matches |
+| `INVALID_DOCUMENT` | `document:put` text that is not a valid document |
+| `NOT_FOUND` | `updates:job` for a job that is not current, or an unknown document |
+| `REFUSED` | The update manager refused a start or cancel. Its message says why |
+| `CHECK_FAILED` | The release lookup failed. Its message says why |
+
+A request without a usable `requestId` gets `error` with `INVALID_MESSAGE`,
+as any H message that does not decode.
+
+Order and lanes: quick operations run in the connection queue with ping
+and dictation, in arrival order, so a save and a read from one socket keep
+their order. Slow operations wait on other processes or the network. They
+run one at a time in a second lane per socket, so a release check never
+holds up ping. The lane holds 8 waiting requests. One more answers `BUSY`.
+Closing the socket cancels the running one.
+
+Browser rules for `hubRequest`:
+
+- Every request has a timeout: 15 seconds for inventory, documents and
+  file tickets, 30
+  for update status, job and cancel, 60 for check and start. It then
+  rejects with `TIMEOUT`, and a late answer is dropped.
+- Reads (`machines:list`, `document:get`, `updates:status`, `updates:job`,
+  `file:ticket`)
+  wait for a connection, and go out again on the next socket when the
+  socket drops before the answer.
+- Changes go out at most once. `document:put` waits for a connection
+  before its first send. Update actions fail at once with `DISCONNECTED`
+  while not connected. A change in flight when the socket drops rejects
+  with `DISCONNECTED`, and its outcome is unknown. Nothing sends it again.
+- Sign out rejects every waiting request with `SIGNED_OUT`.
+
+The inventory is read with `machines:list` every five seconds, also while
+every agent is offline. Settings changes are saved after a 400 ms pause.
+On page hide a waiting change is saved at once as best effort. A WebSocket
+cannot outlive the page as a keepalive fetch could, so the remaining loss
+window is a change made in the last pause before the page goes, when the
+hub socket is down or the page dies before the frame is sealed and
+written.
+
+### Adding a hub operation
+
+1. Add the name to `HUB_OPS` and a result body to `HubResultBody` in
+   `hub.ts`, the request member to `HubRequestMessage` in
+   `clientMessages.ts`, and its policy to `POLICIES` in `hubSocket.ts`.
+2. Add the constant to `HubOps` in `internal/protocol/hub.go`, request
+   fields and a `Validate` case to `client.HubRequest`, and result fields
+   and a `Validate` case to `server.HubOutcome`.
+3. Add samples to `fixtures/client/hub.request.json` and
+   `fixtures/server/hub.result.json`, plus invalid cases.
+4. Return the operation from the owning package as a `ws.Op` and merge it
+   in `hubOps` in `cmd/tmuxde/hubops.go`. Mark it `Slow` when it waits on
+   the network or another process.
+5. Add a row to the tables above.
 
 ## Machine routing
 
-Browser WebSocket `/_relay?machine=<id>` binds to one machine after token
-validation. Omitted machine selects `local`. Unknown or offline machine returns
-`error` with code `MACHINE_OFFLINE` and closes with 1013. It never falls back to
-local machine. Node messages and their existing schemas remain unchanged.
-`server:info` and node features describe selected machine, except `uptime`, which
-is the hub process uptime for every machine. Dictation remains hub
-service. Login uses reserved `machine=hub` connection, which authenticates without
-opening node. Node requests on that connection return `MACHINE_REQUIRED`.
+Browser WebSocket `/_relay?machine=<id>` binds to one machine after the hub
+handshake. Omitted machine selects `local`. Unknown or offline machine returns
+`error` with code `MACHINE_OFFLINE` on H and closes with 1013. It never falls
+back to local machine. Node messages keep their schemas and travel sealed on
+N, end to end between the paired device and the machine, the local machine
+included. The hub copies N frames and cannot read them. `server:info` and node
+features describe selected machine, except `uptime`, which is the hub process
+uptime for every machine. Dictation remains hub service. Login uses reserved
+`machine=hub` connection, which carries H only and opens no node. Node
+requests on H there return `MACHINE_REQUIRED`. An N frame there closes the
+socket.
 
-`GET /machines` requires browser bearer token and returns array validated by
-`machines.ts`: id, name, online, hostname, platform, defaultPath, version and
-features. Offline entries retain ID and display name. No credentials appear in
-response. Response uses `Cache-Control: no-store`. UI polls inventory independently
-of selected machine socket, including while agent is offline.
+The `machines:list` hub request returns the inventory, validated by
+`machines.ts`: id, name, online, hostname, platform, defaultPath, version,
+features and, for agents that can update, `update`. Offline entries keep
+their ID and display name. No credentials appear in it. The UI reads it on
+the hub socket independently of the selected machine socket, also while
+every agent is offline.
 
-`GET /file?machine=<id>&path=<path>` uses same explicit machine selection and
-browser authentication. Missing machine means local. Offline machine returns 503.
-Path validation and open happen on selected machine. Range reads use same opened
-file through bounded agent chunks.
+Downloads name their machine the same way, `local` included. See
+[Sealed file downloads](#sealed-file-downloads).
 
-`POST /file/ticket` takes browser bearer token and JSON body
-`{"path": "<path>", "machine": "<id>"}`. Machine is omitted for local. Answer is
-`{"ticket": "<url safe base64>", "expiresIn": 900}`, validated by
-`fileTicket.ts`. `GET /file?machine=<id>&path=<path>&ticket=<ticket>` then
-serves that one file without a bearer header until the ticket expires. Video,
-audio and PDF previews load this way, because media elements and frames cannot
-send headers, and Range requests let playback start before the whole file is
-down. A bearer header, even a wrong one, takes precedence over a ticket. Tickets
-are signed with a key drawn at hub start, so a restart voids them. A ticket never
-mints another ticket.
+### Node message order
+
+A node takes the N messages of one socket in arrival order. Terminal,
+session, window, pane, command and tmux messages run in that order and
+answer in it. Slow messages run in ordered lanes beside them, so typing and
+terminal output never wait for a scan, a large listing, a save or a delete:
+
+- File messages and `repo:request` share one lane. They keep their order
+  among themselves, so a read sent after a save sees the save. Repository
+  reads and searches leave the lane in turn and may answer out of order,
+  see [Repository viewer](#repository-viewer).
+- `repo:watch` and `repo:unwatch` share a second lane.
+- `terminal:search` has a third lane.
+
+The order between a terminal message and a lane message is not fixed. A lane
+message that needs the attached session reads it on arrival. Each socket
+holds at most 64 waiting lane messages, then the node stops reading that
+socket until one ends. A lane message that fails gets `HANDLER_ERROR` on N.
+
+Broadcasts that one browser's action causes for others, such as
+`window:changed` or `session:created`, wait in a queue per socket. A slow
+socket delays only itself. A socket that falls 256 broadcasts behind is
+closed, and the browser connects again and reads the state afresh.
+
+## Sealed file downloads
+
+The hub serves file bytes over HTTP but never learns which file. It sees
+a random file ID and sealed chunks, never the path, the name, the key or
+plaintext. `internal/node/sealed` keeps the open files,
+`internal/hub/filehttp` serves them and `fileOpen.ts` holds the shared
+schemas.
+
+1. The browser sends `file:open {path}` on N. The node checks the path with
+   the guards of `file:read`, opens the file and answers
+   `file:opened {path, fileId, key, size, chunkSize}`. `fileId` is 32 lower
+   case hex characters, 16 random bytes. `key` is standard base64 of 32
+   random bytes. `size` is the plaintext size in bytes. `chunkSize` is
+   always 65536. Each open makes a new ID and key.
+2. A refusal comes as `error` on N, as for `file:read`: `ACCESS_DENIED`
+   "Path outside allowed directories", or `HANDLER_ERROR` with "Not a file",
+   "No such file or directory" or "Open failed". No text holds the path.
+3. The browser asks the hub for a ticket with the `file:ticket` hub request
+   on H, fields `machine` and `fileId` from `file:opened`. The ticket is an
+   HMAC over its expiry, the machine ID and the file ID, each ID with its
+   length first. It opens only that file ID on that machine, for any
+   number of requests within 10 minutes, since media seeking makes many
+   range requests. `expires` is the expiry in Unix milliseconds by the hub
+   clock. Tickets are signed with a key drawn at hub start, so a restart
+   voids them. The ticket rides in the query string, since a media element
+   cannot send headers. It yields only ciphertext, but proxies in front of
+   the hub should not log query strings.
+4. The browser fetches `GET /file?machine=<id>&id=<fileId>&ticket=<ticket>`
+   and decrypts the [file chunks](#file-chunks) with the key.
+
+The browser never compares `expires` with its own clock, since the two
+clocks may differ. It asks for a ticket once `file:opened` names the file
+ID, one per open, and keeps none across opens. It counts a ticket valid
+for 8 minutes from the moment the answer arrived and renews it for the
+same file ID a minute before the end for media that plays longer. A
+failed read, a 403 included, opens the file once more and reads with the
+new file ID and its own ticket. `ui/src/features/files/sealedFile.ts`
+holds these rules.
+
+A file ID belongs to the socket that opened it. It ends with that socket,
+with `file:close` and when the socket opens more than 64 files: the one
+used least recently closes then. A file whose size, modification time or
+identity (device and inode) changed since `file:open` fails, so every chunk
+of one file ID comes from the file as it was at the open. The hub cannot mix
+older chunks into a newer read, and a same size edit during a read fails
+instead of tearing. An edit within the file system's time resolution that
+keeps size and inode can still pass. The browser then opens it again and
+gets a new ID.
+
+`GET /file` takes exactly the three query parameters. No bearer header,
+no token query, no path and no download flag. It answers in this order:
+
+| Status | Body | When |
+| --- | --- | --- |
+| 404 | `Not found` | Not GET, or not exactly `/file` |
+| 403 | `Forbidden` | Ticket, machine or file ID missing. Ticket wrong, expired, or for another machine or file ID. No ticket names a malformed file ID |
+| 400 | `Invalid request` | Another or a repeated parameter |
+| 503 | `Machine offline` | The machine is offline or unknown |
+| 404 | `File not found` | No live socket holds the file ID |
+| 409 | `File changed` | The file size, modification time or identity changed since `file:open` |
+| 416 | | The range starts past the end. `Content-Range: bytes */<sealed size>` |
+| 206 | sealed bytes | A `Range` header with one range |
+| 200 | sealed bytes | Otherwise |
+
+Every answer has `Cache-Control: no-store`. Sealed bytes are
+`application/octet-stream` with `Accept-Ranges: bytes`, whatever the file
+is. The hub derives nothing from a file name and sets no
+`Content-Disposition`. Ranges count sealed bytes, `size + 28n` in all.
+Forms are `bytes=a-b`, `bytes=a-` and `bytes=-n`. Another unit, a list of
+ranges or bad syntax is ignored and gets 200. A read error after the
+headers ends the body early.
+
+Every read seals its chunks again with fresh random nonces. One response
+never mixes two sealings of a chunk, but bytes of one chunk from two
+responses do not fit together. Ask for whole chunks: start at
+`65564 * i` and end at a chunk end. The hub logs no ticket, file ID,
+query or path.
+
+A service worker, `ui/public/sw.js`, serves media elements and PDF frames:
+
+- The page sends the worker `sealed:put` with the file ID, key, size,
+  content type and sealed `/file` URL, then points the element at the
+  same origin `/_sealed/<fileId>/file.<ext>`. The last part is `file`
+  plus the lower case extension of the name, or just `file`. The real
+  name never appears in the URL, so a request that skips the worker
+  shows the hub nothing more than the file ID and the extension.
+- The worker takes messages only from window clients of its own origin.
+  It fetches only `/file` on `self.location.origin`, and only for the same
+  file ID. A `sealed:renew` to another origin or file ID is refused.
+- The worker maps each plaintext range to whole sealed chunks, fetches
+  them from `/file`, opens them and answers 200 or 206. It refuses a chunk
+  that does not open.
+- The page names the content type, but the worker keeps only `image/*`,
+  `audio/*` and `video/*` without parameters, `image/svg+xml` excluded, and
+  `application/pdf`. Any other type goes out as
+  `application/octet-stream`. Every answer has
+  `X-Content-Type-Options: nosniff`. Every answer but a PDF has
+  `Content-Security-Policy: sandbox`. A PDF goes without it, since
+  Chromium does not render a PDF in a sandboxed document.
+- Keys live in worker memory. The page sends `sealed:renew` with a new
+  URL before the ticket runs out and `sealed:drop` when the viewer
+  closes. A restarted worker asks its pages for the key with
+  `sealed:key-request` and answers 404 without one.
+- Navigation preload is off while the worker holds any key, so a PDF
+  frame never sends its `/_sealed/` navigation to the hub as well.
+- The page probes the URL with `Range: bytes=0-0` first. Without a secure
+  context, a controlling worker or a good probe it decrypts the whole
+  file into a blob instead, up to 512 MiB.
+
+The hub answers `/_sealed/` with 404 when no service worker is in the
+way, and never sends the web app there.
+
+The desktop app has no downloads in its webview. The page hands it the
+sealed URL and the key over its bridge, and the app opens the chunks
+itself, see [Downloads](../../../docs/DESKTOP.md#downloads).
+
+For a remote machine the hub opens an agent file stream per request, see
+[Agent protocol version 2](#agent-protocol-version-2).
 
 ## User documents
 
@@ -551,44 +1165,40 @@ Two JSON documents live on the hub in `TMUXDE_CONFIG_DIR`, beside
 `machines.json`. Agents never see them. `userDocuments.ts` holds their Zod
 schemas, and `internal/hub/settings` applies the same rules in Go. Shared
 fixtures are `fixtures/http/user-settings.json`, `user-keybindings.json` and
-their `.invalid.json` variants. Both sides parse them in their tests.
+their `.invalid.json` variants. Both sides parse them in their tests. The
+`http` folder name is historic: these are document payloads.
 
 | Name | File | Shape | Empty value |
 | --- | --- | --- | --- |
 | `settings` | `settings.json` | object with dotted keys, overrides only | `{}` |
 | `keybindings` | `keybindings.json` | array of binding entries, overrides only | `[]` |
 
-`GET /user/{name}` and `PUT /user/{name}` need
-`Authorization: Bearer <AUTH_TOKEN>`. Every answer has
-`Cache-Control: no-store`. Error bodies are short fixed text.
+The `document:get` and `document:put` hub requests read and write them on
+channel H, see [Hub requests on H](#hub-requests-on-h).
 
-- `GET` answers 200 with the stored bytes, `Content-Type: application/json`
-  and `ETag`. A missing file answers its empty value with the ETag of that
-  text. A file edited by hand is served as it is, even when it does not
-  validate.
-- `PUT` needs `If-Match` with the current ETag or `*`. The body is the new
-  document, at most 256 KiB. The hub validates it, stores the bytes
-  unchanged and answers 204 with the new `ETag`. Then it broadcasts
-  `settings:changed`.
-- `ETag` is the quoted lower case hex SHA-256 of the document bytes.
+- `document:get` answers the stored text and its `etag`. A missing file
+  answers its empty value with the ETag of that text. A file edited by hand
+  is served as it is, even when it does not validate. Bytes that are not
+  UTF-8 become U+FFFD in `text`. `etag` stays the one of the stored bytes.
+- `document:put` needs `ifMatch` with the current ETag, a list of them, or
+  `*`. `text` is the new document, at most 256 KiB of UTF-8. The hub
+  validates it, stores the bytes unchanged and answers the new `etag`. Then
+  it broadcasts `settings:changed`.
+- `etag` is the quoted lower case hex SHA-256 of the document bytes.
 
-| Status | When |
+| Code | When |
 | --- | --- |
-| 200 | `GET` succeeded |
-| 204 | `PUT` stored the document |
-| 400 | The body is not UTF-8, not JSON or not a valid document |
-| 401 | Bearer token missing or wrong |
-| 404 | Name is not `settings` or `keybindings` |
-| 405 | Method is not `GET` or `PUT`. `Allow: GET, PUT` |
-| 412 | `If-Match` is neither `*` nor the current ETag |
-| 413 | Body larger than 256 KiB |
-| 428 | `PUT` without `If-Match` |
-| 500 | The hub could not read or write the file |
+| `INVALID_REQUEST` | `ifMatch` is blank |
+| `TOO_LARGE` | `text` is larger than 256 KiB |
+| `INVALID_DOCUMENT` | `text` is not JSON or not a valid document |
+| `STALE` | `ifMatch` is neither `*` nor the current ETag. A weak tag never matches |
+| `UNAVAILABLE` | The hub could not read or write the file |
 
-Checks run in that order: method, name, token, then `If-Match`, size,
-validation and the ETag compare. Writes hold a lock across the compare and
-the rename. Once one writer changed the document, a second writer with the
-old ETag gets 412.
+Checks run in that order: `ifMatch`, size, validation, then the ETag
+compare. Writes hold a lock across the compare and the rename. Once one
+writer changed the document, a second writer with the old ETag gets
+`STALE`. The browser refuses a document above the limit before it sends
+it.
 
 `settings` is an object of at most 512 keys. Each key matches
 `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$`. Values are any JSON.
@@ -611,33 +1221,95 @@ the last is a modifier, each at most once: `ctrl`, `shift`, `alt`, `cmd`,
 `delete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`,
 `pagedown`, or one of `-` `=` `[` `]` `` ` `` `/` `\` `,` `.` `;` `'`.
 
-## Agent protocol version 1
+## Agent protocol version 2
 
-Agents connect outbound to `/_agent` with `Authorization: Bearer <agent-token>`.
-Browser tokens and browser Origin headers are rejected. Initial text frame is
-`{"protocol":1,"info":{...}}`. Info carries hostname, platform, defaultPath,
-version and features. Hub assigns ID/name from credential registry and responds
-with same hello shape. Protocol mismatch closes connection. Only WebSocket
-ping/pong follows from agent on control link. Hub probes liveness and revocation.
+An agent credential is one line, `tmuxde1.<agent token>.<base64url of pk_H>`
+without padding. The agent token is 64 lower case hex characters. `pk_H` is the
+hub key from `TMUXDE_CONFIG_DIR/hub-key`, which the agent pins. A bare token
+from an older release is refused at agent start.
 
-Hub requests dedicated outbound stream with
-`{"ticket":"<64 hex characters>","kind":"node"}` or kind `file`. Agent connects
-`/_agent/stream` with bearer token and `X-Tmuxde-Ticket` header. Ticket belongs to
-one machine control connection and can be consumed once. New control connection
-has fresh pending tickets. Credentials never appear in query strings.
+Agents connect outbound to `/_agent` with no credential in the upgrade. Browser
+Origin headers are rejected with 401. Every frame on the control link is a
+binary seal frame on channel C:
 
-Node stream carries existing client/server JSON messages, one per frame, with
-sequential request handling. Auth, ping, dictation and settings are hub-owned and excluded.
+1. The agent sends the control hello with `kid(pk_H)`. The hub answers with
+   the reply and `tag_r`. The agent checks it, so it proves the pinned hub key,
+   and sends its confirm, data seq 0.
+2. The agent sends data seq 1: `{"token":"<agent token>","protocol":2,"info":{...}}`.
+   Info carries hostname, platform, defaultPath, version and features.
+3. The hub checks the token hash against the registry. It assigns ID and name
+   from the registry and sends the welcome, data seq 0, as
+   `{"protocol":2,"info":{...}}`.
+4. Invitations follow as sealed data. Only WebSocket ping/pong comes from the
+   agent after the hello. The hub probes liveness and revocation.
+
+Until the token checks out the hub reads frames of at most 16 KiB plus 27
+bytes, and the whole exchange must finish within 3 seconds from the
+upgrade. The same bound holds on the agent side. At most 64 sockets wait in
+the handshake. One more gets HTTP 503 `Too many agent handshakes waiting`
+before the upgrade. A handshake that fails gives back its slot before the
+close, and the agent gets 250 ms to answer the close. No limit keys on the
+client address, so one client can still fill all 64 slots. A public server
+needs a reverse proxy in front that limits connections per client address
+on `/_agent`. Alerts come only before keys exist.
+
+| Close or alert | When |
+| --- | --- |
+| alert `node-key`, then 1008 `Handshake failed` | Hello names another hub key |
+| alert `version` or `handshake`, then 1008 `Handshake failed` | Other frame version, malformed hello |
+| 1008 `Handshake failed` | Confirm or first data frame does not open |
+| 1008 `Machine credential rejected` | Unknown, rotated or revoked token |
+| 1008 `Agent protocol N is not supported...` | JSON text hello of an older agent, or another protocol in the sealed hello |
+| 1003 `Binary frames only` | Other text frame |
+| 1008 `Invalid agent hello` | Hello info out of bounds |
+| 1008 `Replaced by a newer link for this machine` | Sent to the old link when a newer link for the same machine passed the token check |
+| 1001 `Hub shutting down` | The link registered while the hub shuts down |
+
+A newer link whose token checks out replaces the live one of its machine in
+one step: the welcome goes out first, then the old link's context ends and
+the new link takes its place, so the machine never has two links and never
+none. The old link's streams end. Browser sockets on it close with 1013
+`Machine connection ended` and reconnect to the new link. Nothing is
+replayed. The hub logs the warning `agent link replaced by a newer one` with
+machine, name and both client addresses. After a half open drop the real
+agent gets back in at once. When the warning repeats, two agents share one
+credential or a stolen one is in use: run `tmuxde machine rotate` for that
+machine.
+
+The agent logs the cause and backs off. After a hub key, token or protocol
+refusal it waits 30 seconds.
+
+Hub requests dedicated outbound stream with a sealed invitation
+`{"ticket":"<64 hex characters>","kind":"node"}`, or kind `file` or `update`.
+Agent connects `/_agent/stream` with the `X-Tmuxde-Ticket` header and no other
+credential. The hub finds the stream by ticket alone. A ticket is 32 random
+bytes, belongs to one machine control connection and can be consumed once. A
+missing, malformed, unknown or used ticket gets 403. New control connection has
+fresh pending tickets. Credentials never appear in query strings.
+
+Node stream carries channel N frames of one browser socket as they are, one per
+binary frame, in both directions. The agent runs the same sealed endpoint in
+front of its node as the hub runs for the local machine, with its own node key
+and paired devices in its config dir. Hub owned types never travel there, and
+a browser closes a socket that gets one on N.
 Closing stream releases its local node context without killing tmux sessions.
 Every browser gets separate context and attach client.
 
-File stream starts with `{"path":"/absolute/path"}`. Agent opens through path
-guard and replies with name, size and modified timestamp, or error `denied`,
-`not-file` or `not-found`. Hub requests `{"offset":0,"length":65536}` and receives
-one binary frame of up to 65536 bytes. Empty binary frame means EOF. Stream close
-releases file. Files are never buffered in full by central server.
+File streams are sealed on channel 3 like update streams, with keys from
+the control exporter and the stream ticket. The agent is the initiator, so
+both directions start at seq 0. The hub sends `{"fileId":"<32 hex>"}`. The
+agent looks the ID up in its sealed endpoint and answers `{"size":<sealed
+size>}`, or `{"error":"not-found"}` or `{"error":"changed"}`. Then the hub
+sends `{"offset":<n>,"length":<n>}` over sealed bytes, whole chunks, at
+most 983460 bytes, which is 15 chunks. Each reply is one frame, opened raw:
+a status byte, then exactly `length` sealed bytes when the status is 0.
+Status 1 is not found, 2 changed and 3 failed. The agent closes the stream
+after any status but 0, or after a request out of range. No path, name,
+key or plaintext crosses the agent link. Stream close releases the
+reader, not the file ID. The hub never buffers a whole file.
 
-Control hello limit is 16 KiB. Data frame limit is 2 MiB. Each machine has 64
+Control frame limit is 16 KiB plus 27 bytes. Stream frame limit is 2 MiB plus
+27 bytes. Each machine has 64
 pending/active streams. Write and stream establishment timeouts are 15 seconds.
 Agent reconnects with bounded backoff and jitter. Input and mutations are never
 replayed. Link failure closes all data streams and browser attachment sockets;
@@ -673,6 +1345,8 @@ capture. `partial` reports capture, result, pane or time limits and failed pane
 reads. Partial results must never be presented as a complete no-match result.
 Offline and older machines are reported separately by UI. Busy or failed requests
 return `error` with matching `requestId`. Searches are never queued for reconnect.
+A search runs beside the connection's other messages, one at a time per
+connection.
 
 Results open their source through existing machine/session/pane navigation.
 Opening a result selects its pane at current terminal position. Snippets preserve
@@ -713,9 +1387,13 @@ symlink swaps from escaping workspace.
 One search runs per machine repository service. Scans stop at 100,000 entries,
 64 levels or three seconds; returned path text is capped at 128 KiB. Extra
 matches, scan limits or unreadable subdirectories set `truncated`. Callers must
-show partial results and offer a narrower query. Concurrent requests receive
-correlated error with retry guidance. Disconnect cancels work. Search requests
-are not replayed after reconnect. Browser discards stale query/context replies.
+show partial results and offer a narrower query. A newer filename or content
+search from the same connection cancels the older one, which answers kind
+`error` with "Request canceled" before the newer one starts. A search while
+another connection's search runs receives correlated error with retry
+guidance. Disconnect cancels work. Search requests are not replayed after
+reconnect. Browser sends the newest query at once and discards stale
+query/context replies.
 
 ### Repository content search
 
@@ -745,7 +1423,9 @@ Result is `{kind: "content-search", root, matches, truncated}`. Each match has
 Results sort by path and line. Preview retains up to 60 Unicode code points on
 each side of matched text. Position is from disk snapshot; later edits may move it.
 
-Filename and content searches share one scan slot per repository service. Git
+Filename and content searches share one scan slot per repository service. A
+newer one from the same connection cancels the older one, as for filename
+search. Git
 listing uses existing Git timeout and output limit. Content scan stops after
 three seconds, 100,000 candidate paths, 32 MiB read, 200 matching lines or 256 KiB
 of JSON-encoded match objects. Files larger than 1 MiB are skipped. `truncated`
@@ -793,20 +1473,21 @@ before rename under service mutex; external writers can race that portable check
 
 ### Manual binary updates
 
-Updates use authenticated HTTP routes on hub, separate from node messages.
-Browser token stays in `Authorization: Bearer`. Origin restrictions still apply.
-`updates.ts` owns browser schemas. `internal/update` owns Go types and validation.
-Shared fixtures live in `fixtures/http/updates.json` and `update-requests.json`.
+Updates use hub requests on channel H, separate from node messages, see
+[Hub requests on H](#hub-requests-on-h). `updates.ts` owns browser schemas.
+`internal/update` owns Go types and validation, and `internal/hub/updates`
+answers the requests. Shared payload fixtures live in
+`fixtures/http/updates.json` and `update-requests.json`.
 
-| Method | Route | Effect |
-| --- | --- | --- |
-| GET | `/updates` | Read inventory, last check and current job |
-| POST | `/updates/check` | Explicit latest stable GitHub release lookup |
-| POST | `/updates/jobs` | Start selected components from checked snapshot |
-| GET | `/updates/jobs/:id` | Read current job |
-| POST | `/updates/jobs/:id/cancel` | Cancel preparation or clean interrupted staging |
+| `op` | Effect |
+| --- | --- |
+| `updates:status` | Read inventory, last check and current job |
+| `updates:check` | Explicit latest stable GitHub release lookup |
+| `updates:start` | Start selected components from checked snapshot |
+| `updates:job` | Read current job |
+| `updates:cancel` | Cancel preparation or clean interrupted staging |
 
-Start body is `{id, snapshot, targets}`. IDs contain 1 to 80 ASCII letters,
+Start fields are `{id, snapshot, targets}`. IDs contain 1 to 80 ASCII letters,
 digits, underscores or hyphens. Targets must be unique, with 1 to 64 entries.
 Snapshot expires after one hour. Caller cannot supply URLs, commands or paths.
 Same current request ID returns same job. Previously consumed IDs cannot start
@@ -824,13 +1505,32 @@ Settings mount, status polling and reconnect never perform release discovery.
 Only explicit check reads public metadata. Only explicit install downloads assets.
 Agent `update-v1` capability adds optional `update` inventory and dedicated
 authenticated `update` stream. Existing node messages and terminal streams are
-unchanged. Older agents stay visible with manual bootstrap reason.
+unchanged. Older agents stay visible with manual bootstrap reason. An agent of
+wire protocol 1 cannot connect to this server. Its offline entry has the reason
+"Agent is older than this server and cannot connect. Upgrade it by hand and
+reissue its credential".
+
+Every update stream frame is a seal frame on channel 3, both ways. Keys come
+from the control link: `ss_t = Expand(exp, "tmuxde v2 stream " ‖ ticket, 32)`,
+then `ts_i` and `ts_r` as in Key schedule. The agent is the initiator. There
+is no handshake and no confirm, so both directions start at seq 0. A request
+holds at most 2 MiB, a reply at most 1 MiB.
 
 Update stream starts with JSON `{operation, id, package}`. Operations are stage,
 apply, status and cancel. Package carries tag, asset, checksums and Sigstore bundle.
 Byte fields use JSON base64. Agent verifies metadata
-before acknowledging stage, then receives archive in binary frames up to 64 KiB.
-Archive is capped at 1 GiB. Agent independently verifies archive and executable.
+before acknowledging stage, then receives archive in sealed frames of up to
+64 KiB plaintext each. Archive bytes are data, so the agent keeps trailing zero
+bytes there instead of stripping them as padding.
+Archive is capped at 1 GiB. The agent checks size and metadata before the
+first byte, then writes the archive to a `.receive-*` file in its update
+directory, `.<binary>-update` next to its binary, mode 0700, never in the
+system temporary folder. It hashes while writing and keeps the file only
+when the SHA-256 matches the signed checksums line. A mismatch answers
+`update archive checksum mismatch`. The file goes on every failure and after
+staging. One stage runs at a time. Another answers
+`another update is staging`.
+Agent independently verifies archive and executable.
 After verification, candidate `version --json` must report matching release version,
 communication protocol and updater protocol from `internal/buildinfo/info.go`.
 All selected components pass staging before any component restarts.
@@ -879,3 +1579,129 @@ Folder menus send listed descendant files one at a time, stop at first
 failure and report progress. Requests are bound to original machine and
 connection. They are never queued or replayed after disconnect. Refresh after
 uncertain results. Partial folder operations are possible.
+
+## Device management
+
+A paired device manages the devices of one machine with five client
+messages on channel N. The sealed endpoint of the node,
+`internal/node/sealed`, answers them itself. They never reach the inner
+node, since they act on the trust store and on the identity of the calling
+device. They work only on a device mode socket, on agents and on the local
+machine alike. Schemas: `devices.ts` and the unions. Go:
+`internal/protocol/device.go`, `client/device.go` and `server/device.go`.
+
+| Type | From | Fields | Answer |
+| --- | --- | --- | --- |
+| `device:list` | browser | None | `device:listed` |
+| `device:rename` | browser | `id`, `name` | `device:listed` |
+| `device:revoke` | browser | `id` | `device:listed`, then the revoked device's sockets close |
+| `pair:create` | browser | None | `pair:created` |
+| `device:invite` | browser | `codeId`, `psk` | `device:invited` |
+| `device:listed` | node | `devices: DeviceInfo[]`, at most 256 | |
+| `pair:created` | node | `code`, `expires` | |
+| `device:invited` | node | `codeId`, `expires` | |
+
+```typescript
+type DeviceInfo = {
+  id: string;      // 32 lower case hex characters
+  name: string;    // 1 to 128 UTF-16 units: 64 characters
+  added: string;   // RFC 3339
+  addedBy: string; // at most 256, such as "code AB2C by cli"
+  current: boolean; // the device that asked
+};
+```
+
+- `id` is a device ID. `name` in `device:rename` is 1 to 64 characters
+  of valid UTF-8 without control characters and without the bidi controls
+  U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Right to
+  left letters are allowed. The node trims it and refuses a blank one. The
+  same rule holds for `pair:device` and invite joins, and the browser checks
+  it before it opens a socket.
+- `code` is a full pairing code as `tmuxde pair` prints it, six groups of
+  five. It holds the secret. Go logs leave it out. `expires` is RFC 3339.
+- `codeId` is four base32 characters. `psk` is psk_pair for this machine,
+  standard base64 of 32 bytes. Go logs leave it out.
+
+Rules:
+
+- The answer to `device:revoke` goes out before any socket closes. The node
+  then closes every socket of the revoked device at once, not at the next
+  device poll. Work the node took from those sockets but has not started
+  never runs. A device may revoke itself. Its own socket closes right after
+  the answer.
+- `pair:create` stores a normal code with creator `device <id>`. A device
+  paired with it gets `addedBy` `code <codeId> by device <id>`.
+- `device:invite` stores a normal code from the code ID and psk_pair: 10
+  minutes, single use, five failed attempts burn it. Its creator is
+  `invite from device <id>`. The node never sees the invite secret. The
+  same invite sent again answers with the stored code and changes nothing,
+  so a retry after a lost answer is safe.
+- Both count against the node limits of `tmuxde pair`: 10 live codes and 20
+  new codes in 10 minutes. Codes from devices stop one short of each, at 9
+  live codes and 19 new codes, so `tmuxde pair` can always make a code. Past
+  that the answer is `BUSY`.
+- All paired devices are equal. Any device may rename or revoke any other,
+  the last one included, and make codes and invites. A revoke does not
+  cascade: devices added by the revoked one stay paired. `addedBy` records
+  the chain.
+- The node log names the acting device for every rename, revoke, code and
+  invite.
+
+Errors come as `error` on N:
+
+| Code | When |
+| --- | --- |
+| `DEVICE_NOT_FOUND` | Rename or revoke of an ID the machine does not list |
+| `INVALID_NAME` | Rename to a blank name |
+| `BUSY` | A code or invite past the node limits |
+| `CODE_IN_USE` | An invite whose code ID a live code holds with another PSK |
+| `HANDLER_ERROR` | The trust store could not be read or written. Fixed text |
+| `INVALID_MESSAGE` | The message fails its schema |
+
+`error` has no request ID. The browser runs device management on its own
+socket per machine, `ui/src/features/e2ee/deviceLink.ts`, apart from the
+workspace sockets, and sends one request at a time. The next answer or
+error belongs to the request in flight. A request whose socket drops
+rejects and never goes out again. A timeout drops the socket, so a late
+answer reaches no later request. The next request opens a new socket.
+
+### Invites
+
+An invite adds a new browser to every machine of a trusted browser with one
+code. `ui/src/features/e2ee/invite.ts` implements it.
+
+1. The trusted browser makes a code ID, four base32 characters, and a
+   secret K of 16 random bytes. It shows them as one code in the pair code
+   format.
+2. For each paired online machine m it derives
+   `secret_m = HKDF-SHA256(ikm = K, salt = "tmuxde v2 invite", info = UTF8(machine ID), 16)`
+   and `psk_m = HKDF(ikm = secret_m, salt = "tmuxde v2 pair psk", info = code_id, 32)`,
+   the normal psk_pair of `(code_id, secret_m)`. It sends `device:invite`
+   with the code ID and `base64(psk_m)`.
+3. The new browser signs in, reads the machine list with `machines:list`
+   on H, derives `psk_m` for each online machine and pairs in pair mode
+   with the code ID and `psk_m`. Pairing then runs as with any code.
+
+K stays on the two browsers. A machine learns only its own `psk_m`, so it
+cannot pair a device with another machine. Machine IDs are the hub's, and
+`local` for the server's own node. Offline or failed machines show a retry
+while the invite works. Nothing runs again on its own. Machines without an
+invite answer the new browser with the alert `bad-code`.
+
+Vector, K = `000102030405060708090a0b0c0d0e0f`, code ID `QR7T`:
+
+| Machine ID | secret_m | psk_m |
+| --- | --- | --- |
+| `local` | `7043426f1354b1f7b19b4d160c89861e` | `5f5e988de868217e599293472bdaba86e6a076d856b60424640b8f0ab5af67f6` |
+| `alpha` | `7bebd7b1a32d4cc9854706ac34f41bcd` | `3bbd1cb7ca7557588696fb95b7f80d69a5bb78b49613f536e6bb81ce3953894e` |
+
+Vitest and the Go sealed tests check it.
+
+### Forget this device
+
+Sign out keeps the device key and pins. "Forget this device" in settings
+asks each online paired machine to revoke this device with `device:revoke`
+and its own ID, then deletes the device key and every pin, then signs out.
+The keys go even when a machine was offline or failed. Such a machine keeps
+an entry no key can use. The browser names those machines and the device
+ID for `tmuxde devices revoke` before it signs out.

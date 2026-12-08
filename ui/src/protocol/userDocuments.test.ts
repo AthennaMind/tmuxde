@@ -8,11 +8,10 @@ import {
   USER_DOCUMENT_NAMES,
   UserSettingsDocument,
   isKeybindingChord,
-  userDocumentPath,
 } from "./userDocuments";
 
-// Shared HTTP fixtures. The Go contract test in internal/hub/settings reads
-// the same files and must agree entry by entry.
+// Shared document fixtures. The Go contract test in internal/hub/settings
+// reads the same files and must agree entry by entry.
 const readFixture = (name: string): unknown =>
   JSON.parse(fs.readFileSync(new URL(`./fixtures/http/${name}`, import.meta.url), "utf8"));
 
@@ -120,12 +119,5 @@ describe("settings:changed", () => {
     expect(
       ServerMessage.safeParse({ type: "settings:changed", name: "theme", etag: '"abc"' }).success,
     ).toBe(false);
-  });
-
-  it("builds the hub path of a document", () => {
-    expect(USER_DOCUMENT_NAMES.map(userDocumentPath)).toEqual([
-      "/user/settings",
-      "/user/keybindings",
-    ]);
   });
 });

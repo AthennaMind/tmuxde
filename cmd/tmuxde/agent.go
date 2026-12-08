@@ -13,6 +13,9 @@ import (
 	"tmuxde/internal/hub/ws"
 	"tmuxde/internal/machine"
 	"tmuxde/internal/node/local"
+	"tmuxde/internal/node/sealed"
+	"tmuxde/internal/seal"
+	"tmuxde/internal/trust"
 	"tmuxde/internal/update"
 	"tmuxde/internal/update/ready"
 )
@@ -21,10 +24,12 @@ const agentUsage = `Usage: tmuxde agent
 
 Environment:
   TMUXDE_SERVER_URL       central server https origin. Required.
-  TMUXDE_AGENT_TOKEN_FILE token file inside TMUXDE_CONFIG_DIR, mode 0600.
-  TMUXDE_AGENT_TOKEN      token instead of a token file.
+  TMUXDE_AGENT_TOKEN_FILE credential file inside TMUXDE_CONFIG_DIR, mode
+                          0600. It holds the line from tmuxde machine add.
+  TMUXDE_AGENT_TOKEN      credential line instead of a file.
   TMUXDE_CA_FILE          optional PEM certificate for the server CA.
-  TMUXDE_CONFIG_DIR       state directory. Default ~/.config/tmuxde.
+  TMUXDE_CONFIG_DIR       state directory, holds the node key and paired
+                          devices. Default ~/.config/tmuxde.
   ALLOWED_PATHS          comma separated absolute paths. Required.
   TMUX_SOCKET            optional tmux socket path.
   TMUX_DEFAULT_SHELL     optional shell for new sessions.
@@ -60,13 +65,29 @@ func runAgent(args []string, stderr io.Writer) int {
 		stop()
 	}()
 
+	// Browsers reach this node only through channel N, with a device
+	// paired in the agent's config dir. The hub copies frames it cannot
+	// read.
+	store, err := trust.New(cfg.Node.ConfigDir, trust.WithLogger(logger))
+	if err != nil {
+		logger.Error("trust store unavailable", "error", err)
+		return 1
+	}
+	hostname, _ := os.Hostname()
 	n := local.New(cfg.Node, logger)
+	endpoint := sealed.New(n, store, sealed.WithName(hostname), sealed.WithLogger(logger))
+	key, err := endpoint.PublicKey()
+	if err != nil {
+		logger.Error("node key unavailable", "error", err)
+		return 1
+	}
+	logger.Info("node key", "fingerprint", key.DisplayFingerprint())
+	logger.Info("pinned hub key", "fingerprint", cfg.HubKey.DisplayFingerprint())
 	if err := n.Start(ctx); err != nil {
 		logger.Error("node start failed", "error", err)
 		return 1
 	}
 	defer n.Stop()
-	hostname, _ := os.Hostname()
 	updater := update.NewHost("agent", hostname, "agent", version)
 	updateInfo := updater.Info(ctx)
 	agent := &machine.Agent{
@@ -78,9 +99,9 @@ func runAgent(args []string, stderr io.Writer) int {
 		Updater: updater,
 		URL:     cfg.URL,
 		Token:   cfg.Token,
+		HubKey:  cfg.HubKey,
 		CAFile:  cfg.CAFile,
-		Node:    n,
-		Files:   n,
+		Node:    endpoint,
 		Logger:  logger,
 		Info: machine.Info{
 			Update:      &updateInfo,
@@ -101,10 +122,16 @@ func runAgent(args []string, stderr io.Writer) int {
 const machineUsage = `Usage: tmuxde machine <operation> [value]
 
 Operations:
-  add <name>    create a machine and print its token once.
-  list          list registered machines without credentials.
-  rotate <id>   replace credential and print new token once.
-  revoke <id>   disconnect machine and disable its credential.
+  add <name>      create a machine and print its credential once.
+  list            list registered machines without credentials.
+  rotate <id>     replace credential and print the new one once.
+  revoke <id>     disconnect machine and disable its credential.
+  hub-key rotate  replace the hub key. Every agent then needs a new
+                  credential. A running server keeps the old key until
+                  it restarts.
+
+A credential is one line: the agent token and the hub public key. The
+agent pins that key. add creates the hub key when it is missing.
 
 Uses TMUXDE_CONFIG_DIR, default ~/.config/tmuxde.
 `
@@ -127,6 +154,13 @@ func runMachine(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "TMUXDE_CONFIG_DIR must be an absolute path")
 		return 1
 	}
+	if args[0] == "hub-key" {
+		if len(args) != 2 || args[1] != "rotate" {
+			fmt.Fprint(stderr, machineUsage)
+			return 2
+		}
+		return rotateHubKey(dir, stdout, stderr)
+	}
 	if args[0] == "list" && len(args) == 1 {
 		records, err := machine.Records(dir)
 		if err != nil {
@@ -146,6 +180,22 @@ func runMachine(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprint(stderr, machineUsage)
 		return 2
 	}
+	// Load or create the hub key first, so no token is issued that the
+	// credential line cannot carry.
+	var hubKey *seal.PublicKey
+	if args[0] != "revoke" {
+		store, err := trust.New(dir, trust.WithLogger(cliLogger(stderr)))
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		key, err := store.HubKey()
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		hubKey = key.PublicKey()
+	}
 	record, token, err := machine.Edit(dir, args[0], args[1])
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -153,8 +203,51 @@ func runMachine(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stderr, "Machine %s: %s\n", record.ID, record.Name)
 	if token != "" {
+		fmt.Fprintf(stderr, "Hub key: %s\n", hubKey.DisplayFingerprint())
 		// stdout can be redirected straight to a protected credential file.
-		fmt.Fprintln(stdout, token)
+		fmt.Fprintln(stdout, trust.FormatCredential(token, hubKey))
+	}
+	return 0
+}
+
+// rotateHubKey replaces the hub key in dir. The server reads the hub key
+// once at start, so the new key takes effect only after a restart. Until
+// then agents with old credentials still connect, and agents with new ones
+// are refused. The output says both and lists the machines to reissue.
+func rotateHubKey(dir string, stdout, stderr io.Writer) int {
+	// Read the registry first, so a damaged one stops the rotation before
+	// any key changes.
+	records, err := machine.Records(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	store, err := trust.New(dir, trust.WithLogger(cliLogger(stderr)))
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	old, key, err := store.RotateHubKey()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if old != nil {
+		fmt.Fprintf(stdout, "Old hub key: %s\n", old.DisplayFingerprint())
+	}
+	fmt.Fprintf(stdout, "New hub key: %s\n", key.PublicKey().DisplayFingerprint())
+	fmt.Fprintln(stdout, "Restart the server to use the new key. A running server keeps the old key until then.")
+	fmt.Fprintln(stdout, "Every agent needs a new credential: run tmuxde machine rotate <id> for each machine, or tmuxde machine add for a new one.")
+	enabled := 0
+	for _, record := range records {
+		if record.Revoked {
+			continue
+		}
+		if enabled == 0 {
+			fmt.Fprintln(stdout, "Machines to reissue:")
+		}
+		enabled++
+		fmt.Fprintf(stdout, "  %s\t%s\n", record.ID, record.Name)
 	}
 	return 0
 }

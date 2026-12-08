@@ -13,6 +13,7 @@ import (
 // size, never the content. secret is the canary.
 func TestLogRedactsPayload(t *testing.T) {
 	const secret = "hunter2-canary-value"
+	text := secret
 	tests := []struct {
 		msg  Message
 		size string // key of the size attribute
@@ -22,6 +23,7 @@ func TestLogRedactsPayload(t *testing.T) {
 		{&DictationText{Type: "dictation:text", ID: "d1", Text: secret}, "textLength"},
 		{&FileEditResult{Type: "file:edit:result", Result: FileEditOutcome{Status: "ok", Document: &protocol.FileDocument{Content: secret}}}, ""},
 		{&FileContent{Type: "file:content", Path: "/p", Content: secret}, "contentLength"},
+		{&HubResult{Type: "hub:result", RequestID: "r", OK: true, Result: &HubOutcome{Op: "document:get", Text: &text, Machines: []byte(`["` + secret + `"]`)}}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.msg.WireType(), func(t *testing.T) {

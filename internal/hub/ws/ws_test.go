@@ -1,25 +1,30 @@
 package ws
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 
 	"tmuxde/internal/hub/accesslog"
-	"tmuxde/internal/hub/auth"
 	"tmuxde/internal/hub/conns"
 	"tmuxde/internal/hub/dictation"
+	"tmuxde/internal/node"
 	"tmuxde/internal/protocol/client"
 	"tmuxde/internal/protocol/server"
+	"tmuxde/internal/seal"
 )
 
 const chromeOnLinux = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -27,7 +32,7 @@ const chromeOnLinux = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML
 func TestPendingRequestLimit(t *testing.T) {
 	h := newHarness(t, nil)
 	c := h.dial(t, nil)
-	c.auth()
+	c.login()
 	conn, ok := h.srv.Conns().Get("conn-1")
 	if !ok {
 		t.Fatal("authenticated connection missing")
@@ -51,7 +56,7 @@ func TestPendingRequestLimit(t *testing.T) {
 	cancel()
 	waitFor(t, "overloaded connection removal", func() bool { return h.srv.Conns().Count() == 0 })
 	other := h.dial(t, nil)
-	other.auth()
+	other.login()
 	other.ping(2)
 	other.expect(pong(2))
 }
@@ -89,7 +94,7 @@ func TestOrigin(t *testing.T) {
 				return
 			}
 			c := h.dial(t, hdr)
-			c.auth()
+			c.login()
 		})
 	}
 }
@@ -114,24 +119,60 @@ func TestUpgradeOnlyOnRelayPath(t *testing.T) {
 	}
 }
 
+// A text frame closes the socket at any point. The node never sees one.
+func TestTextFrameCloses(t *testing.T) {
+	t.Run("before the handshake", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.sendText(`{"type":"auth","token":"` + testToken + `"}`)
+		c.expectClose(websocket.StatusUnsupportedData, "Binary frames only")
+	})
+	t.Run("after login", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.login()
+		receive(t, "node open", h.node.opened)
+		c.sendText(`{"type":"session:list"}`)
+		c.expectClose(websocket.StatusUnsupportedData, "Binary frames only")
+		if got := h.node.handled(); len(got) != 0 {
+			t.Fatalf("node got %d frames", len(got))
+		}
+	})
+}
+
 func TestAuthTimeout(t *testing.T) {
-	// Long enough that the reply to the invalid frame comes first.
 	const timeout = 300 * time.Millisecond
 
-	t.Run("fires without a valid frame", func(t *testing.T) {
+	t.Run("fires without a hello", func(t *testing.T) {
 		h := newHarness(t, func(o *Options) { o.AuthTimeout = timeout })
 		c := h.dial(t, nil)
-		// Invalid frames do not stop the timer.
-		c.sendRaw("{}")
-		c.expectError(CodeInvalidMessage, "message has no string type field")
-		c.expect(`{"type":"auth:failure","reason":"Authentication timeout"}`)
-		c.expectClose(websocket.StatusNoStatusRcvd, "")
+		c.expectClose(websocket.StatusPolicyViolation, "Authentication timeout")
 	})
 
-	t.Run("auth stops it", func(t *testing.T) {
+	t.Run("covers the confirm", func(t *testing.T) {
 		h := newHarness(t, func(o *Options) { o.AuthTimeout = timeout })
 		c := h.dial(t, nil)
-		c.auth()
+		psk, err := seal.HubPSK(testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := seal.NewHubInitiator(psk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.Close()
+		c.writeFrame(in.Hello())
+		if hd, _ := c.nextFrame(); hd.Kind != seal.KindReply {
+			t.Fatalf("got %s, want the reply", hd.Kind)
+		}
+		// No confirm follows.
+		c.expectClose(websocket.StatusPolicyViolation, "Authentication timeout")
+	})
+
+	t.Run("login stops it", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.AuthTimeout = timeout })
+		c := h.dial(t, nil)
+		c.login()
 		// Time passing is the point here.
 		<-time.After(3 * timeout)
 		c.ping(1)
@@ -139,46 +180,97 @@ func TestAuthTimeout(t *testing.T) {
 	})
 }
 
-func TestFirstMessageMustBeAuth(t *testing.T) {
-	h := newHarness(t, nil)
-	c := h.dial(t, nil)
-	c.ping(1)
-	c.expect(`{"type":"auth:failure","reason":"First message must be auth"}`)
-	c.expectClose(websocket.StatusNoStatusRcvd, "")
-	if got := h.node.handledTypes(); len(got) != 0 {
-		t.Fatalf("node handled %v before auth", got)
+// A first frame that is no hub hello gets a plaintext alert and a close.
+func TestHelloRefused(t *testing.T) {
+	short := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeHub), 1, 2, 3)
+	// A whole device hello is above the handshake read limit, see
+	// TestHandshakeFrameLimit. The mode is refused before the size.
+	device := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeDevice))
+	device = append(device, make([]byte, 64)...)
+	data := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindData}.Append(nil), make([]byte, 32)...)
+	oldVersion := bytes.Clone(short)
+	oldVersion[0] = 1
+	tests := []struct {
+		name  string
+		frame []byte
+		alert seal.Alert
+	}{
+		{"short hello", short, seal.AlertHandshake},
+		{"device mode on H", device, seal.AlertHandshake},
+		{"data first", data, seal.AlertHandshake},
+		{"old version", oldVersion, seal.AlertVersion},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t, nil)
+			c := h.dial(t, nil)
+			c.writeFrame(tt.frame)
+			c.expectFrame(seal.AlertFrame(seal.ChannelHub, tt.alert))
+			c.expectClose(websocket.StatusPolicyViolation, "Handshake failed")
+		})
 	}
 }
 
-func TestInvalidTokenAndLockout(t *testing.T) {
-	clk := newClock()
-	h := newHarness(t, func(o *Options) { o.Throttle = auth.NewThrottle(clk.Now) })
+// N frames before the hub confirm close the socket and never reach a
+// node.
+func TestNodeFrameBeforeHub(t *testing.T) {
+	hello := nodeFrame(seal.KindHello, 0, []byte{byte(seal.ModeDevice), 1, 2})
 
-	fail := func(token, reason string) {
-		t.Helper()
+	t.Run("first frame", func(t *testing.T) {
+		h := newHarness(t, nil)
 		c := h.dial(t, nil)
-		c.authWith(token)
-		c.expect(`{"type":"auth:failure","reason":"` + reason + `"}`)
-		c.expectClose(websocket.StatusNoStatusRcvd, "")
-	}
-	for range auth.FailuresBeforeLockout {
-		fail("wrong-token-0123456789", "Invalid token")
-	}
-	// Locked out: even the right token is refused, and not recorded.
-	fail(testToken, "Too many failed attempts. Try again in 30s.")
-	clk.Advance(10 * time.Second)
-	fail(testToken, "Too many failed attempts. Try again in 20s.")
+		c.writeFrame(hello)
+		c.expectClose(websocket.StatusPolicyViolation, "Protocol error")
+	})
 
-	clk.Advance(20 * time.Second)
-	c := h.dial(t, nil)
-	c.auth()
+	t.Run("between hello and confirm", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		psk, err := seal.HubPSK(testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := seal.NewHubInitiator(psk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.Close()
+		c.writeFrame(in.Hello())
+		c.writeFrame(hello)
+		if hd, _ := c.nextFrame(); hd.Kind != seal.KindReply {
+			t.Fatalf("got %s, want the reply", hd.Kind)
+		}
+		c.expectClose(websocket.StatusPolicyViolation, "Protocol error")
+		waitFor(t, "connection removal", func() bool { return h.srv.Conns().Count() == 0 })
+		select {
+		case id := <-h.node.opened:
+			t.Fatalf("node opened %d without a confirm", id)
+		default:
+		}
+		if got := h.node.handled(); len(got) != 0 {
+			t.Fatalf("node got %d frames", len(got))
+		}
+	})
+}
+
+// A wrong token fails the confirm with alert auth. Failures are not
+// counted per address, so the right token still signs in after many.
+func TestInvalidToken(t *testing.T) {
+	h := newHarness(t, nil)
+	for range 8 {
+		h.dial(t, nil).expectAlert("wrong-token-0123456789", seal.AlertAuth)
+	}
+	h.dial(t, nil).login()
+	if got := h.node.handled(); len(got) != 0 {
+		t.Fatalf("node got %d frames", len(got))
+	}
 }
 
 func TestAuthSuccess(t *testing.T) {
 	t.Run("payload and label", func(t *testing.T) {
 		h := newHarness(t, nil)
 		c := h.dial(t, header("User-Agent", chromeOnLinux))
-		c.authWith(testToken)
+		c.loginOnly(testToken)
 		c.expect(wantAuthSuccess)
 		c.expect(wantServerInfo)
 
@@ -194,7 +286,7 @@ func TestAuthSuccess(t *testing.T) {
 	t.Run("unknown agent gets the fallback label", func(t *testing.T) {
 		h := newHarness(t, nil)
 		c := h.dial(t, header("User-Agent", "curl/8.5.0"))
-		c.auth()
+		c.login()
 		if list := h.srv.Conns().Summary(); len(list) != 1 || list[0].Label != "A device" {
 			t.Fatalf("Summary = %+v", list)
 		}
@@ -203,7 +295,7 @@ func TestAuthSuccess(t *testing.T) {
 	t.Run("dictation feature", func(t *testing.T) {
 		h := newHarness(t, func(o *Options) { o.DictationAvailable = func() bool { return true } })
 		c := h.dial(t, nil)
-		c.authWith(testToken)
+		c.loginOnly(testToken)
 		c.expect(strings.TrimSuffix(wantAuthSuccess, `]}`) + `,"dictation"]}`)
 		c.expect(wantServerInfo)
 	})
@@ -212,89 +304,119 @@ func TestAuthSuccess(t *testing.T) {
 		h := newHarness(t, nil)
 		h.node.openErr = errors.New("no tmux")
 		c := h.dial(t, nil)
-		c.auth()
+		c.login()
 		c.expectClose(websocket.StatusInternalError, "Internal error")
 	})
 }
 
 func TestRateLimit(t *testing.T) {
-	clk := newClock()
-	h := newHarness(t, func(o *Options) {
-		o.Now = clk.Now
-		o.RateLimit = 2
+	t.Run("during the handshake a flood closes", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.RateLimit = 1 })
+		c := h.dial(t, nil)
+		// The hello passes, the confirm is the second frame.
+		err := c.loginWith(testToken)
+		var ce websocket.CloseError
+		if !errors.As(err, &ce) || ce.Code != websocket.StatusPolicyViolation || ce.Reason != "Too many messages" {
+			t.Fatalf("login = %v, want close 1008 Too many messages", err)
+		}
 	})
-	c := h.dial(t, nil)
 
-	// Before auth every frame counts, and a limited auth does not count
-	// as the first message.
-	c.sendRaw("nonsense")
-	c.expectError(CodeInvalidMessage, "message is not a JSON object")
-	c.sendRaw("nonsense")
-	c.expectError(CodeInvalidMessage, "message is not a JSON object")
-	c.authWith(testToken)
-	c.expectError(CodeRateLimited, "Too many messages")
+	t.Run("after login", func(t *testing.T) {
+		clk := newClock()
+		var waits atomic.Int32
+		h := newHarness(t, func(o *Options) {
+			o.Now = clk.Now
+			o.RateLimit = 3
+			o.Wait = func(d time.Duration) {
+				waits.Add(1)
+				clk.Advance(d)
+			}
+		})
+		c := h.dial(t, nil)
+		// Hello and confirm are the first two frames of the window.
+		c.login()
+		receive(t, "node open", h.node.opened)
+		c.ping(1)
+		c.expect(pong(1))
+		// An H message is opened, so the sequence holds, then dropped.
+		c.ping(2)
+		c.expectError(CodeRateLimited, "Too many messages")
 
-	clk.Advance(time.Second)
-	c.auth()
-	c.ping(1)
-	c.expect(pong(1))
-	c.ping(2)
-	c.expectError(CodeRateLimited, "Too many messages")
+		// The window is fixed. A new one starts a second later and the
+		// connection is still open.
+		clk.Advance(999 * time.Millisecond)
+		c.ping(3)
+		c.expectError(CodeRateLimited, "Too many messages")
+		clk.Advance(time.Millisecond)
+		c.ping(4)
+		c.expect(pong(4))
 
-	// The window is fixed. A new one starts a second later and the
-	// connection is still open.
-	clk.Advance(999 * time.Millisecond)
-	c.ping(3)
-	c.expectError(CodeRateLimited, "Too many messages")
-	clk.Advance(time.Millisecond)
-	c.ping(4)
-	c.expect(pong(4))
+		// An N frame cannot be dropped without breaking the sequence the
+		// node expects. One past the limit is held until the next window,
+		// then forwarded. The socket stays open.
+		c.writeFrame(nodeFrame(seal.KindHello, 0, []byte{1}))
+		c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, 16)))
+		c.writeFrame(nodeFrame(seal.KindData, 1, make([]byte, 16)))
+		waitFor(t, "held frame delivery", func() bool { return len(h.node.handled()) == 3 })
+		if got := waits.Load(); got != 1 {
+			t.Fatalf("reader waited %d times, want 1", got)
+		}
+		c.ping(5)
+		c.expect(pong(5))
+	})
+
+	t.Run("a held frame closes if the window does not move", func(t *testing.T) {
+		clk := newClock()
+		h := newHarness(t, func(o *Options) {
+			o.Now = clk.Now
+			o.RateLimit = 3
+			o.Wait = func(time.Duration) {}
+		})
+		c := h.dial(t, nil)
+		c.login()
+		receive(t, "node open", h.node.opened)
+		c.writeFrame(nodeFrame(seal.KindHello, 0, []byte{1}))
+		c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, 16)))
+		c.expectClose(websocket.StatusPolicyViolation, "Too many messages")
+	})
 }
 
-func TestRouting(t *testing.T) {
+// H carries hub messages only. The hub answers ping and dictation and
+// refuses everything else without passing it on.
+func TestHubChannel(t *testing.T) {
 	h := newHarness(t, nil)
 	c := h.dial(t, nil)
-
-	// Unknown types fail decode, as they failed the relay's schema. Before
-	// auth they do not stop the auth timer and leave the socket open.
-	c.sendRaw(`{"type":"device:approve","requestId":"r1","approve":true}`)
-	c.expectError(CodeInvalidMessage, `unknown message type: "device:approve"`)
-	c.auth()
+	c.login()
+	receive(t, "node open", h.node.opened)
 
 	// One client for every step, so these are not subtests.
 	c.ping(42.5)
 	c.expect(pong(42.5))
 
-	c.authWith(testToken)
-	c.expectError(CodeAlreadyAuthenticated, "This connection is already authenticated.")
-
-	// Dropped types are not in the registry.
-	c.sendRaw(`{"type":"device:approve","requestId":"r1","approve":true}`)
+	// Dropped types are not in the registry. auth is one of them now.
+	c.sendHubRaw(`{"type":"auth","token":"` + testToken + `"}`)
+	c.expectError(CodeInvalidMessage, `unknown message type: "auth"`)
+	c.sendHubRaw(`{"type":"device:approve","requestId":"r1","approve":true}`)
 	c.expectError(CodeInvalidMessage, `unknown message type: "device:approve"`)
-	c.sendRaw(`{"type":"pair:offer"}`)
-	c.expectError(CodeInvalidMessage, `unknown message type: "pair:offer"`)
 
 	raw := `{"type":"session:kill"}`
 	_, err := client.Decode([]byte(raw))
 	if err == nil {
 		t.Fatal("decode accepted a session:kill without name")
 	}
-	c.sendRaw(raw)
+	c.sendHubRaw(raw)
 	c.expectError(CodeInvalidMessage, err.Error())
 
+	// A node message on H never reaches the node.
 	c.send(map[string]string{"type": "session:list"})
-	c.expectError(CodeHandlerError, "tmux is not running")
+	c.expectError(CodeWrongChannel, "Node messages travel sealed on the node channel")
 
-	// Hub replies and node messages keep the order of the requests.
+	// Replies keep the order of the requests.
 	c.ping(1)
 	c.send(map[string]string{"type": "session:kill", "name": "work"})
-	c.send(map[string]string{"type": "session:list"})
-	c.authWith(testToken)
 	c.ping(2)
 	c.expect(pong(1))
-	c.expect(`{"type":"session:killed","name":"work"}`)
-	c.expectError(CodeHandlerError, "tmux is not running")
-	c.expectError(CodeAlreadyAuthenticated, "This connection is already authenticated.")
+	c.expectError(CodeWrongChannel, "Node messages travel sealed on the node channel")
 	c.expect(pong(2))
 
 	// Dictation without a speech service answers as the relay did.
@@ -309,25 +431,417 @@ func TestRouting(t *testing.T) {
 	c.ping(5)
 	c.expect(pong(5))
 
-	got := h.node.handledTypes()
-	want := []string{"session:list", "session:kill", "session:list"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("node handled %v, want %v", got, want)
+	if got := h.node.handled(); len(got) != 0 {
+		t.Fatalf("node got %d frames from H", len(got))
+	}
+}
+
+// A socket without a machine, such as machine=hub, carries H only.
+func TestHubSocket(t *testing.T) {
+	h := newHarness(t, func(o *Options) {
+		o.Node = nil
+		o.Resolve = func(id string) (Target, error) {
+			if id != "hub" {
+				return Target{}, errors.New("unexpected machine " + id)
+			}
+			return Target{Info: server.ServerInfo{Type: "server:info", Platform: "linux"}, Features: []string{}}, nil
+		}
+	})
+	c := dialURL(t, h.url+"?machine=hub", nil)
+	c.loginOnly(testToken)
+	c.read()
+	c.expect(`{"type":"server:info","hostname":"","platform":"linux","uptime":1234.5}`)
+	c.send(map[string]string{"type": "session:list"})
+	c.expectError(CodeMachineRequired, "Select a machine")
+	c.ping(1)
+	c.expect(pong(1))
+	c.writeFrame(nodeFrame(seal.KindHello, 0, []byte{byte(seal.ModeDevice)}))
+	c.expectClose(websocket.StatusPolicyViolation, "Protocol error")
+}
+
+// The hub copies N frames both ways byte for byte and in order, behind and
+// before its own H messages.
+func TestNodeFrameForwarding(t *testing.T) {
+	h := newHarness(t, nil)
+	c := h.dial(t, nil)
+	c.login()
+	id := receive(t, "node open", h.node.opened)
+
+	in := [][]byte{
+		nodeFrame(seal.KindHello, 0, []byte{byte(seal.ModeDevice), 1, 2, 3}),
+		nodeFrame(seal.KindData, 0, bytes.Repeat([]byte{0xA5}, 16)),
+		nodeFrame(seal.KindData, 1, bytes.Repeat([]byte("x"), 4096)),
+	}
+	for _, f := range in {
+		c.writeFrame(f)
+	}
+	for i, want := range in {
+		if got := receive(t, "node frame", h.node.got); !bytes.Equal(got, want) {
+			t.Fatalf("node frame %d differs", i)
+		}
+	}
+
+	sink := h.node.sink(t, id)
+	ctx, cancel := ctxLimit()
+	defer cancel()
+	out := [][]byte{
+		nodeFrame(seal.KindReply, 0, []byte{byte(seal.ModeDevice), 9}),
+		nodeFrame(seal.KindData, 0, bytes.Repeat([]byte{0x5A}, 40)),
+		seal.AlertFrame(seal.ChannelNode, seal.AlertUnknownDevice),
+	}
+	for _, f := range out {
+		if err := sink.SendFrame(ctx, f); err != nil {
+			t.Fatalf("SendFrame: %v", err)
+		}
+	}
+	for _, f := range out {
+		c.expectFrame(f)
+	}
+
+	// A node never speaks on H, and a broken frame never goes out.
+	if err := sink.SendFrame(ctx, seal.AlertFrame(seal.ChannelHub, seal.AlertAuth)); !errors.Is(err, errNotNodeFrame) {
+		t.Fatalf("SendFrame on H = %v, want errNotNodeFrame", err)
+	}
+	if err := sink.SendFrame(ctx, []byte{seal.Version, 1}); err == nil {
+		t.Fatal("SendFrame took a short frame")
+	}
+
+	// Node frames and hub replies share one queue.
+	last := nodeFrame(seal.KindData, 1, []byte("0123456789abcdef"))
+	if err := sink.SendFrame(ctx, last); err != nil {
+		t.Fatal(err)
+	}
+	c.ping(7)
+	c.expectFrame(last)
+	c.expect(pong(7))
+}
+
+// An endpoint that closes its sink drops the socket after the frames it
+// sent before.
+func TestSinkCloseDropsSocket(t *testing.T) {
+	h := newHarness(t, nil)
+	c := h.dial(t, nil)
+	c.login()
+	id := receive(t, "node open", h.node.opened)
+	sink := h.node.sink(t, id)
+	ctx, cancel := ctxLimit()
+	defer cancel()
+	last := nodeFrame(seal.KindData, 5, []byte(`{"type":"pair:done"}0123456789`))
+	if err := sink.SendFrame(ctx, last); err != nil {
+		t.Fatal(err)
+	}
+	sink.Close()
+	c.expectFrame(last)
+	c.expectClose(websocket.StatusTryAgainLater, "Machine connection ended")
+	if got := receive(t, "node close", h.node.closed); got != id {
+		t.Fatalf("node closed %d, want %d", got, id)
+	}
+	waitFor(t, "connection removal", func() bool { return h.srv.Conns().Count() == 0 })
+}
+
+// A failed HandleSealed means the channel is broken, so the socket closes.
+func TestHandleSealedErrorCloses(t *testing.T) {
+	h := newHarness(t, nil)
+	h.node.setHandle(func(context.Context, node.ConnID, []byte) error { return errors.New("bad sequence") })
+	c := h.dial(t, nil)
+	c.login()
+	receive(t, "node open", h.node.opened)
+	c.writeFrame(nodeFrame(seal.KindData, 3, make([]byte, 16)))
+	c.expectClose(websocket.StatusTryAgainLater, "Machine connection ended")
+}
+
+// Broadcasts, replies and node frames come from many goroutines. Sealing
+// in the single writer keeps sequence order equal to wire order, so the
+// browser opens every H frame.
+func TestConcurrentSendOrder(t *testing.T) {
+	h := newHarness(t, nil)
+	a := h.dial(t, nil)
+	a.login()
+	id := receive(t, "node open", h.node.opened)
+	b := h.dial(t, nil)
+	b.login()
+	receive(t, "node open", h.node.opened)
+
+	const senders, each, nodeFrames = 8, 50, 100
+	type tally struct {
+		settings map[int][]int
+		pongs    int
+		node     int
+		err      error
+	}
+	read := func(c *wsClient, wantH, wantN int) <-chan tally {
+		done := make(chan tally, 1)
+		go func() {
+			res := tally{settings: map[int][]int{}}
+			defer func() { done <- res }()
+			for res.node < wantN || res.pongs+countAll(res.settings) < wantH {
+				frame, err := c.ReadFrame(context.Background())
+				if err != nil {
+					res.err = err
+					return
+				}
+				hd, _, err := seal.ParseFrame(frame)
+				if err != nil {
+					res.err = err
+					return
+				}
+				if hd.Channel == seal.ChannelNode {
+					res.node++
+					continue
+				}
+				plaintext, err := c.OpenHub(frame)
+				if err != nil {
+					res.err = err
+					return
+				}
+				var msg struct {
+					Type string `json:"type"`
+					ETag string `json:"etag"`
+				}
+				if err := json.Unmarshal(plaintext, &msg); err != nil {
+					res.err = err
+					return
+				}
+				switch msg.Type {
+				case "pong":
+					res.pongs++
+				case "settings:changed":
+					var s, n int
+					if _, err := fmt.Sscanf(msg.ETag, "s%d-%d", &s, &n); err != nil {
+						res.err = err
+						return
+					}
+					res.settings[s] = append(res.settings[s], n)
+				}
+			}
+		}()
+		return done
+	}
+	const pings = 20
+	doneA := read(a, senders*each+pings, nodeFrames)
+	doneB := read(b, senders*each, 0)
+
+	var wg sync.WaitGroup
+	for s := range senders {
+		wg.Go(func() {
+			for n := range each {
+				msg := &server.SettingsChanged{Type: "settings:changed", Name: "settings", ETag: fmt.Sprintf("s%d-%d", s, n)}
+				h.srv.Conns().Broadcast(msg, nil)
+			}
+		})
+	}
+	sink := h.node.sink(t, id)
+	wg.Go(func() {
+		for n := range nodeFrames {
+			if err := sink.SendFrame(context.Background(), nodeFrame(seal.KindData, uint64(n), make([]byte, 24))); err != nil {
+				t.Errorf("SendFrame: %v", err)
+				return
+			}
+		}
+	})
+	for i := range pings {
+		a.ping(float64(i))
+	}
+	wg.Wait()
+
+	for name, done := range map[string]<-chan tally{"a": doneA, "b": doneB} {
+		res := receive(t, "reads of "+name, done)
+		if res.err != nil {
+			t.Fatalf("%s: %v", name, res.err)
+		}
+		for s := range senders {
+			got := res.settings[s]
+			if len(got) != each {
+				t.Fatalf("%s: sender %d delivered %d messages, want %d", name, s, len(got), each)
+			}
+			for n, v := range got {
+				if v != n {
+					t.Fatalf("%s: sender %d out of order: %v", name, s, got)
+				}
+			}
+		}
+	}
+}
+
+func countAll(m map[int][]int) int {
+	n := 0
+	for _, v := range m {
+		n += len(v)
+	}
+	return n
+}
+
+// A full device handshake runs through the hub to a real node responder.
+// The hub never holds N keys, so it can only copy frames.
+func TestDeviceHandshakeThroughHub(t *testing.T) {
+	nodeKey, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	devKey, err := seal.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := newEchoNode(nodeKey, devKey.PublicKey())
+	h := newHarness(t, func(o *Options) { o.Node = ep })
+
+	t.Run("paired device", func(t *testing.T) {
+		c := h.dial(t, nil)
+		c.login()
+		ctx, cancel := ctxLimit()
+		defer cancel()
+		if err := c.OpenNode(ctx, devKey, nodeKey.PublicKey()); err != nil {
+			t.Fatal(err)
+		}
+		type got struct {
+			ch  seal.Channel
+			msg string
+			err error
+		}
+		msgs := make(chan got, 8)
+		go func() {
+			for {
+				ch, msg, err := c.Read(context.Background())
+				msgs <- got{ch, string(msg), err}
+				if err != nil {
+					return
+				}
+			}
+		}()
+		receive(t, "node keys", c.NodeReady())
+		if err := c.Send(ctx, seal.ChannelNode, []byte(`{"type":"session:list"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if g := receive(t, "echo", msgs); g.err != nil || g.ch != seal.ChannelNode || g.msg != `{"type":"session:list"}` {
+			t.Fatalf("got %+v, want the echo on N", g)
+		}
+		c.ping(3)
+		if g := receive(t, "pong", msgs); g.err != nil || g.ch != seal.ChannelHub || g.msg != pong(3) {
+			t.Fatalf("got %+v, want the pong on H", g)
+		}
+	})
+
+	t.Run("unknown device", func(t *testing.T) {
+		other, err := seal.GenerateKey()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := h.dial(t, nil)
+		c.login()
+		ctx, cancel := ctxLimit()
+		defer cancel()
+		if err := c.OpenNode(ctx, other, nodeKey.PublicKey()); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = c.Read(ctx)
+		var pa *seal.PeerAlert
+		if !errors.As(err, &pa) || pa.Channel != seal.ChannelNode || pa.Alert != seal.AlertUnknownDevice {
+			t.Fatalf("Read = %v, want alert unknown-device on N", err)
+		}
+		c.expectClose(websocket.StatusTryAgainLater, "Machine connection ended")
+	})
+}
+
+// echoNode is a sealed endpoint with a real device responder. It echoes
+// every plaintext back on N.
+type echoNode struct {
+	key    *seal.PrivateKey
+	device *seal.PublicKey
+
+	mu    sync.Mutex
+	conns map[node.ConnID]*echoConn
+}
+
+type echoConn struct {
+	out  node.FrameSink
+	resp *seal.Responder
+	sess *seal.Session
+}
+
+func newEchoNode(key *seal.PrivateKey, device *seal.PublicKey) *echoNode {
+	return &echoNode{key: key, device: device, conns: map[node.ConnID]*echoConn{}}
+}
+
+func (n *echoNode) OpenSealed(_ context.Context, id node.ConnID, out node.FrameSink) error {
+	n.mu.Lock()
+	n.conns[id] = &echoConn{out: out}
+	n.mu.Unlock()
+	return nil
+}
+
+func (n *echoNode) HandleSealed(ctx context.Context, id node.ConnID, frame []byte) error {
+	n.mu.Lock()
+	c := n.conns[id]
+	n.mu.Unlock()
+	if c == nil {
+		return errors.New("not open")
+	}
+	switch {
+	case c.sess == nil && c.resp == nil:
+		r, err := seal.NewNodeResponder(seal.NodeConfig{
+			Key:     n.key,
+			Devices: 1,
+			LookupDevice: func(id string) (*seal.PublicKey, bool) {
+				return n.device, id == n.device.DeviceID()
+			},
+		})
+		if err != nil {
+			return err
+		}
+		reply, err := r.ReadHello(frame)
+		if err != nil {
+			r.Close()
+			alert, _ := seal.AlertFor(err)
+			_ = c.out.SendFrame(ctx, seal.AlertFrame(seal.ChannelNode, alert))
+			c.out.Close()
+			return nil
+		}
+		c.resp = r
+		return c.out.SendFrame(ctx, reply)
+	case c.sess == nil:
+		_, s, err := c.resp.ReadConfirm(frame)
+		c.resp.Close()
+		c.resp = nil
+		if err != nil {
+			c.out.Close()
+			return err
+		}
+		c.sess = s
+		return nil
+	}
+	plaintext, err := c.sess.Open(frame)
+	if err != nil {
+		return err
+	}
+	return c.sess.SealTo(plaintext, func(f []byte) error { return c.out.SendFrame(ctx, f) })
+}
+
+func (n *echoNode) CloseSealed(id node.ConnID) {
+	n.mu.Lock()
+	c := n.conns[id]
+	delete(n.conns, id)
+	n.mu.Unlock()
+	if c == nil {
+		return
+	}
+	if c.resp != nil {
+		c.resp.Close()
+	}
+	if c.sess != nil {
+		c.sess.Close()
 	}
 }
 
 func TestFrameLimit(t *testing.T) {
-	// framed pads a ping to exactly n bytes. Unknown keys are ignored.
-	framed := func(n int) string {
-		head, tail := `{"type":"ping","timestamp":7,"pad":"`, `"}`
-		return head + strings.Repeat("x", n-len(head)-len(tail)) + tail
-	}
 	h := newHarness(t, nil)
 	c := h.dial(t, nil)
-	c.auth()
-	c.sendRaw(framed(MaxFrame))
-	c.expect(pong(7))
-	c.sendRaw(framed(MaxFrame + 1))
+	c.login()
+	receive(t, "node open", h.node.opened)
+	c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, MaxFrame-seal.HeaderSize)))
+	if got := receive(t, "node frame", h.node.got); len(got) != MaxFrame {
+		t.Fatalf("node got %d bytes, want %d", len(got), MaxFrame)
+	}
+	c.writeFrame(nodeFrame(seal.KindData, 1, make([]byte, MaxFrame-seal.HeaderSize+1)))
 	ce := readClose(t, c)
 	if ce.Code != websocket.StatusMessageTooBig {
 		t.Fatalf("closed with %d %q, want 1009", ce.Code, ce.Reason)
@@ -338,10 +852,10 @@ func TestFrameLimit(t *testing.T) {
 // readClose reads until the close and returns it.
 func readClose(t *testing.T, c *wsClient) websocket.CloseError {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
+	ctx, cancel := ctxLimit()
 	defer cancel()
 	for {
-		_, _, err := c.c.Read(ctx)
+		_, _, err := c.Conn.Read(ctx)
 		if err == nil {
 			continue
 		}
@@ -353,38 +867,196 @@ func readClose(t *testing.T, c *wsClient) websocket.CloseError {
 	}
 }
 
+// The connection cap is one total. It does not key on the address.
 func TestCaps(t *testing.T) {
-	tests := []struct {
-		name            string
-		maxConns, perIP int
-		first, second   http.Header
-		reason          string
-	}{
-		{"per address", 0, 1, nil, nil, "Too many connections from your address"},
-		{
-			"global", 1, 0,
-			header("X-Forwarded-For", "192.0.2.1"), header("X-Forwarded-For", "192.0.2.2"),
-			"Server at capacity",
-		},
+	h := newHarness(t, func(o *Options) { o.MaxConns = 1 })
+	first := h.dial(t, nil)
+	first.login()
+	// Admission is refused before the upgrade.
+	h.dialStatus(t, header("X-Forwarded-For", "192.0.2.2"), http.StatusServiceUnavailable, "Server at capacity")
+	if n := h.srv.handshakes.Waiting(); n != 0 {
+		t.Fatalf("Waiting = %d, want the refused request to hold no slot", n)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := newHarness(t, func(o *Options) {
-				o.MaxConns = tt.maxConns
-				o.MaxConnsPerAddr = tt.perIP
-			})
-			first := h.dial(t, tt.first)
-			first.auth()
-			// The upgrade succeeds. Admission is refused with a close.
-			second := h.dial(t, tt.second)
-			second.expectClose(websocket.StatusTryAgainLater, tt.reason)
-			if n := h.srv.Conns().Count(); n != 1 {
-				t.Fatalf("Count = %d, want 1", n)
-			}
-			first.ping(1)
-			first.expect(pong(1))
-		})
+	if n := h.srv.Conns().Count(); n != 1 {
+		t.Fatalf("Count = %d, want 1", n)
 	}
+	first.ping(1)
+	first.expect(pong(1))
+}
+
+// Sockets that wait in the hub handshake are capped in total, whatever
+// their address. One more gets HTTP 503 before the upgrade and is never
+// registered. A socket gives its slot back when it signs in, fails, times
+// out or leaves.
+func TestHandshakeCap(t *testing.T) {
+	waiting := func(t *testing.T, h *harness, n int) {
+		t.Helper()
+		waitFor(t, fmt.Sprintf("%d sockets in handshake", n), func() bool { return h.srv.handshakes.Waiting() == n })
+	}
+	t.Run("slots come back", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.MaxHandshakes = 2 })
+		first := h.dial(t, nil)
+		second := h.dial(t, nil)
+		waiting(t, h, 2)
+		h.dialStatus(t, header("X-Forwarded-For", "192.0.2.7"), http.StatusServiceUnavailable, reasonHandshakesFull)
+		if n := h.srv.Conns().Count(); n != 2 {
+			t.Fatalf("Count = %d, want the refused socket unregistered", n)
+		}
+		first.login()
+		waiting(t, h, 1)
+		second.Close()
+		waiting(t, h, 0)
+		h.dial(t, nil).expectAlert("wrong-token-0123456789", seal.AlertAuth)
+		waiting(t, h, 0)
+	})
+	t.Run("timeout", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.AuthTimeout = 100 * time.Millisecond })
+		h.dial(t, nil).expectClose(websocket.StatusPolicyViolation, reasonAuthTimeout)
+		waiting(t, h, 0)
+	})
+	t.Run("total", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.MaxHandshakes = 1 })
+		first := h.dial(t, header("X-Forwarded-For", "192.0.2.1"))
+		waiting(t, h, 1)
+		h.dialStatus(t, header("X-Forwarded-For", "192.0.2.2"), http.StatusServiceUnavailable, reasonHandshakesFull)
+		first.login()
+		waiting(t, h, 0)
+		h.dial(t, header("X-Forwarded-For", "192.0.2.2")).login()
+	})
+}
+
+// A socket that fails before it signs in gives back its handshake slot and
+// its registry slot before its close handshake. A peer that never answers
+// the close holds neither, and its handler ends within CloseGrace instead
+// of the library's 5 s.
+func TestPreAuthFailureFreesSlots(t *testing.T) {
+	short := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeHub), 1, 2, 3)
+	slotsFree := func(h *harness) bool {
+		return h.srv.handshakes.Waiting() == 0 && h.srv.Conns().Count() == 0
+	}
+	// ended waits until every slot is back and the handler has returned,
+	// and checks it took less than the library's close wait.
+	ended := func(t *testing.T, h *harness, start time.Time) {
+		t.Helper()
+		waitFor(t, "slots and handler", func() bool { return slotsFree(h) && len(h.srv.openSockets()) == 0 })
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("socket ended after %v, want CloseGrace", d)
+		}
+	}
+
+	t.Run("slots before the close", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.CloseGrace = 3 * time.Second })
+		c := h.dial(t, nil)
+		c.writeFrame(short)
+		waitFor(t, "slots", func() bool { return slotsFree(h) })
+		// The close handshake still waits for the peer.
+		if n := len(h.srv.openSockets()); n != 1 {
+			t.Fatalf("open sockets = %d, want the close still running", n)
+		}
+		c.expectFrame(seal.AlertFrame(seal.ChannelHub, seal.AlertHandshake))
+		c.expectClose(websocket.StatusPolicyViolation, reasonHandshake)
+		waitFor(t, "handler", func() bool { return len(h.srv.openSockets()) == 0 })
+	})
+	t.Run("refused hello", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		start := time.Now()
+		// The client never reads again, so it never answers the close.
+		c.writeFrame(short)
+		ended(t, h, start)
+	})
+	t.Run("wrong token", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		start := time.Now()
+		var pa *seal.PeerAlert
+		if err := c.loginWith("wrong-token-0123456789"); !errors.As(err, &pa) || pa.Alert != seal.AlertAuth {
+			t.Fatalf("login = %v, want alert auth", err)
+		}
+		ended(t, h, start)
+	})
+	t.Run("auth timeout", func(t *testing.T) {
+		h := newHarness(t, func(o *Options) { o.AuthTimeout = 100 * time.Millisecond })
+		start := time.Now()
+		h.dial(t, nil)
+		ended(t, h, start)
+	})
+	t.Run("peer leaves", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		start := time.Now()
+		c.Close()
+		ended(t, h, start)
+	})
+}
+
+// Until the hub confirm verifies, an inbound frame is at most a hub hello
+// plus a small margin. One byte more closes with 1009 and gives back both
+// slots. The confirm raises the limit to MaxFrame, see TestFrameLimit.
+func TestHandshakeFrameLimit(t *testing.T) {
+	initiator := func(t *testing.T) *seal.Initiator {
+		t.Helper()
+		psk, err := seal.HubPSK(testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := seal.NewHubInitiator(psk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(in.Close)
+		return in
+	}
+	// hello is a hub mode hello frame of size bytes, too long to parse.
+	hello := func(size int) []byte {
+		f := append(seal.Header{Channel: seal.ChannelHub, Kind: seal.KindHello}.Append(nil), byte(seal.ModeHub))
+		return append(f, make([]byte, size-len(f))...)
+	}
+	tooBig := func(t *testing.T, h *harness, c *wsClient) {
+		t.Helper()
+		if ce := readClose(t, c); ce.Code != websocket.StatusMessageTooBig {
+			t.Fatalf("closed with %d %q, want 1009", ce.Code, ce.Reason)
+		}
+		waitFor(t, "slots", func() bool { return h.srv.handshakes.Waiting() == 0 && h.srv.Conns().Count() == 0 })
+	}
+
+	if n := len(initiator(t).Hello()); n != hubHelloFrame {
+		t.Fatalf("hub hello is %d bytes, hubHelloFrame %d", n, hubHelloFrame)
+	}
+	t.Run("at the limit", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.writeFrame(hello(maxHandshakeFrame))
+		// Read whole and refused for its size by the handshake.
+		c.expectFrame(seal.AlertFrame(seal.ChannelHub, seal.AlertHandshake))
+		c.expectClose(websocket.StatusPolicyViolation, reasonHandshake)
+	})
+	t.Run("over the limit", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.writeFrame(hello(maxHandshakeFrame + 1))
+		tooBig(t, h, c)
+	})
+	t.Run("over the limit before the confirm", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.writeFrame(initiator(t).Hello())
+		if hd, _ := c.nextFrame(); hd.Kind != seal.KindReply {
+			t.Fatalf("got %s, want the reply", hd.Kind)
+		}
+		c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, maxHandshakeFrame+1-seal.HeaderSize)))
+		tooBig(t, h, c)
+	})
+	t.Run("raised after the confirm", func(t *testing.T) {
+		h := newHarness(t, nil)
+		c := h.dial(t, nil)
+		c.login()
+		receive(t, "node open", h.node.opened)
+		c.writeFrame(nodeFrame(seal.KindData, 0, make([]byte, maxHandshakeFrame+1-seal.HeaderSize)))
+		if got := receive(t, "node frame", h.node.got); len(got) != maxHandshakeFrame+1 {
+			t.Fatalf("node got %d bytes, want %d", len(got), maxHandshakeFrame+1)
+		}
+	})
 }
 
 func TestIdleReaper(t *testing.T) {
@@ -393,7 +1065,7 @@ func TestIdleReaper(t *testing.T) {
 		o.IdleSweep = 10 * time.Millisecond
 	})
 	c := h.dial(t, nil)
-	c.auth()
+	c.login()
 	c.expectClose(websocket.StatusNormalClosure, "Idle timeout")
 	waitFor(t, "connection removal", func() bool { return h.srv.Conns().Count() == 0 })
 }
@@ -404,11 +1076,11 @@ func TestLiveness(t *testing.T) {
 
 	// This one reads, so its pings get pongs.
 	alive := h.dial(t, nil)
-	alive.auth()
+	alive.login()
 	msgs, _ := alive.pump()
 	// This one never reads again, so no pong ever comes back.
 	silent := h.dial(t, nil)
-	silent.auth()
+	silent.login()
 
 	waitFor(t, "the silent socket to be dropped", func() bool { return h.srv.Conns().Count() == 1 })
 	// Time passing is the point here: several ticks with pongs.
@@ -425,17 +1097,17 @@ func TestLiveness(t *testing.T) {
 func TestShutdown(t *testing.T) {
 	h := newHarness(t, nil)
 	reader := h.dial(t, nil)
-	reader.auth()
+	reader.login()
 	_, errs := reader.pump()
 	// Never reads, so it never answers the close. The grace period ends
 	// it.
 	silent := h.dial(t, nil)
-	silent.auth()
-	// Never authenticates. Shutdown closes it all the same.
+	silent.login()
+	// Never logs in. Shutdown closes it all the same.
 	h.dial(t, nil)
 
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
+	ctx, cancel := ctxLimit()
 	defer cancel()
 	if err := h.srv.Shutdown(ctx); err != nil {
 		t.Fatalf("Shutdown: %v", err)
@@ -457,22 +1129,22 @@ func TestShutdown(t *testing.T) {
 func TestNodeLifecycle(t *testing.T) {
 	h := newHarness(t, nil)
 
-	// No node calls for a socket that never authenticates.
+	// No node calls for a socket that never logs in.
 	c := h.dial(t, nil)
-	c.c.Close(websocket.StatusNormalClosure, "")
+	c.Conn.Close(websocket.StatusNormalClosure, "")
 	waitFor(t, "connection removal", func() bool { return h.srv.Conns().Count() == 0 })
 	select {
 	case id := <-h.node.opened:
-		t.Fatalf("node opened %d without auth", id)
+		t.Fatalf("node opened %d without login", id)
 	case id := <-h.node.closed:
-		t.Fatalf("node closed %d without auth", id)
+		t.Fatalf("node closed %d without login", id)
 	default:
 	}
 
 	c = h.dial(t, nil)
-	c.auth()
+	c.login()
 	id := receive(t, "node open", h.node.opened)
-	c.c.Close(websocket.StatusNormalClosure, "")
+	c.Conn.Close(websocket.StatusNormalClosure, "")
 	if got := receive(t, "node close", h.node.closed); got != id {
 		t.Fatalf("node closed %d, want %d", got, id)
 	}
@@ -487,9 +1159,9 @@ func TestRemoteNodeLifecycle(t *testing.T) {
 		h, n := remoteHarness(t)
 		for range 3 {
 			c := h.dial(t, nil)
-			c.authRemote()
+			c.loginRemote()
 			id := receive(t, "node open", n.opened)
-			c.c.Close(websocket.StatusNormalClosure, "")
+			c.Conn.Close(websocket.StatusNormalClosure, "")
 			if got := receive(t, "node close", n.closed); got != id {
 				t.Fatalf("node closed %d, want %d", got, id)
 			}
@@ -500,10 +1172,10 @@ func TestRemoteNodeLifecycle(t *testing.T) {
 	t.Run("browser drops", func(t *testing.T) {
 		h, n := remoteHarness(t)
 		c := h.dial(t, nil)
-		c.authRemote()
+		c.loginRemote()
 		receive(t, "node open", n.opened)
 		// No close handshake, as when a tab is killed.
-		c.c.CloseNow()
+		c.Conn.CloseNow()
 		receive(t, "node close", n.closed)
 		waitFor(t, "connection removal", func() bool { return h.srv.Conns().Count() == 0 })
 	})
@@ -511,7 +1183,7 @@ func TestRemoteNodeLifecycle(t *testing.T) {
 	t.Run("machine link ends", func(t *testing.T) {
 		h, n := remoteHarness(t)
 		c := h.dial(t, nil)
-		c.authRemote()
+		c.loginRemote()
 		id := receive(t, "node open", n.opened)
 		n.end(id)
 		c.expectClose(websocket.StatusTryAgainLater, "Machine connection ended")
@@ -522,7 +1194,7 @@ func TestRemoteNodeLifecycle(t *testing.T) {
 	t.Run("shutdown", func(t *testing.T) {
 		h, n := remoteHarness(t)
 		c := h.dial(t, nil)
-		c.authRemote()
+		c.loginRemote()
 		receive(t, "node open", n.opened)
 		_, errs := c.pump()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -572,17 +1244,17 @@ func TestResolvedTargetUptime(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newHarness(t, resolveTo(tt.info))
 			c := h.dial(t, nil)
-			c.authWith(testToken)
+			c.loginOnly(testToken)
 			c.read()
 			c.expect(tt.want)
 		})
 	}
 }
 
-// A machine that does not resolve fails the socket as a bad token does.
-// It used to stay authenticated until its close landed: the access log
-// and registry listeners saw a connect, and dictation and node messages
-// sent before the close were still routed.
+// A machine that does not resolve fails the socket after the confirm. It
+// used to stay authenticated until its close landed: the access log and
+// registry listeners saw a connect, and dictation and node messages sent
+// before the close were still routed.
 func TestUnresolvedMachine(t *testing.T) {
 	dialed := make(chan struct{}, 1)
 	bridge := dictation.New(dictation.Options{
@@ -597,8 +1269,8 @@ func TestUnresolvedMachine(t *testing.T) {
 			return nil, errors.New("no speech service")
 		},
 	})
-	// The harness node stays set, so a routed node message shows up in
-	// its record.
+	// The harness node stays set, so a routed node frame shows up in its
+	// record.
 	h := newHarness(t, func(o *Options) {
 		o.Resolve = func(string) (Target, error) { return Target{}, errors.New("machine offline or not found") }
 		o.Dictation = bridge
@@ -618,11 +1290,11 @@ func TestUnresolvedMachine(t *testing.T) {
 		k = socks[0]
 		return true
 	})
-	// Sent right behind auth, as a browser with queued messages does. The
-	// hub reads them before its close goes out.
-	c.authWith(testToken)
+	// Sent right behind the confirm, as a browser with queued messages
+	// does. The hub reads them before its close goes out.
+	c.loginOnly(testToken)
 	c.send(map[string]string{"type": "dictation:start", "id": "d1"})
-	c.send(map[string]string{"type": "session:list"})
+	c.writeFrame(nodeFrame(seal.KindHello, 0, []byte{byte(seal.ModeDevice)}))
 	c.expectError("MACHINE_OFFLINE", "Machine offline or unavailable")
 	if ph := k.getPhase(); ph != phaseFailed {
 		t.Errorf("phase %d after a failed resolve, want %d", ph, phaseFailed)
@@ -637,8 +1309,8 @@ func TestUnresolvedMachine(t *testing.T) {
 	if made {
 		t.Error("dictation:start made a session after a failed resolve")
 	}
-	if got := h.node.handledTypes(); len(got) != 0 {
-		t.Errorf("node handled %v after a failed resolve", got)
+	if got := h.node.handled(); len(got) != 0 {
+		t.Errorf("node got %d frames after a failed resolve", len(got))
 	}
 	select {
 	case <-dialed:
@@ -666,17 +1338,14 @@ func TestAccessLog(t *testing.T) {
 	unsubscribe := h.srv.Conns().OnChanged(func() { changed <- struct{}{} })
 	defer unsubscribe()
 
-	// A failed auth writes nothing.
-	bad := h.dial(t, nil)
-	bad.authWith("wrong-token-0123456789")
-	bad.expect(`{"type":"auth:failure","reason":"Invalid token"}`)
-	bad.expectClose(websocket.StatusNoStatusRcvd, "")
+	// A failed login writes nothing.
+	h.dial(t, nil).expectAlert("wrong-token-0123456789", seal.AlertAuth)
 
 	c := h.dial(t, header("User-Agent", chromeOnLinux))
-	c.auth()
+	c.login()
 	receive(t, "auth change", changed)
 	clk.Advance(2500 * time.Millisecond)
-	c.c.Close(websocket.StatusNormalClosure, "")
+	c.Conn.Close(websocket.StatusNormalClosure, "")
 	// Removal fires after the disconnect line is written.
 	receive(t, "removal change", changed)
 
@@ -705,11 +1374,11 @@ func TestForwardedAddress(t *testing.T) {
 	t.Run("honoured from loopback", func(t *testing.T) {
 		h := newHarness(t, nil)
 		c := h.dial(t, header("X-Forwarded-For", "192.0.2.7, 10.0.0.1"))
-		c.auth()
+		c.login()
 		if list := h.srv.Conns().Summary(); len(list) != 1 || list[0].RemoteAddr != "192.0.2.7" {
 			t.Fatalf("Summary = %+v", list)
 		}
-		c.c.Close(websocket.StatusNormalClosure, "")
+		c.Conn.Close(websocket.StatusNormalClosure, "")
 		waitFor(t, "connection removal", func() bool { return h.srv.Conns().Count() == 0 })
 		events, err := accesslog.Read(h.logDir)
 		if err != nil || len(events) != 2 || events[0].Transport != accesslog.LAN {
@@ -734,7 +1403,7 @@ func TestForwardedAddress(t *testing.T) {
 		hs.Listener = ln
 		hs.Start()
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
+			ctx, cancel := ctxLimit()
 			defer cancel()
 			_ = srv.Shutdown(ctx)
 			hs.Close()
@@ -752,14 +1421,14 @@ func TestForwardedAddress(t *testing.T) {
 			{nil, "unknown"},
 		} {
 			c := dialURL(t, "ws://tmuxde"+Path, &websocket.DialOptions{HTTPClient: httpClient, HTTPHeader: tt.hdr})
-			c.authWith(testToken)
+			c.loginOnly(testToken)
 			c.read()
 			c.read()
 			list := srv.Conns().Summary()
 			if len(list) != 1 || list[0].RemoteAddr != tt.want {
 				t.Fatalf("Summary = %+v, want address %q", list, tt.want)
 			}
-			c.c.Close(websocket.StatusNormalClosure, "")
+			c.Conn.Close(websocket.StatusNormalClosure, "")
 			waitFor(t, "connection removal", func() bool { return srv.Conns().Count() == 0 })
 		}
 	})
@@ -777,7 +1446,7 @@ func TestNew(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	h := newHarness(t, nil)
 	c := h.dial(t, nil)
-	c.auth()
+	c.login()
 	id := receive(t, "node open", h.node.opened)
 	if !h.srv.Conns().Disconnect("conn-1") {
 		t.Fatal("Disconnect(conn-1) = false")

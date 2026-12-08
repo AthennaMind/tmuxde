@@ -3,7 +3,7 @@
 //
 // The ws layer drives it:
 //
-//	c, err := reg.Add(addr, ua, sink) // ErrServerFull or ErrAddressFull: close 1013
+//	c, err := reg.Add(addr, ua, sink) // ErrServerFull: close 1013
 //	c.SetCloser(closeSocket)           // must not block
 //	c.OnClose(func() { n.Close(node.ConnID(c.Seq())) })
 //	c.Touch()                          // every inbound frame
@@ -39,17 +39,7 @@ const (
 	// MaxConns is the default cap on open connections. Unauthenticated
 	// ones count too. Options.MaxConns overrides it.
 	MaxConns = 256
-	// MaxConnsPerAddr is the default cap on open connections from one
-	// remote address. The key is the raw address string. An IPv4 mapped
-	// IPv6 address is not folded into its IPv4 form.
-	// Options.MaxConnsPerAddr overrides it.
-	//
-	// One browser page holds a terminal socket plus an inventory socket
-	// per machine, and a reload keeps the old ones open for a moment. A
-	// cap of ten refused the second page of a three machine setup.
-	MaxConnsPerAddr = 32
-	// UnknownAddr stands in for an empty remote address. It is counted
-	// against the per address cap like any other address.
+	// UnknownAddr stands in for an empty remote address.
 	UnknownAddr = "unknown"
 	// FallbackLabel names an authenticated connection that has no label.
 	FallbackLabel = "A device"
@@ -65,10 +55,6 @@ var (
 	// ErrServerFull means the connection cap is reached. The ws layer
 	// closes with 1013 "Server at capacity".
 	ErrServerFull = errors.New("conns: server at capacity")
-	// ErrAddressFull means the address already has the per address cap
-	// of open connections. The ws layer closes with 1013 "Too many
-	// connections from your address".
-	ErrAddressFull = errors.New("conns: too many connections from address")
 	// ErrClosed means the connection was removed.
 	ErrClosed = errors.New("conns: connection closed")
 )
@@ -81,24 +67,19 @@ type Options struct {
 	Now func() time.Time
 	// MaxConns caps open connections. Zero or less means MaxConns.
 	MaxConns int
-	// MaxConnsPerAddr caps open connections from one address. Zero or
-	// less means MaxConnsPerAddr.
-	MaxConnsPerAddr int
 }
 
 // Registry holds the open connections of one server. It is safe for
 // concurrent use. It never holds its lock while it calls out to a send
 // function, closer, hook, listener, predicate or builder.
 type Registry struct {
-	log        *slog.Logger
-	now        func() time.Time
-	maxConns   int
-	maxPerAddr int
+	log      *slog.Logger
+	now      func() time.Time
+	maxConns int
 
 	mu        sync.Mutex
 	lastSeq   uint64
 	conns     map[string]*Conn
-	perAddr   map[string]int
 	lastSub   uint64
 	listeners []listener
 }
@@ -131,22 +112,18 @@ func New(opts Options) *Registry {
 	if opts.MaxConns <= 0 {
 		opts.MaxConns = MaxConns
 	}
-	if opts.MaxConnsPerAddr <= 0 {
-		opts.MaxConnsPerAddr = MaxConnsPerAddr
-	}
 	return &Registry{
-		log:        opts.Logger,
-		now:        opts.Now,
-		maxConns:   opts.MaxConns,
-		maxPerAddr: opts.MaxConnsPerAddr,
-		conns:      map[string]*Conn{},
-		perAddr:    map[string]int{},
+		log:      opts.Logger,
+		now:      opts.Now,
+		maxConns: opts.MaxConns,
+		conns:    map[string]*Conn{},
 	}
 }
 
 // Add registers a connection that has just been upgraded. It checks the
-// global cap first and the per address cap second, as the relay did. A
-// refused connection gets no id, so ids stay dense over admitted ones.
+// connection cap. There is no cap per address: an address says little
+// behind NAT or a proxy. A refused connection gets no id, so ids stay
+// dense over admitted ones.
 //
 // Ids are conn-1, conn-2 and so on, per registry, never reused. An empty
 // remoteAddr becomes UnknownAddr. send delivers server messages for this
@@ -167,10 +144,6 @@ func (r *Registry) Add(remoteAddr, userAgent string, send func(server.Message) e
 		r.mu.Unlock()
 		return nil, ErrServerFull
 	}
-	if r.perAddr[remoteAddr] >= r.maxPerAddr {
-		r.mu.Unlock()
-		return nil, ErrAddressFull
-	}
 	r.lastSeq++
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &Conn{
@@ -186,7 +159,6 @@ func (r *Registry) Add(remoteAddr, userAgent string, send func(server.Message) e
 		lastActivity: now,
 	}
 	r.conns[c.id] = c
-	r.perAddr[remoteAddr]++
 	r.mu.Unlock()
 
 	r.log.Debug("connection added", "conn", c.id, "remoteAddr", remoteAddr)
@@ -208,17 +180,6 @@ func (r *Registry) Count() int {
 	return len(r.conns)
 }
 
-// CountByAddr is the number of open connections from addr. An empty addr
-// means UnknownAddr.
-func (r *Registry) CountByAddr(addr string) int {
-	if addr == "" {
-		addr = UnknownAddr
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.perAddr[addr]
-}
-
 // All returns every open connection, authenticated or not, in id order.
 // The ws layer uses it to close everything on shutdown.
 func (r *Registry) All() []*Conn {
@@ -231,7 +192,7 @@ func (r *Registry) All() []*Conn {
 
 // Remove takes a connection out of the registry and reports whether it
 // was there. It marks the connection closing, cancels its context, drops
-// queued work that has not started, frees its address slot and then runs
+// queued work that has not started and then runs
 // the OnClose hooks in the order they were added. When the connection had
 // authenticated, OnChanged listeners fire last.
 //
@@ -247,11 +208,6 @@ func (r *Registry) Remove(id string) bool {
 		return false
 	}
 	delete(r.conns, id)
-	if n := r.perAddr[c.remoteAddr] - 1; n > 0 {
-		r.perAddr[c.remoteAddr] = n
-	} else {
-		delete(r.perAddr, c.remoteAddr)
-	}
 	r.mu.Unlock()
 
 	c.mu.Lock()

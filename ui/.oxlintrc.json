@@ -43,7 +43,7 @@
             "globals": [
               {
                 "name": "fetch",
-                "message": "Use the helpers in features/connection and features/files/fileUrl. A direct fetch needs an inline disable with its reason."
+                "message": "Use the helpers in features/files/fileUrl. A direct fetch needs an inline disable with its reason."
               }
             ],
             "checkGlobalObject": true

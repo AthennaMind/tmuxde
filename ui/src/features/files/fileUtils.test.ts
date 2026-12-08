@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getFileCategory, getFileViewMode, previewLimit } from "./fileUtils";
+import { fileMimeType, getFileCategory, getFileViewMode, previewLimit } from "./fileUtils";
 
 describe("file view modes", () => {
   it.each([
@@ -40,5 +40,17 @@ describe("file view modes", () => {
     expect(previewLimit("video")).toBe(0);
     expect(previewLimit("pdf")).toBe(0);
     expect(previewLimit("text")).toBe(0);
+  });
+});
+
+describe("file content types", () => {
+  it("names preview formats and nothing else", () => {
+    expect(fileMimeType("/a/clip.MP4")).toBe("video/mp4");
+    expect(fileMimeType("report.pdf")).toBe("application/pdf");
+    expect(fileMimeType("/x/icon.svg")).toBe("image/svg+xml");
+    expect(fileMimeType("/x/song.opus")).toBe("audio/ogg");
+    expect(fileMimeType("/x/.png")).toBe("application/octet-stream");
+    expect(fileMimeType("/x/notes.txt")).toBe("application/octet-stream");
+    expect(fileMimeType("/x/Makefile")).toBe("application/octet-stream");
   });
 });

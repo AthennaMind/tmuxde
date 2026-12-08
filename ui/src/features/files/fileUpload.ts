@@ -57,8 +57,8 @@ export function uploadReply(
       }
     });
     offMessage = client.onMessage((message) => {
-      if (message.type === "error" || message.type === "auth:failure") {
-        fail(new Error(message.type === "error" ? message.message : message.reason));
+      if (message.type === "error") {
+        fail(new Error(message.message));
       } else if (accepts(message)) {
         clean();
         resolve(message);

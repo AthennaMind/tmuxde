@@ -24,6 +24,7 @@ import { getRelayClient } from "@/features/connection/useWebsocket";
 import type { RelayClient } from "@/features/connection/wsClient";
 import { machineId } from "@/features/connection/machineContext";
 import { sendCommand } from "@/features/terminal/sendCommand";
+import { needsSaveSocket, onSaveSocket } from "./saveSocket";
 import { useConnectionStore } from "@/features/connection/connectionStore";
 
 /** How long after a save the editor ignores changes to its own file. */
@@ -81,6 +82,30 @@ function OpenFileEditor({ path }: { path: string }) {
   // Our own save also changes the file on disk. Its event is no news.
   const quietUntilRef = useRef(0);
 
+  // What waits for the save in flight, such as opening the file in vim.
+  const afterSaveRef = useRef<(() => void) | null>(null);
+
+  // The answer to a save, from the terminal socket or from a save socket.
+  // It touches refs and setters only, so a save socket may call it later.
+  const onWriteResult = useCallback(
+    (success: boolean, error?: string) => {
+      setIsSaving(false);
+      const written = savingRef.current;
+      savingRef.current = null;
+      const next = afterSaveRef.current;
+      afterSaveRef.current = null;
+      if (success) {
+        if (written !== null) setSavedContent(written);
+        quietUntilRef.current = Date.now() + SAVE_ECHO_MS;
+        useAlertStore.getState().push("success", "File saved");
+        next?.();
+      } else {
+        useAlertStore.getState().push("error", error ?? "Save failed");
+      }
+    },
+    [setIsSaving],
+  );
+
   // Relay messages about this file. The subscription below lives as long as
   // the file is open. As an effect event, each message still sees the edit
   // state of the latest render, not the one that subscribed.
@@ -110,16 +135,7 @@ function OpenFileEditor({ path }: { path: string }) {
       }
     }
     if (msg.type === "file:write:result" && msg.path === path) {
-      setIsSaving(false);
-      const written = savingRef.current;
-      savingRef.current = null;
-      if (msg.success) {
-        if (written !== null) setSavedContent(written);
-        quietUntilRef.current = Date.now() + SAVE_ECHO_MS;
-        useAlertStore.getState().push("success", "File saved");
-      } else {
-        useAlertStore.getState().push("error", msg.error ?? "Save failed");
-      }
+      onWriteResult(msg.success, msg.error);
     }
     // The watch is on the folder, and the server names files by their
     // real path. The name picks out this file. An editor that saves
@@ -188,8 +204,35 @@ function OpenFileEditor({ path }: { path: string }) {
     if (!client) return;
     setIsSaving(true);
     savingRef.current = currentContent;
-    client.send({ type: "file:write", path, content: currentContent });
-  }, [currentContent, isReadOnly, path, setIsSaving]);
+    if (!needsSaveSocket(currentContent)) {
+      client.send({ type: "file:write", path, content: currentContent });
+      return;
+    }
+    // A big save on the terminal socket would hold up typing behind it.
+    const content = currentContent;
+    onSaveSocket(
+      (own) =>
+        new Promise<{ success: boolean; error?: string }>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("Save timed out")), 30_000);
+          const done = (result: { success: boolean; error?: string }) => {
+            clearTimeout(timer);
+            resolve(result);
+          };
+          own.onMessage((msg) => {
+            if (msg.type === "file:write:result" && msg.path === path) done(msg);
+            else if (msg.type === "error") done({ success: false, error: msg.message });
+          });
+          own.onStatusChange((status) => {
+            if (status !== "connected") done({ success: false, error: "Connection lost" });
+          });
+          own.send({ type: "file:write", path, content });
+        }),
+    ).then(
+      (result) => onWriteResult(result.success, result.error),
+      (error: unknown) =>
+        onWriteResult(false, error instanceof Error ? error.message : "Save failed"),
+    );
+  }, [currentContent, isReadOnly, path, setIsSaving, onWriteResult]);
 
   // Keep unsaved edits visible during navigation or a machine change.
   useEffect(() => {
@@ -241,8 +284,13 @@ function OpenFileEditor({ path }: { path: string }) {
 
   const handleSendToTerminal = useCallback(() => {
     if (!activeSessionId) return;
-    if (!sendCommand(`vim ${path}`, { record: false })) return;
-    closeEditor();
+    const open = () => {
+      if (!sendCommand(`vim ${path}`, { record: false })) return;
+      closeEditor();
+    };
+    // A save in flight must land first, or vim opens the old text.
+    if (savingRef.current !== null) afterSaveRef.current = open;
+    else open();
   }, [path, activeSessionId, closeEditor]);
 
   // Keep the draft and file watch while the terminal has the screen.
