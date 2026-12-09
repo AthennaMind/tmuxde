@@ -4,6 +4,7 @@ import type { DocumentIssue } from "@/features/settings/settingsSchema";
 import type { CompiledScheme } from "@/features/theming/compileTheme";
 import { contrastReport } from "@/features/theming/contrastReport";
 import type { ThemeDraft } from "@/features/theming/themeDraft";
+import { scrollWithin } from "@/shared/scrollWithin";
 import { Badge, Disclosure } from "@/shared/ui/kit";
 import { BuilderPanelAdvanced } from "./BuilderPanelAdvanced";
 import { BuilderPanelContrast } from "./BuilderPanelContrast";
@@ -121,10 +122,8 @@ export function BuilderPanels({
         const target = row ?? root.querySelector<HTMLElement>(`#${sectionId(reveal.panel)}`);
         if (!target) return;
         const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-        target.scrollIntoView({
-          block: row ? "center" : "start",
-          behavior: still ? "auto" : "smooth",
-        });
+        // The control column only. On a phone the builder sits in a host that clips.
+        scrollWithin(target, row ? "center" : "start", still ? "auto" : "smooth");
         target
           .querySelector<HTMLElement>("button, input, [tabindex]")
           ?.focus({ preventScroll: true });
