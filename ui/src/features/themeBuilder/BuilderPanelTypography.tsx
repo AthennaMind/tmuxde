@@ -38,6 +38,7 @@ import {
   weightName,
 } from "./fontPicking";
 import { panelIssues } from "./panelModel";
+import { AUTO_START, unsetFont } from "./typographyDefaults";
 
 const SURFACES: readonly {
   surface: FontSurface;
@@ -55,14 +56,6 @@ const SURFACES: readonly {
   { surface: "code", label: "Code", font: "Code font", hint: "Files, diffs and the editor." },
   { surface: "terminal", label: "Terminal", font: "Terminal font", hint: "Terminal text." },
 ];
-
-/** Today's values, for a surface the theme and its parents leave unset. */
-const DEFAULTS = {
-  weight: { chrome: 400, sans: 400, code: 400, terminal: 400 },
-  size: { code: 12, terminal: 13 },
-  lineHeight: { code: 1.667, terminal: 1.15 },
-  letterSpacing: { chrome: 0, sans: -0.003, code: 0, terminal: 0 },
-} as const;
 
 /** Text settings a user can set, which then win over the theme on this device. */
 const SETTINGS: Readonly<
@@ -92,7 +85,8 @@ const CUSTOM_WINS = "Your own Text setting wins on this device.";
 /**
  * Typography per surface: the font, its weight, size, line height,
  * letter spacing, ligatures and OpenType features. Unset values come from
- * the parent theme, else today's look. Picking a font writes its features
+ * the parent theme, else what the app draws without one, see `unsetFont`.
+ * Picking a font writes its features
  * too, so another face's defaults never leak. A linked pair takes each
  * change on both sides.
  */
@@ -127,7 +121,8 @@ export function BuilderPanelTypography(props: PanelProps) {
   );
 }
 
-function SurfaceFonts({
+/** One surface's rows. Exported for tests, since the panel opens only Interface at first. */
+export function SurfaceFonts({
   theme,
   compiled,
   parent,
@@ -167,16 +162,14 @@ function SurfaceFonts({
     DEFAULT_FONT_STACKS[surface === "chrome" ? "code" : surface];
   const family = leadFamily(own.family) ?? leadFamily(shownFamily);
 
-  const weight = own.weight ?? from.weight ?? DEFAULTS.weight[surface];
-  const size =
-    surface === "code" || surface === "terminal"
-      ? (own.size ?? from.size ?? DEFAULTS.size[surface])
-      : null;
-  const lineHeight =
-    surface === "code" || surface === "terminal"
-      ? (own.lineHeight ?? from.lineHeight ?? DEFAULTS.lineHeight[surface])
-      : null;
-  const letterSpacing = own.letterSpacing ?? from.letterSpacing ?? DEFAULTS.letterSpacing[surface];
+  // What applies now: the theme's own value, else its parents', else what the app draws.
+  const unset = unsetFont(surface);
+  const weight = own.weight ?? from.weight ?? unset.weight;
+  const boldWeight = own.boldWeight ?? from.boldWeight ?? unset.boldWeight;
+  // Null is Auto: each view picks its own.
+  const size = own.size ?? from.size ?? unset.size;
+  const lineHeight = own.lineHeight ?? from.lineHeight ?? unset.lineHeight;
+  const letterSpacing = own.letterSpacing ?? from.letterSpacing ?? unset.letterSpacing;
 
   return (
     <div className="space-y-4">
@@ -213,16 +206,17 @@ function SurfaceFonts({
         <WeightRow
           label="Bold weight"
           value={own.boldWeight}
-          shown={own.boldWeight ?? from.boldWeight ?? 700}
+          shown={boldWeight}
           family={family}
           hint={note("boldWeight")}
           onChange={(value) => set("boldWeight", value)}
         />
       )}
-      {size !== null && (
+      {takes("size") && (
         <NumberRow
           label="Size"
-          value={size}
+          value={size ?? AUTO_START.size}
+          auto={size === null}
           own={own.size !== undefined}
           min={THEME_FONT_SIZE_MIN}
           max={THEME_FONT_SIZE_MAX}
@@ -230,24 +224,27 @@ function SurfaceFonts({
           format={(value) => `${value}px`}
           hint={note(
             "size",
-            own.size === undefined && surface === "terminal" && from.size === undefined
-              ? "Unset. Each device keeps its own size."
-              : undefined,
+            size === null
+              ? "Unset. Each view keeps its own size."
+              : own.size === undefined && surface === "terminal" && from.size === undefined
+                ? "Unset. Each device keeps its own size."
+                : undefined,
           )}
           onChange={(value) => set("size", value, true)}
           onReset={() => set("size", undefined)}
         />
       )}
-      {lineHeight !== null && (
+      {takes("lineHeight") && (
         <NumberRow
           label="Line height"
-          value={lineHeight}
+          value={lineHeight ?? AUTO_START.lineHeight}
+          auto={lineHeight === null}
           own={own.lineHeight !== undefined}
           min={THEME_LINE_HEIGHT_MIN}
           max={THEME_LINE_HEIGHT_MAX}
           step={0.01}
           format={(value) => value.toFixed(2)}
-          hint={note("lineHeight")}
+          hint={note("lineHeight", lineHeight === null ? "Auto lets each view pick." : undefined)}
           onChange={(value) => set("lineHeight", Math.round(value * 1000) / 1000, true)}
           onReset={() => set("lineHeight", undefined)}
         />
@@ -310,14 +307,18 @@ function WeightRow({
 }: {
   label: string;
   value: ThemeFontWeight | undefined;
-  shown: number;
+  /** The weight Inherit gives. Null while each element keeps its own. */
+  shown: ThemeFontWeight | null;
   family: string | null;
   hint?: string;
   onChange: (value: ThemeFontWeight | undefined) => void;
 }) {
   const choices = weightChoices(family);
   const options = [
-    { value: "inherit", label: `Inherit, ${weightName(shown as ThemeFontWeight)}` },
+    {
+      value: "inherit",
+      label: `Inherit, ${shown === null ? "as each element sets it" : `${weightName(shown)} ${shown}`}`,
+    },
     ...choices.map((choice) => ({
       value: String(choice.value),
       label: choice.native
@@ -345,6 +346,7 @@ function WeightRow({
 function NumberRow({
   label,
   value,
+  auto = false,
   own,
   min,
   max,
@@ -355,7 +357,10 @@ function NumberRow({
   onReset,
 }: {
   label: string;
+  /** Where the thumb sits: the value in effect, else where Auto starts. */
   value: number;
+  /** No single value applies. Shows Auto, and a first move starts at `value`. */
+  auto?: boolean;
   /** The theme sets it itself. */
   own: boolean;
   min: number;
@@ -374,7 +379,7 @@ function NumberRow({
         min={min}
         max={max}
         step={step}
-        format={format}
+        format={auto ? () => "Auto" : format}
         hint={hint}
         onValueChange={onChange}
         className="min-w-0 flex-1"
