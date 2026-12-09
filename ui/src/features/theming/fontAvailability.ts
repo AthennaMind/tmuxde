@@ -1,13 +1,15 @@
+import { isUploadedFamily, useUploadedFontsStore } from "@/features/fonts/uploadedFonts";
 import { parseFontFamily } from "./fontFamily";
 
 /**
  * Whether the fonts a theme names exist on this device.
  *
- * `document.fonts.check` answers for faces the page declares, such as the
- * bundled fonts. For any other name some browsers answer true even when no
- * such font is installed. So a name the page does not declare is also
- * measured: text set in it must differ in width from the generic fallbacks.
- * Nothing loads from the network. CSP blocks remote fonts anyway.
+ * A font uploaded on this device counts, as soon as the stored list is
+ * read. `document.fonts.check` answers for faces the page declares, such
+ * as the bundled fonts. For any other name some browsers answer true even
+ * when no such font is installed. So a name the page does not declare is
+ * also measured: text set in it must differ in width from the generic
+ * fallbacks. Nothing loads from the network. CSP blocks remote fonts anyway.
  */
 
 export interface FontListReport {
@@ -40,6 +42,8 @@ export function fontListReport(
 }
 
 const known = new Map<string, boolean>();
+/** The upload list the answers in `known` were found with. */
+let knownRevision = 0;
 const SAMPLE = "mmmmmmmmmmlli10OWQ@#";
 const FALLBACKS = ["monospace", "serif", "sans-serif"] as const;
 
@@ -64,7 +68,14 @@ function measured(family: string): boolean {
 
 /** True when the device can draw the font. True outside a browser. */
 export function isFontAvailable(family: string): boolean {
+  if (isUploadedFamily(family)) return true;
   if (typeof document === "undefined" || !document.fonts) return true;
+  // Uploads come and go, and the page declares their faces while they stay.
+  const revision = useUploadedFontsStore.getState().revision;
+  if (revision !== knownRevision) {
+    known.clear();
+    knownRevision = revision;
+  }
   const cached = known.get(family);
   if (cached !== undefined) return cached;
   let result: boolean;

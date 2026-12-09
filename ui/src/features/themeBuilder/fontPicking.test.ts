@@ -5,8 +5,6 @@ import {
   FEATURE_LIMIT,
   capFeatures,
   featureValue,
-  fontGroups,
-  leadFamily,
   pickFamily,
   setFamilyText,
   setFeature,
@@ -77,22 +75,6 @@ describe("families", () => {
     );
     expect(kept.fonts?.sans?.features).toEqual(["ss01"]);
     expect(setFamilyText(typed, "sans", "").fonts?.sans).toEqual({ features: [] });
-  });
-
-  it("reads the lead family of a list", () => {
-    expect(leadFamily('"Fira Code", monospace')).toBe("Fira Code");
-    expect(leadFamily("monospace")).toBeNull();
-    expect(leadFamily("url(x)")).toBeNull();
-    expect(leadFamily(undefined)).toBeNull();
-  });
-
-  it("lists mono faces only for code and sans first for reading text", () => {
-    expect(fontGroups("code").map((group) => group.kind)).toEqual(["mono"]);
-    expect(fontGroups("sans").map((group) => group.kind)).toEqual(["sans", "mono"]);
-    const found = fontGroups("chrome", "plex");
-    expect(found.flatMap((group) => group.fonts.map((font) => font.family))).toEqual(
-      expect.arrayContaining(["IBM Plex Mono", "IBM Plex Sans"]),
-    );
   });
 
   it("marks the weights a family draws itself", () => {

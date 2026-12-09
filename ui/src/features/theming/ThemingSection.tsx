@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Monitor, Moon, Plus, Sun } from "lucide-react";
 import type { ThemeScheme } from "@/protocol";
 import { Button, Callout, IssueList, SegmentedControl, Select } from "@/shared/ui/kit";
+import { FontsSection } from "@/features/fonts/FontsSection";
 import { DocumentImport } from "@/features/settings/DocumentImport";
 import { exportUserDocument } from "@/features/settings/settingsExport";
 import { THEMING_SECTION } from "@/features/settings/settingsReveal";
@@ -67,6 +68,8 @@ export function ThemingSection({ touch, visible, onEditTheme }: ThemingSectionPr
       <AppearanceSection library={library} visible={visible} onEditTheme={onEditTheme} />
       {visible && <DevicesThemeList library={library} />}
       <TextSection touch={touch} />
+      {/* After Text, whose font rows list these fonts under On this device. */}
+      <FontsSection />
       <MotionSection />
       <ThemeFilesSection onEditTheme={onEditTheme} />
     </div>

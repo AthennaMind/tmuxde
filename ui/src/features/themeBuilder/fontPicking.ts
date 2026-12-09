@@ -4,15 +4,7 @@ import {
   type ThemeEntry,
   type ThemeFontWeight,
 } from "@/protocol";
-import {
-  FONT_CATALOG,
-  fontByFamily,
-  fontStack,
-  type CatalogFont,
-  type FontKind,
-  type FontSurface,
-} from "@/shared/fontCatalog";
-import { parseFontFamily } from "@/features/theming/fontFamily";
+import { fontByFamily, fontStack, type FontSurface } from "@/shared/fontCatalog";
 import { withFont } from "@/features/theming/themeEditing";
 import {
   FONT_SURFACE_FIELDS,
@@ -21,7 +13,8 @@ import {
 } from "@/features/theming/typography";
 
 /**
- * Font choices of the builder's Typography panel, without React.
+ * Font choices of the builder's Typography panel, without React. The
+ * picker and its rows live in `features/fonts`, shared with Settings.
  *
  * Picking a family writes its features too: an empty list unless tags are
  * chosen, which compiles to `normal`. A surface has default features for
@@ -47,44 +40,6 @@ const WEIGHT_NAMES: Readonly<Record<ThemeFontWeight, string>> = {
 /** True when a surface has a `features` field. The terminal has none. */
 export function takesFeatures(surface: FontSurface): boolean {
   return FONT_SURFACE_FIELDS[surface].includes("features");
-}
-
-/** The first named family of a font list, or null for a list of generic families only or bad text. */
-export function leadFamily(list: string | undefined): string | null {
-  if (!list?.trim()) return null;
-  const parsed = parseFontFamily(list);
-  if (!parsed.ok) return null;
-  // Our CSS quotes names and leaves generic families bare.
-  const first = parsed.value.css.split(", ").find((part) => part.startsWith('"'));
-  return first ? first.slice(1, -1) : null;
-}
-
-export interface FontGroup {
-  kind: FontKind;
-  label: string;
-  fonts: CatalogFont[];
-}
-
-/**
- * Catalog families for one surface, by kind. Code and terminal list mono
- * faces only. Reading text lists sans first. The interface lists mono
- * first, since tmuxde draws its chrome in the code face.
- */
-export function fontGroups(surface: FontSurface, query = ""): FontGroup[] {
-  const needle = query.trim().toLowerCase();
-  const match = (font: CatalogFont) => !needle || font.family.toLowerCase().includes(needle);
-  const group = (kind: FontKind): FontGroup => ({
-    kind,
-    label: kind === "mono" ? "Monospace" : "Sans serif",
-    fonts: FONT_CATALOG.filter((font) => font.kind === kind && match(font)),
-  });
-  const kinds: FontKind[] =
-    surface === "code" || surface === "terminal"
-      ? ["mono"]
-      : surface === "sans"
-        ? ["sans", "mono"]
-        : ["mono", "sans"];
-  return kinds.map(group).filter((entry) => entry.fonts.length > 0);
 }
 
 /** Features in our form, one per tag, at most 16. Text that is not a feature is dropped. */

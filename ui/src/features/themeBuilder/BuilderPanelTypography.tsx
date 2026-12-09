@@ -27,13 +27,13 @@ import {
   TextInput,
   toast,
 } from "@/shared/ui/kit";
+import { FontPicker } from "@/features/fonts/FontPicker";
+import { leadFamily } from "@/features/fonts/fontChoices";
 import { PanelIssues, ResetValue, panelHint, type PanelProps } from "./BuilderPanelFields";
-import { FontPicker } from "./FontPicker";
 import {
   FEATURE_LIMIT,
   capFeatures,
   featureValue,
-  leadFamily,
   pickFamily,
   setFamilyText,
   setFeature,
@@ -179,13 +179,13 @@ function SurfaceFonts({
         value={own.family ?? ""}
         shown={shownFamily}
         issue={issueAt(issues, `fonts.${surface}.family`)}
-        onPick={(name) => {
-          const next = (current: ThemeEntry) => pickFamily(current, surface, name) ?? current;
-          edit(next);
+        onChange={(list, picked) => {
+          if (picked !== null) {
+            edit((current: ThemeEntry) => pickFamily(current, surface, picked) ?? current);
+          } else {
+            edit((current) => setFamilyText(current, surface, list), `font:${surface}:family`);
+          }
         }}
-        onText={(text) =>
-          edit((current) => setFamilyText(current, surface, text), `font:${surface}:family`)
-        }
       />
       {custom("family") && <p className={panelHint}>{CUSTOM_WINS}</p>}
       <WeightRow
