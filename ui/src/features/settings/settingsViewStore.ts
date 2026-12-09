@@ -1,13 +1,21 @@
 import { create } from "zustand";
 import type { ThemeDraft } from "@/features/theming/themeDraft";
+import type { BuilderTarget } from "@/features/themeBuilder/builderTypes";
+import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
+import { useUiStore } from "@/features/workspace/uiStore";
+import { isMobileViewport } from "@/shared/mobileQuery";
 
 /**
- * Which part of Settings shows: the General or Theming tab, and the theme
- * editor inside Theming.
+ * Which part of Settings shows: the General or Theming tab, and on a phone
+ * the theme builder in place of the page.
  *
  * The tab is kept in localStorage, so closing and reopening Settings on
- * this device returns to it. Desktop and the phone share it. The editor
- * target lives for the page only. The editor keeps its own draft.
+ * this device returns to it. Desktop and the phone share it.
+ *
+ * Every entry point opens the theme builder through `openThemeBuilder`.
+ * Desktop shows it as a main tab, the phone as a full height view in
+ * Settings. The target waits here until the builder store takes it, so
+ * this file never loads the builder.
  */
 
 export const SETTINGS_TABS = ["general", "theming"] as const;
@@ -16,20 +24,19 @@ export type SettingsTabId = (typeof SETTINGS_TABS)[number];
 /** localStorage key of the open tab. */
 export const SETTINGS_TAB_KEY = "tmuxde-settings-tab";
 
-/** The theme the editor opens. Null means the active theme of the scheme on screen. */
-export interface ThemeEditorTarget {
-  themeId: string | null;
-  /**
-   * A new theme to open as an unsaved draft, such as one made from imported
-   * terminal colors. The editor takes it once, see `dropThemeEditorDraft`.
-   */
-  draft?: ThemeDraft;
+/** A target for the builder store to open. Null resumes what is open. */
+export interface BuilderRequest {
+  target: BuilderTarget | null;
+  /** Grows with every request. */
+  seq: number;
 }
 
 interface SettingsViewState {
   tab: SettingsTabId;
-  /** The editor sub view of the Theming tab, or null for the tab itself. */
-  themeEditor: ThemeEditorTarget | null;
+  /** The phone shows the theme builder in place of the Settings page. */
+  builder: boolean;
+  /** The next target of the builder, until the builder store takes it. */
+  builderRequest: BuilderRequest | null;
 }
 
 function isSettingsTab(value: unknown): value is SettingsTabId {
@@ -58,7 +65,8 @@ function writeTab(tab: SettingsTabId): void {
 
 export const useSettingsViewStore = create<SettingsViewState>()(() => ({
   tab: readTab(),
-  themeEditor: null,
+  builder: false,
+  builderRequest: null,
 }));
 
 /** Show a Settings tab and remember it on this device. */
@@ -68,33 +76,48 @@ export function showSettingsTab(tab: SettingsTabId): void {
   if (useSettingsViewStore.getState().tab !== tab) useSettingsViewStore.setState({ tab });
 }
 
+let requests = 0;
+
 /**
- * Open the theme editor in the Theming tab. A built in theme opens as a
- * user copy that extends it. A user theme opens as itself. Null opens the
- * active theme of the scheme on screen.
+ * Open the theme builder on `target`, or on what it holds for null. A
+ * desktop opens its main tab. A phone opens Settings, Theming and the
+ * builder view over it.
+ */
+export function openThemeBuilder(target: BuilderTarget | null = null): void {
+  if (isMobileViewport()) {
+    showSettingsTab("theming");
+    useSettingsViewStore.setState({ builder: true });
+    useUiStore.getState().setMobileTab("settings");
+  } else {
+    useMainTabsStore.getState().openThemeBuilder();
+  }
+  // After the view, so a loaded builder store labels the new tab.
+  requests += 1;
+  useSettingsViewStore.setState({ builderRequest: { target, seq: requests } });
+}
+
+/** The waiting builder target, removed so it opens once. */
+export function takeBuilderRequest(): BuilderRequest | null {
+  const request = useSettingsViewStore.getState().builderRequest;
+  if (request) useSettingsViewStore.setState({ builderRequest: null });
+  return request;
+}
+
+/** Back from the phone's builder view to the Theming tab. The builder keeps its drafts. */
+export function closeThemeBuilderView(): void {
+  if (useSettingsViewStore.getState().builder) useSettingsViewStore.setState({ builder: false });
+}
+
+/**
+ * Open the theme builder on a theme. A built in theme opens as a user copy
+ * that extends it. A user theme opens as itself. Null opens the active
+ * theme of the scheme on screen. A draft opens as a new unsaved theme, such
+ * as one from imported terminal colors.
  */
 export function openThemeEditor(themeId: string | null, draft?: ThemeDraft): void {
-  showSettingsTab("theming");
-  useSettingsViewStore.setState({ themeEditor: draft ? { themeId, draft } : { themeId } });
-}
-
-/**
- * Forget the draft the editor opened with, once it has it. A later mount,
- * such as after a trip to General, then finds the draft the editor stored
- * for the page, with the changes made since.
- */
-export function dropThemeEditorDraft(): void {
-  const target = useSettingsViewStore.getState().themeEditor;
-  if (target?.draft) useSettingsViewStore.setState({ themeEditor: { themeId: target.themeId } });
-}
-
-/** Back from the editor to the Theming tab. */
-export function closeThemeEditor(): void {
-  if (useSettingsViewStore.getState().themeEditor !== null) {
-    useSettingsViewStore.setState({ themeEditor: null });
-  }
+  openThemeBuilder(draft ? { kind: "import", draft } : { kind: "theme", themeId });
 }
 
 export function resetSettingsViewForTests(): void {
-  useSettingsViewStore.setState({ tab: readTab(), themeEditor: null }, true);
+  useSettingsViewStore.setState({ tab: readTab(), builder: false, builderRequest: null }, true);
 }

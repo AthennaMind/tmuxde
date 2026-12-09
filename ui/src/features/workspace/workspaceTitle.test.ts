@@ -26,6 +26,8 @@ describe("workspaceTitle", () => {
   it.each([
     [{ id: "settings", kind: "settings" }, "TmuxDE | Settings"],
     [{ id: "overview", kind: "overview" }, "TmuxDE | Overview"],
+    [{ id: "themeBuilder", kind: "themeBuilder" }, "TmuxDE | Theme builder"],
+    [{ id: "themeBuilder", kind: "themeBuilder", name: "Ocean" }, "TmuxDE | Ocean | Theme builder"],
     [
       { ...origin, id: "graph", kind: "graph", contextPath: "/repo/project/" },
       "TmuxDE | Graph | project",

@@ -63,6 +63,8 @@ export const COMMAND_INFO = {
   "theme.system": { title: "System theme", group: "appearance" },
   "theme.selectColorTheme": { title: "Select color theme", group: "appearance", toggle: true },
   "theme.customize": { title: "Customize color theme", group: "appearance", toggle: true },
+  "theme.new": { title: "New color theme", group: "appearance", toggle: true },
+  "theme.openBuilder": { title: "Open theme builder", group: "appearance", toggle: true },
 } as const satisfies Record<string, CommandInfo>;
 
 export type CommandId = keyof typeof COMMAND_INFO;

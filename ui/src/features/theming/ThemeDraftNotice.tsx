@@ -1,37 +1,31 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
+import { openThemeBuilder } from "@/features/settings/settingsViewStore";
+import { hasUnsavedWork } from "@/features/themeBuilder/builderSession";
+import { useThemeBuilderStore } from "@/features/themeBuilder/themeBuilderStore";
 import { Button, Callout, ConfirmDialog } from "@/shared/ui/kit";
-import { updatedLabel } from "./themeChoices";
-import {
-  adoptStoredDraft,
-  clearStoredDraft,
-  getStoredDraft,
-  subscribeStoredDraft,
-} from "./themeDraft";
-
-function noDraft() {
-  return null;
-}
+import { useThemingStore } from "./themingStore";
 
 /**
- * A theme draft left unsaved, such as before a reload, with a way back
- * into the editor and a way to drop it.
+ * Unsaved work in the theme builder, such as after a reload or after the
+ * builder closed, with a way back into it and a way to drop it.
  */
-export function ThemeDraftNotice({ onOpen }: { onOpen: (themeId: string | null) => void }) {
-  const stored = useSyncExternalStore(subscribeStoredDraft, getStoredDraft, noDraft);
+export function ThemeDraftNotice() {
+  const drafts = useThemeBuilderStore((s) => s.drafts);
+  const active = useThemeBuilderStore((s) => s.active);
+  const linked = useThemeBuilderStore((s) => s.linked);
+  const themes = useThemingStore((s) => s.themes);
   const [confirming, setConfirming] = useState(false);
-  if (!stored) return null;
-  const name = stored.draft.theme.name.trim() || "a theme";
+  if (!hasUnsavedWork({ drafts, active, linked }, themes)) return null;
+  const name = drafts[active]?.theme.name.trim() || "a theme";
 
   return (
     <>
       <Callout tone="info">
         <div className="space-y-2">
-          <p>
-            Unsaved changes to {name} are waiting. {updatedLabel(stored.updatedAt)}.
-          </p>
+          <p>Unsaved changes to {name} are waiting in the theme builder.</p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => onOpen(adoptStoredDraft(stored))}>
-              Open in editor
+            <Button size="sm" onClick={() => openThemeBuilder()}>
+              Open in builder
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
               Drop changes
@@ -46,7 +40,7 @@ export function ThemeDraftNotice({ onOpen }: { onOpen: (themeId: string | null) 
         description={`Your unsaved changes to ${name} are gone for good.`}
         confirmLabel="Drop changes"
         tone="danger"
-        onConfirm={clearStoredDraft}
+        onConfirm={() => useThemeBuilderStore.getState().closeSession()}
       />
     </>
   );

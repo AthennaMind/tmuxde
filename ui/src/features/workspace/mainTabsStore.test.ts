@@ -6,6 +6,7 @@ import {
   OVERVIEW_TAB,
   SETTINGS_TAB,
   TERMINAL_TAB,
+  THEME_BUILDER_TAB,
   commitTabId,
   graphTabId,
   isMachineTab,
@@ -407,6 +408,34 @@ describe("main tabs", () => {
     expect(ids.at(-1)).toBe(commitTabId(HASH, "/repo"));
   });
 
+  it("opens the theme builder once, keeps its label and belongs to no machine", () => {
+    setMachineId("beta");
+    const tabs = useMainTabsStore.getState();
+    tabs.nameThemeBuilder("Ocean", true);
+    // No tab yet, so nothing to label.
+    expect(useMainTabsStore.getState().tabs).toEqual([]);
+    tabs.openThemeBuilder();
+    tabs.nameThemeBuilder("Ocean", true);
+    tabs.openFile(file("/a.ts"));
+    tabs.openThemeBuilder();
+    const s = useMainTabsStore.getState();
+    expect(s.active).toBe(THEME_BUILDER_TAB);
+    expect(s.tabs.map((t) => t.id)).toEqual([THEME_BUILDER_TAB, "beta:file:/a.ts"]);
+    expect(s.tabs[0]).toEqual({
+      kind: "themeBuilder",
+      id: THEME_BUILDER_TAB,
+      name: "Ocean",
+      unsaved: true,
+    });
+    expect(isMachineTab(s.tabs[0]!)).toBe(false);
+    tabs.nameThemeBuilder("Ocean", false);
+    expect(useMainTabsStore.getState().tabs[0]).toEqual({
+      kind: "themeBuilder",
+      id: THEME_BUILDER_TAB,
+      name: "Ocean",
+    });
+  });
+
   it("drops a graph only when nothing else can go", () => {
     const tabs = useMainTabsStore.getState();
     for (let i = 0; i < 13; i++) tabs.openGraph({ paneId: "%1", contextPath: `/r${i}` });
@@ -428,6 +457,24 @@ describe("restoreTabs", () => {
     });
     expect(restored.tabs.map((t) => t.id)).toEqual(["file:/a.ts", SETTINGS_TAB]);
     expect(restored.active).toBe("file:/a.ts");
+  });
+
+  it("keeps the theme builder with a label it can show", () => {
+    const restored = restoreTabs({
+      tabs: [
+        { kind: "themeBuilder", id: THEME_BUILDER_TAB, name: "Ocean", unsaved: true, extra: 1 },
+        { kind: "themeBuilder", id: "themeBuilder:2" },
+      ],
+      active: THEME_BUILDER_TAB,
+    });
+    expect(restored.tabs).toEqual([
+      { kind: "themeBuilder", id: THEME_BUILDER_TAB, name: "Ocean", unsaved: true },
+    ]);
+    expect(restored.active).toBe(THEME_BUILDER_TAB);
+    const long = restoreTabs({
+      tabs: [{ kind: "themeBuilder", id: THEME_BUILDER_TAB, name: "x".repeat(65), unsaved: "yes" }],
+    });
+    expect(long.tabs).toEqual([{ kind: "themeBuilder", id: THEME_BUILDER_TAB }]);
   });
 
   it("keeps the overview and drops one with another id", () => {

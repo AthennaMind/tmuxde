@@ -164,6 +164,13 @@ function describeTab(
         icon: <LayoutGrid />,
         keywords: ["sessions", "windows", "panes"],
       };
+    case "themeBuilder":
+      return {
+        label: tab.name || "Theme builder",
+        detail: tab.name ? "Theme builder" : undefined,
+        icon: <Palette />,
+        keywords: ["theme", "colors", "builder"],
+      };
     case "commit":
       return {
         label: tab.subject || tab.hash.slice(0, 7),
@@ -981,10 +988,26 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
     {
       id: "theme:customize",
       label: "Customize color theme",
-      keywords: ["appearance", "colors", "theme editor", "edit theme"],
+      keywords: ["appearance", "colors", "theme builder", "theme editor", "edit theme"],
       icon: <Paintbrush />,
       shortcut: hint("theme.customize"),
       run: invoke("theme.customize"),
+    },
+    {
+      id: "theme:new",
+      label: "New color theme",
+      keywords: ["appearance", "colors", "theme builder", "create theme", "make theme"],
+      icon: <Plus />,
+      shortcut: hint("theme.new"),
+      run: invoke("theme.new"),
+    },
+    {
+      id: "theme:builder",
+      label: "Open theme builder",
+      keywords: ["appearance", "colors", "theme editor", "palette", "unsaved theme"],
+      icon: <Palette />,
+      shortcut: hint("theme.openBuilder"),
+      run: invoke("theme.openBuilder"),
     },
     ...(fontSize < maxFont
       ? [

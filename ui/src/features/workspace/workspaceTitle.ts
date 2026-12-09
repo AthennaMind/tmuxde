@@ -45,5 +45,7 @@ export function workspaceTitle({
       return title("Settings");
     case "overview":
       return title("Overview");
+    case "themeBuilder":
+      return title(tab.name || "Theme builder", tab.name ? "Theme builder" : undefined);
   }
 }

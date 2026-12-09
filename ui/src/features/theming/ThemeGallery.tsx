@@ -20,7 +20,7 @@ export interface ThemeGalleryProps {
   onChange: (id: string) => void;
   /**
    * Customize on the chosen built in card, Edit on a user theme card. Gets
-   * the theme id. The editor makes a user copy of a built in theme.
+   * the theme id. The theme builder makes a user copy of a built in theme.
    */
   onEditTheme: (themeId: string) => void;
   /** Shared radio name of the row. */

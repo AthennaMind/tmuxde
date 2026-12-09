@@ -1,15 +1,12 @@
 import { useRef, useState } from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Plus, Sun } from "lucide-react";
 import type { ThemeScheme } from "@/protocol";
 import { Button, Callout, IssueList, SegmentedControl, Select } from "@/shared/ui/kit";
 import { DocumentImport } from "@/features/settings/DocumentImport";
 import { exportUserDocument } from "@/features/settings/settingsExport";
-import {
-  THEME_EDITOR_SECTION,
-  THEMING_SECTION,
-  revealSettingsSection,
-} from "@/features/settings/settingsReveal";
+import { THEMING_SECTION } from "@/features/settings/settingsReveal";
 import { useSettingsStore } from "@/features/settings/settingsStore";
+import { openThemeBuilder } from "@/features/settings/settingsViewStore";
 import { DeviceHint, SettingsRow, SettingsSection } from "@/features/settings/SettingsRows";
 import { TextSection } from "@/features/settings/TextSection";
 import type { ReduceMotion } from "@/theme/reduceMotion";
@@ -35,10 +32,10 @@ export interface ThemingSectionProps {
    */
   visible: boolean;
   /**
-   * Customize on the chosen built in card and Edit on a user theme card.
-   * Gets the theme id. Null means the active theme of the scheme on screen.
-   * A draft opens as a new unsaved theme, such as one from imported
-   * terminal colors.
+   * Customize on the chosen built in card and Edit on a user theme card
+   * open the theme builder. Gets the theme id. Null means the active theme
+   * of the scheme on screen. A draft opens as a new unsaved theme, such as
+   * one from imported terminal colors.
    */
   onEditTheme: (themeId: string | null, draft?: ThemeDraft) => void;
 }
@@ -65,7 +62,7 @@ export function ThemingSection({ touch, visible, onEditTheme }: ThemingSectionPr
       tabIndex={-1}
       className="scroll-mt-6 space-y-8 outline-none"
     >
-      <ThemeDraftNotice onOpen={onEditTheme} />
+      <ThemeDraftNotice />
       <ThemesFileProblems />
       <AppearanceSection library={library} visible={visible} onEditTheme={onEditTheme} />
       {visible && <DevicesThemeList library={library} />}
@@ -111,7 +108,14 @@ function AppearanceSection({
   const schemes: ThemeScheme[] = theme === "system" ? ["dark", "light"] : [resolvedTheme];
 
   return (
-    <SettingsSection title="Appearance">
+    <SettingsSection
+      title="Appearance"
+      action={
+        <Button size="sm" icon={Plus} onClick={() => openThemeBuilder({ kind: "new" })}>
+          New theme
+        </Button>
+      }
+    >
       <SettingsRow
         label="Mode"
         hint={<DeviceHint>System follows your device.</DeviceHint>}
@@ -269,7 +273,7 @@ function MotionSection() {
 /**
  * Import and export of themes. Same flow and checks as Settings files on
  * General. Terminal colors from another app become a new theme that opens
- * in the editor, unsaved.
+ * in the theme builder, unsaved.
  */
 function ThemeFilesSection({
   onEditTheme,
@@ -288,8 +292,6 @@ function ThemeFilesSection({
     });
     setImporting(false);
     onEditTheme(draft.theme.extends ?? null, draft);
-    // This section goes away with the dialog, so focus moves to the editor.
-    revealSettingsSection(THEME_EDITOR_SECTION);
   };
 
   return (
@@ -314,7 +316,7 @@ function ThemeFilesSection({
         </SettingsRow>
         <SettingsRow
           label="Terminal colors"
-          hint="Make a theme from a Windows Terminal, iTerm2 or base16 color scheme. It opens in the editor, and Save keeps it."
+          hint="Make a theme from a Windows Terminal, iTerm2 or base16 color scheme. It opens in the theme builder, and Save keeps it."
           textLabel
         >
           {() => (
@@ -329,8 +331,8 @@ function ThemeFilesSection({
         onOpenChange={setImporting}
         finalFocus={importRef}
         title="Import terminal colors"
-        description="A new theme gets these terminal colors. It opens in the editor, unsaved."
-        confirmLabel="Open in editor"
+        description="A new theme gets these terminal colors. It opens in the theme builder, unsaved."
+        confirmLabel="Open in builder"
         offerTint
         onImport={openImported}
       />

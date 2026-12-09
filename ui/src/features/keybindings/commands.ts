@@ -9,12 +9,8 @@ import {
   togglePalettePicker,
   usePaletteStore,
 } from "@/features/palette/paletteStore";
-import {
-  THEME_EDITOR_SECTION,
-  THEMING_SECTION,
-  revealSettingsSection,
-} from "@/features/settings/settingsReveal";
-import { openThemeEditor } from "@/features/settings/settingsViewStore";
+import { THEMING_SECTION, revealSettingsSection } from "@/features/settings/settingsReveal";
+import { openThemeBuilder } from "@/features/settings/settingsViewStore";
 import { useShortcutsDialog } from "@/features/palette/shortcutsDialogStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { applyFontZoom, fontZoomSurface } from "@/features/terminal/fontZoom";
@@ -207,14 +203,12 @@ const BEHAVIOUR: Record<CommandId, Behaviour> = {
       togglePalettePicker("colorTheme");
     },
   },
-  // The editor on the active theme. A built in theme opens as a user copy.
-  "theme.customize": {
-    run: () => {
-      openThemeEditor(null);
-      openSettings();
-      revealSettingsSection(THEME_EDITOR_SECTION);
-    },
-  },
+  // The builder on the active theme. A built in theme opens as a user copy.
+  "theme.customize": { run: () => openThemeBuilder({ kind: "theme", themeId: null }) },
+  // A blank theme. Scheme and start point are picked in the builder.
+  "theme.new": { run: () => openThemeBuilder({ kind: "new" }) },
+  // The builder as it was left, or the active theme when nothing is open.
+  "theme.openBuilder": { run: () => openThemeBuilder() },
 };
 
 const COMMANDS = new Map<string, Command>(

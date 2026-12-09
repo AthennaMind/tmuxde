@@ -31,7 +31,8 @@ import { useSessionStore } from "@/features/session/sessionStore";
 import { useFileStore } from "@/features/files/fileStore";
 import { FileLoading } from "@/features/files/FileLoading";
 import { useUiStore } from "./uiStore";
-import { TERMINAL_TAB, isMachineTab, useMainTabsStore } from "./mainTabsStore";
+import { THEME_BUILDER_TAB, TERMINAL_TAB, isMachineTab, useMainTabsStore } from "./mainTabsStore";
+import { activateView } from "./workspaceTarget";
 import { useWheelScroll } from "@/features/terminal/useWheelScroll";
 import { lazyComponent } from "@/shared/lazyComponent";
 import { leaveCopyMode } from "@/features/terminal/terminalScroll";
@@ -68,6 +69,19 @@ const FileViewer = lazyComponent(() =>
 const CopyModeOverlay = lazyComponent(() =>
   import("@/features/mobile/CopyModeOverlay").then((m) => m.CopyModeOverlay),
 );
+
+const ThemeBuilder = lazyComponent(
+  () => import("@/features/themeBuilder/ThemeBuilder").then((m) => m.ThemeBuilder),
+  <div className="absolute inset-0">
+    <FileLoading />
+  </div>,
+);
+
+/** Close the builder tab and show what the strip lands on. Its drafts stay in the builder store. */
+function closeBuilderTab() {
+  useMainTabsStore.getState().closeTab(THEME_BUILDER_TAB);
+  activateView(useMainTabsStore.getState().active);
+}
 
 function setCreateDialogOpen(open: boolean) {
   useMachineStore.setState({ createSession: open });
@@ -202,6 +216,19 @@ export function TerminalWorkspace() {
   const overview =
     activeTab?.kind === "overview" ? <OverviewView className="absolute inset-0" /> : null;
 
+  // Belongs to no machine, so it stays outside `MachineContent` and keeps
+  // its preview through a machine switch. Mounted only while in front, and
+  // on a phone only while the terminal view shows it, like Settings.
+  const builder =
+    activeTab?.kind === "themeBuilder" && (!isMobile || mobileTab === "terminal") ? (
+      <ThemeBuilder
+        layout={isMobile ? "phone" : "desktop"}
+        onBack={isMobile ? closeBuilderTab : undefined}
+        onClose={closeBuilderTab}
+        className="absolute inset-0"
+      />
+    ) : null;
+
   const tabContent = (
     <MachineContent>
       {selectedTab && !activeTab && (
@@ -302,6 +329,7 @@ export function TerminalWorkspace() {
               )}
               {tabContent}
               {overview}
+              {builder}
             </div>
           </div>
         </div>
@@ -414,6 +442,7 @@ export function TerminalWorkspace() {
           </div>
           {tabContent}
           {overview}
+          {builder}
           {!zenMode && <FloatingAlerts />}
           {/* Outside the terminal box, which turns invisible under a file
               tab. A live microphone must stay visible whatever is open. */}

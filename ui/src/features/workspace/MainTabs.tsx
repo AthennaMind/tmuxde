@@ -7,6 +7,7 @@ import {
   GitCompareArrows,
   GitGraph,
   LayoutGrid,
+  Palette,
   Settings,
   SquareTerminal,
   X,
@@ -36,8 +37,8 @@ function tabLabel(tab: FileTab) {
 }
 
 /**
- * Terminal plus every open file, settings and the overview, above the
- * desktop main area.
+ * Terminal plus every open file, settings, the overview and the theme
+ * builder, above the desktop main area.
  *
  * Session tabs are unique per machine and session. File and repository tabs
  * retain their origin when another terminal becomes active.
@@ -196,6 +197,25 @@ export function MainTabs() {
                     {...reorderProps(tab.id)}
                     label="Overview"
                     icon={<LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
+                ) : tab.kind === "themeBuilder" ? (
+                  // Closing keeps the drafts. The builder offers them again.
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label={`${tab.name || "Theme builder"}${tab.unsaved ? " *" : ""}`}
+                    title={
+                      tab.name
+                        ? `Theme builder: ${tab.name}${tab.unsaved ? ", not saved" : ""}`
+                        : "Theme builder"
+                    }
+                    icon={<Palette className="h-3.5 w-3.5 shrink-0" aria-hidden />}
                     active={active === tab.id}
                     onSelect={() => activate(tab.id)}
                     onClose={() => {

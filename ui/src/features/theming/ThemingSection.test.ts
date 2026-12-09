@@ -59,6 +59,8 @@ describe("ThemingSection", () => {
     expect(markup).toContain(">Match app</span>");
     expect(markup).toContain("Other devices show here");
     expect(markup).toContain(">Make default for new devices</button>");
+    // The theme builder starts from here.
+    expect(buttons(markup)).toContain("New theme");
   });
 
   it("keeps text, motion and files, and says where fonts come from", () => {

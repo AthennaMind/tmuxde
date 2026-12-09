@@ -3,13 +3,13 @@ import { prerender } from "react-dom/static";
 import { describe, expect, it, vi } from "vitest";
 import type { MobileTab } from "@/features/mobile/MobileNav";
 import { SettingsPanel } from "./SettingsPanel";
-import type { SettingsTabId, ThemeEditorTarget } from "./settingsViewStore";
+import type { SettingsTabId } from "./settingsViewStore";
 
 /** What the panel reads from its stores. */
 const view = vi.hoisted(() => ({
   mobileTab: "terminal" as MobileTab,
   tab: "theming" as SettingsTabId,
-  themeEditor: { themeId: "nord" } as ThemeEditorTarget | null,
+  builder: true,
 }));
 
 // A server render reads the initial store state. The panel reads these
@@ -30,16 +30,15 @@ vi.mock("./settingsViewStore", async (importOriginal) => {
   const store = actual.useSettingsViewStore;
   const useSettingsViewStore = Object.assign(
     <T>(selector: (state: ReturnType<typeof store.getState>) => T): T =>
-      selector({ tab: view.tab, themeEditor: view.themeEditor }),
+      selector({ tab: view.tab, builder: view.builder, builderRequest: null }),
     store,
   );
   return { ...actual, useSettingsViewStore };
 });
 
 // Stand ins for the parts the panel loads on demand.
-vi.mock("@/features/theming/ThemeEditorView", () => ({
-  ThemeEditorView: ({ themeId, visible }: { themeId: string | null; visible: boolean }) =>
-    createElement("p", null, `Editor ${themeId} ${visible ? "shown" : "hidden"}`),
+vi.mock("@/features/themeBuilder/ThemeBuilder", () => ({
+  ThemeBuilder: ({ layout }: { layout: string }) => createElement("p", null, `Builder ${layout}`),
 }));
 vi.mock("@/features/theming/ThemingSection", () => ({
   ThemingSection: ({ visible }: { visible: boolean }) =>
@@ -56,37 +55,35 @@ async function render(touch: boolean): Promise<string> {
 }
 
 describe("SettingsPanel", () => {
-  it("mounts no theme editor while the phone hides its Settings page", async () => {
-    view.tab = "theming";
-    view.themeEditor = { themeId: "nord" };
+  it("mounts no theme builder while the phone hides its Settings page", async () => {
+    view.builder = true;
     view.mobileTab = "terminal";
     const markup = await render(true);
-    expect(markup).not.toContain("Editor");
+    expect(markup).not.toContain("Builder");
     expect(markup).not.toContain("Theming");
   });
 
-  it("mounts the theme editor while the phone shows its Settings page", async () => {
-    view.tab = "theming";
-    view.themeEditor = { themeId: "nord" };
+  it("shows the theme builder alone while the phone shows its Settings page", async () => {
+    view.builder = true;
     view.mobileTab = "settings";
     const markup = await render(true);
-    expect(markup).toContain("Editor nord shown");
-    // The phone shows the editor alone, without the tabs.
+    expect(markup).toContain("Builder phone");
     expect(markup).not.toContain('role="tablist"');
   });
 
-  it("mounts the theme editor in a main tab whatever the phone view", async () => {
+  it("keeps the builder out of the desktop page, which opens it as a main tab", async () => {
     view.tab = "theming";
-    view.themeEditor = { themeId: "nord" };
+    view.builder = true;
     view.mobileTab = "terminal";
     const markup = await render(false);
-    expect(markup).toContain("Editor nord shown");
+    expect(markup).not.toContain("Builder");
     expect(markup).toContain('role="tablist"');
+    expect(markup).toContain("Theming shown");
   });
 
   it("keeps the hidden phone page's Theming tab mounted, with its cards hidden", async () => {
     view.tab = "theming";
-    view.themeEditor = null;
+    view.builder = false;
     view.mobileTab = "terminal";
     const markup = await render(true);
     expect(markup).toContain("Theming hidden");

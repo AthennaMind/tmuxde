@@ -14,14 +14,11 @@ const SECTION_ATTRIBUTE = "data-settings-section";
 export const KEYBOARD_SHORTCUTS_SECTION = "keyboard-shortcuts";
 /** The top of the Theming tab. */
 export const THEMING_SECTION = "theming";
-/** The theme editor sub view in the Theming tab. */
-export const THEME_EDITOR_SECTION = "theme-editor";
 
 /** Every section a reveal can target, with its tab. Add new targets here. */
 const SECTION_TABS: Readonly<Record<string, SettingsTabId>> = {
   [KEYBOARD_SHORTCUTS_SECTION]: "general",
   [THEMING_SECTION]: "theming",
-  [THEME_EDITOR_SECTION]: "theming",
 };
 
 /** The tab that holds a section, or undefined for a section not listed. */
