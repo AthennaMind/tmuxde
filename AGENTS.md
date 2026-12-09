@@ -33,6 +33,7 @@ Closing browser or signing out leaves tmux running. Stopping or recreating dev c
 | `ui` | React, Vite, React Router, xterm.js and Zustand |
 | `ui/src/shared/ui/kit` | UI kit on Base UI: primitives, overlay recipe, `toast()`, README |
 | `ui/src/theme` | Design tokens (`tokens.css`), theme provider and theme setting |
+| `ui/src/features/theming` | Theme engine: token registry, compile, built in themes, store, device choices, Theming tab and editor, terminal color importers |
 | `web` | Embeds production UI from `web/dist` |
 | `cmd/tmuxde-stt`, `internal/stt` | Optional speech binary and engine |
 | `cmd/tmuxde-stt/internal/bundle` | Command-owned model embedding and extraction |
