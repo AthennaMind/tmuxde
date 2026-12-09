@@ -4,7 +4,8 @@ import { THEME_TERMINAL_KEYS, type ThemeEntry, type ThemeTerminalKey } from "@/p
 import { autoMap } from "@/features/theming/roleMap";
 import { issueAt, withColor } from "@/features/theming/themeEditing";
 import { THEME_TOKENS, TOKEN_GROUPS } from "@/features/theming/tokenRegistry";
-import { Badge, Button, Disclosure } from "@/shared/ui/kit";
+import { Badge, Button } from "@/shared/ui/kit";
+import { Disclosure } from "@/shared/ui/kit/Disclosure";
 import { ColorRoleRow, PanelIssues, panelHint, type PanelProps } from "./BuilderPanelFields";
 import { panelIssues, roleGroupOf, TERMINAL_LABELS, type RoleGroupId } from "./panelModel";
 import { useThemeBuilderStore } from "./themeBuilderStore";

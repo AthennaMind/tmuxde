@@ -17,9 +17,9 @@ import {
   Select,
   Sheet,
   Stepper,
-  Swatch,
   cx,
 } from "@/shared/ui/kit";
+import { Swatch } from "@/shared/ui/kit/Swatch";
 import type { BuilderTheme } from "./builderTheme";
 import type { BuilderLayout, BuilderPanelId, InspectedElement } from "./builderTypes";
 import {

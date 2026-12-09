@@ -54,6 +54,15 @@
           {
             "patterns": [
               {
+                "group": [
+                  "@/shared/ui/kit/*",
+                  "!@/shared/ui/kit/Disclosure",
+                  "!@/shared/ui/kit/Slider",
+                  "!@/shared/ui/kit/Swatch"
+                ],
+                "message": "Import the kit from @/shared/ui/kit. Only Slider, Disclosure and Swatch, which lazy code alone uses, come from their own files."
+              },
+              {
                 "group": ["@base-ui/react", "@base-ui/react/*"],
                 "message": "Only src/shared/ui/kit may import @base-ui/react. Use or extend a kit primitive from @/shared/ui/kit."
               }
@@ -72,6 +81,15 @@
               {
                 "group": ["@/app", "@/app/**", "**/app/**"],
                 "message": "Layer violation: features must not import app. Move the shared code into a feature or shared."
+              },
+              {
+                "group": [
+                  "@/shared/ui/kit/*",
+                  "!@/shared/ui/kit/Disclosure",
+                  "!@/shared/ui/kit/Slider",
+                  "!@/shared/ui/kit/Swatch"
+                ],
+                "message": "Import the kit from @/shared/ui/kit. Only Slider, Disclosure and Swatch, which lazy code alone uses, come from their own files."
               },
               {
                 "group": ["@base-ui/react", "@base-ui/react/*"],
@@ -99,6 +117,15 @@
                   "**/app/**"
                 ],
                 "message": "Layer violation: shared must not import features or app. Move the shared code down or the import up."
+              },
+              {
+                "group": [
+                  "@/shared/ui/kit/*",
+                  "!@/shared/ui/kit/Disclosure",
+                  "!@/shared/ui/kit/Slider",
+                  "!@/shared/ui/kit/Swatch"
+                ],
+                "message": "Import the kit from @/shared/ui/kit. Only Slider, Disclosure and Swatch, which lazy code alone uses, come from their own files."
               },
               {
                 "group": ["@base-ui/react", "@base-ui/react/*"],

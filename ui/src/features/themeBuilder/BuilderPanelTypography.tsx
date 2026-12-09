@@ -15,15 +15,9 @@ import { useThemeSettingSources } from "@/features/settings/useThemeSettingSourc
 import { DEFAULT_FONT_STACKS } from "@/features/theming/compileTheme";
 import { issueAt, withFont, type ThemeFontFields } from "@/features/theming/themeEditing";
 import { FONT_SURFACE_FIELDS, type CompiledFont } from "@/features/theming/typography";
-import {
-  Button,
-  Disclosure,
-  SegmentedControl,
-  Select,
-  Slider,
-  TextInput,
-  toast,
-} from "@/shared/ui/kit";
+import { Button, SegmentedControl, Select, TextInput, toast } from "@/shared/ui/kit";
+import { Disclosure } from "@/shared/ui/kit/Disclosure";
+import { Slider } from "@/shared/ui/kit/Slider";
 import { FontPicker } from "@/features/fonts/FontPicker";
 import { leadFamily } from "@/features/fonts/fontChoices";
 import { PanelIssues, ResetValue, panelHint, type PanelProps } from "./BuilderPanelFields";

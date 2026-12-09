@@ -19,7 +19,9 @@ import {
 } from "@/features/theming/paletteTools";
 import { NEUTRAL_KEYS } from "@/features/theming/roleMap";
 import { issueAt, withColor } from "@/features/theming/themeEditing";
-import { Button, Select, Slider, Swatch, TextInput } from "@/shared/ui/kit";
+import { Button, Select, TextInput } from "@/shared/ui/kit";
+import { Slider } from "@/shared/ui/kit/Slider";
+import { Swatch } from "@/shared/ui/kit/Swatch";
 import { PanelHeading, PanelIssues, panelHint, type PanelProps } from "./BuilderPanelFields";
 import {
   childPaletteUses,

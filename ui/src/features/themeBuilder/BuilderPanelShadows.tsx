@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { THEME_SHADOW_LAYERS_MAX, type ThemeShadowLayer } from "@/protocol";
 import { issueAt, withShadow, type ShadowName } from "@/features/theming/themeEditing";
-import { Button, Slider } from "@/shared/ui/kit";
+import { Button } from "@/shared/ui/kit";
+import { Slider } from "@/shared/ui/kit/Slider";
 import {
   ColorRoleRow,
   PanelHeading,

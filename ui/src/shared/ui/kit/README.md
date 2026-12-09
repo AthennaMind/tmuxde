@@ -1,7 +1,12 @@
 # UI kit
 
 The kit is the set of token based primitives that TmuxDE screens are built from. Import
-everything from `@/shared/ui/kit`. The token values live in `src/theme/tokens.css`. The behavior
+everything from `@/shared/ui/kit`. Boot code imports that barrel, so all it holds loads at boot.
+Three primitives stay out of it because only lazy code uses them: import `Slider`, `Disclosure`
+and `Swatch` from `@/shared/ui/kit/Slider`, `@/shared/ui/kit/Disclosure` and
+`@/shared/ui/kit/Swatch`. They then load with the code that uses them, Base UI's slider and
+collapsible included. Move a primitive into the barrel once boot code needs it. oxlint allows
+deep imports of these three only. The token values live in `src/theme/tokens.css`. The behavior
 under every overlay and form control comes from Base UI (`@base-ui/react`), and only this folder
 may import it. oxlint rejects the import anywhere else.
 
@@ -37,10 +42,13 @@ The chrome face (`font-chrome`) sets titles, labels, buttons, fields, menu items
 and keycaps, like the sidebar. The sans face is kept for help text that runs over a line.
 
 Fields, selects and secondary buttons draw their border in `line-control`, and every focus outline
-uses `focus-ring` at the `outline-focus` width. A theme can raise either one without darkening
-dividers or moving the brand. The sizes above are the defaults. A theme's UI scale scales the type
-ramp, its density changes `row`, `control` and `bar`, its radius scales every radius, its border
-width reaches every bare `border` utility, its focus width sets `outline-focus`, and its fonts
+uses `focus-ring` at the `outline-focus` width. A row that draws focus as a ring uses `ring-focus`,
+the same width, or `ring-focus-thin`, half of it and never under 1px. A focus mark never takes a
+fixed width such as `outline-2` or `ring-1`; `app/focusRing.test.ts` checks this. A theme can raise
+the color or the width without darkening dividers or moving the brand. The sizes above are the
+defaults. A theme's UI scale scales the type ramp, its density changes `row`, `control` and `bar`,
+its radius scales every radius, its border width reaches every bare `border` utility, its focus
+width sets `outline-focus`, `ring-focus` and `ring-focus-thin`, and its fonts
 change the chrome, sans and code faces. `touch` stays 44px and phone fields keep 16px text in every
 theme. So size and round with these tokens, never with fixed pixels. Theme files and the full token list are in
 [docs/THEMES.md](../../../../../docs/THEMES.md).

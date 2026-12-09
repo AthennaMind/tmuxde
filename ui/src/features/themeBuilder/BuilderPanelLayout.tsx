@@ -12,7 +12,8 @@ import {
 import { useThemeSettingSources } from "@/features/settings/useThemeSettingSources";
 import { RADIUS_PRESETS } from "@/features/theming/compileTheme";
 import { withLayout, type LayoutValues } from "@/features/theming/themeEditing";
-import { Button, SegmentedControl, Slider } from "@/shared/ui/kit";
+import { Button, SegmentedControl } from "@/shared/ui/kit";
+import { Slider } from "@/shared/ui/kit/Slider";
 import { PanelIssues, ResetValue, panelHint, type PanelProps } from "./BuilderPanelFields";
 import { panelIssues } from "./panelModel";
 
