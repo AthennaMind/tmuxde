@@ -65,6 +65,16 @@ Turn the native title bar back on in TmuxDE Settings, under Desktop app, or with
 
 Servers older than the desktop app keep the native title bar, since their UI cannot draw that row. The app checks for a `tmuxde-desktop` meta tag in the server page when it connects.
 
+## Theme
+
+The window follows the theme of the server UI, see [Themes](THEMES.md). After each theme change the page sends the app an `appearance` bridge message: the mode (`system`, `dark` or `light`), the scheme on screen and the page background as `#rrggbb`. The app takes it only from the server's main frame and refuses any other value. A color picker drag sends about five messages a second.
+
+The app paints the window background in that color. For Dark or Light mode it sets the macOS window appearance to match, so the title bar and sheets follow. System mode sets none, so the window and the page keep following macOS.
+
+The app keeps the last theme in `desktop.json` and writes the file only when it changes. The next window and the start page open in that theme. In System mode the start page follows macOS and uses the saved background only while macOS shows the saved scheme. Only the start page also takes its macOS appearance. A server page starts with none and sets it with its first message. A damaged value falls back to the dark default, and the rest of `desktop.json` still loads.
+
+Older servers never send the message. The window keeps the last background it saw, or the dark default, and its macOS appearance follows the system, as the older UI expects. Older apps drop the message.
+
 ## Behavior
 
 | Action | In the app |
