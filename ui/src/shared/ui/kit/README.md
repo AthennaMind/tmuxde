@@ -82,7 +82,10 @@ cards, each a native radio with a preview the caller draws, its name, optional `
 one color: a swatch that opens the native color picker, a text field for exact values, `hint`,
 `error` and an optional reset. While unset it shows the `inherited` value as its placeholder and
 in a dashed swatch. `Stepper` steps a number down and up and announces
-it. `Switch` turns a setting on and off. `Tabs`, `TabList` and `TabPanel` switch the views of one
+it. `Slider` moves a number along a track, on Base UI's slider, with the value beside its label in
+the caller's `format`. Its `track` takes color stops, such as the stops of one OKLCH channel, and
+paints only `#rrggbb` and `#rrggbbaa`; without stops the track fills in the brand color. `Switch`
+turns a setting on and off. `Tabs`, `TabList` and `TabPanel` switch the views of one
 surface. `controlFrame` and `controlSize` style a native control the kit has no primitive for,
 such as a `<select>` with many options, so it still reads as a field.
 
@@ -128,7 +131,17 @@ and `useMiniScrollbar` adds the same bar to any scrolling element.
 `useCommandActive` reads and moves the active row from inside `CommandRoot`, for a list that
 opens on the current choice or previews the row under the highlight.
 
-Display. `Badge` holds a short word about a thing, such as its kind or size, as a `soft` chip or
+Sections. `Disclosure` is a section that opens and closes, on Base UI's collapsible: a heading
+with one button in it, a `badge` such as a count of issues, and `actions` beside the button. A
+closed section renders nothing inside. `variant="section"` is a panel of a control column, edged
+below; `variant="group"` sits inside one.
+
+Display. `Swatch` is one color as a filled box over a checkerboard, so alpha shows. It paints only
+`#rrggbb` and `#rrggbbaa` from our own color math and draws a dashed empty box for anything else.
+`size="tile"` holds a short text, such as a palette key, in the `textColor` the caller picks to
+read on the fill. With `onClick` it is a button with an accessible `label`, `selected` sets
+aria-pressed and a brand ring, and it reaches 44px on a coarse pointer. `inherited` dashes its edge.
+`Badge` holds a short word about a thing, such as its kind or size, as a `soft` chip or
 an `outline` mark. `tone="warning"` draws it in the blocked signal color, for a thing with
 problems. `Kbd` is a keycap. `Panel` is a floating panel that belongs to the page rather
 than a popup, such as the transfer queue, drawn with the overlay recipe.
@@ -231,6 +244,37 @@ it. An active row carries `data-selected`, so content inside can style itself wi
 The preview is decorative and hidden from assistive tech. The name labels the radio. Actions sit
 outside the radio's label, since a label may not hold a second control. `cardWidth` sets the
 narrowest card: `sm` fits a small swatch, `md` a small screen mock.
+
+## Slider
+
+```tsx
+<Slider
+  label="Lightness"
+  value={color.l}
+  min={0}
+  max={1}
+  step={0.005}
+  format={(value) => formatChannel("l", value)}
+  track={channelStops(color, "l", 12)}
+  onValueChange={(value) => move("l", value)}
+/>
+```
+
+Arrows step, Page keys and Shift with an arrow take `largeStep`, Home and End jump. The thumb's
+range input is named by the visible label from the first render, and reads the value in `format`.
+
+## Disclosure
+
+```tsx
+<Disclosure
+  title="Contrast"
+  open={open}
+  onOpenChange={setOpen}
+  badge={failing > 0 ? <Badge size="sm" tone="warning">{failing}</Badge> : undefined}
+>
+  <ContrastRows />
+</Disclosure>
+```
 
 ## IssueList
 

@@ -54,6 +54,7 @@ export {
   type OverlayChangeDetails,
   type OverlayFocus,
 } from "./Dialog";
+export { Disclosure, type DisclosureProps } from "./Disclosure";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Field, type FieldIds, type FieldProps } from "./Field";
 export {
@@ -104,8 +105,10 @@ export {
 } from "./SegmentedControl";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Sheet, type SheetProps, type SheetSide } from "./Sheet";
+export { Slider, type SliderProps } from "./Slider";
 export { Spinner, type SpinnerProps, type SpinnerSize } from "./Spinner";
 export { Stepper, type StepperProps } from "./Stepper";
+export { Swatch, type SwatchProps, type SwatchSize } from "./Swatch";
 export { Switch, type SwitchProps } from "./Switch";
 export { TabList, TabPanel, Tabs, type TabItem, type TabListProps, type TabsProps } from "./Tabs";
 export { TextArea, type TextAreaProps } from "./TextArea";
