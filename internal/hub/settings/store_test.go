@@ -35,7 +35,7 @@ func wantOnly(t *testing.T, dir string, names ...string) {
 
 func TestLoadMissingFile(t *testing.T) {
 	s := tempStore(t)
-	for name, want := range map[string]string{NameSettings: "{}", NameKeybindings: "[]"} {
+	for name, want := range map[string]string{NameSettings: "{}", NameKeybindings: "[]", NameThemes: "{}"} {
 		body, etag, err := s.Load(name)
 		if err != nil {
 			t.Fatalf("Load(%s): %v", name, err)
@@ -87,6 +87,23 @@ func TestSaveRoundTrip(t *testing.T) {
 		t.Fatalf("settings.json = %q, %v", onDisk, err)
 	}
 	wantOnly(t, s.Dir, lockName, "settings.json")
+}
+
+func TestSaveThemes(t *testing.T) {
+	s := tempStore(t)
+	body := []byte("{\n  \"themes\": [{ \"id\": \"deepSea\", \"name\": \"Deep Sea\", \"scheme\": \"dark\" }]\n}\n")
+	etag, err := s.Save(NameThemes, body, ETag([]byte("{}")))
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, gotTag, err := s.Load(NameThemes)
+	if err != nil || string(got) != string(body) || gotTag != etag {
+		t.Fatalf("Load = %q %s, %v, want %q %s", got, gotTag, err, body, etag)
+	}
+	wantOnly(t, s.Dir, lockName, "themes.json")
+	if _, err := s.Save(NameThemes, []byte(`{"themes":[{"id":"x","name":"X","scheme":"dark","colors":{"brand":"url(x)"}}]}`), etag); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Save of url( = %v, want ErrInvalid", err)
+	}
 }
 
 func TestSaveETagFollowsContent(t *testing.T) {

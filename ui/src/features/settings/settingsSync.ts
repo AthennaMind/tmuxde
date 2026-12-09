@@ -9,6 +9,7 @@ import {
 } from "@/features/connection/hubSocket";
 import { readSelfHostedToken } from "@/features/connection/storageKeys";
 import { applyKeybindingsText } from "@/features/keybindings/keybindingsStore";
+import { startThemingSync } from "@/features/theming/themingSync";
 import { startSettingsBridge } from "./settingsBridge";
 import {
   LEGACY_SETTINGS_KEY,
@@ -18,8 +19,10 @@ import {
 } from "./settingsMigration";
 import type { SettingsDocument } from "./settingsSchema";
 import {
-  CONFLICT_MESSAGE,
+  conflictMessage,
+  documentToastId,
   flushSettingsSave,
+  flushThemesSave,
   registerKeybindingsSink,
   useUserDocumentsStore,
   type SaveOutcome,
@@ -30,27 +33,28 @@ import {
  * Wiring between the hub's user documents and the app.
  *
  * At module init, before the first render, the cached documents hydrate, the
- * settings bridge starts and the keymap registers as the keybindings sink. So
- * the terminal is built with the synced font and theme, and bindings work
- * before the first fetch and while offline. These links live as long as the
- * page.
+ * settings bridge starts, the keymap registers as the keybindings sink and
+ * the theming sync compiles the cached themes. So the terminal is built with
+ * the synced font and theme, and bindings work before the first fetch and
+ * while offline. These links live as long as the page.
  *
  * `useUserDocumentsSync` runs while the terminal layout is mounted. It opens
  * the hub socket, which carries the documents with no machine online. It
- * loads both documents each time that socket connects, on mount when it is
- * connected already, which also catches broadcasts missed while offline.
+ * loads every document, settings, keybindings and themes, each time that
+ * socket connects, on mount when it is connected already, which also catches
+ * broadcasts missed while offline.
  * `settings:changed` broadcasts on the hub socket reload a document. It runs
  * the legacy migration once and shows toasts for conflicts and failed saves.
  *
- * A settings change waits out a short pause before it saves. The pause ends
- * early when the page hides and when the layout unmounts. Otherwise a reload
+ * A settings or themes change waits out a short pause before it saves. The
+ * pause ends early when the page hides and when the layout unmounts. Otherwise a reload
  * would lose the change and the server copy would later bring the old value
  * back. A WebSocket cannot outlive the page as a keepalive fetch could, so
  * the save on page hide is best effort: it goes out when the hub socket is
  * connected and the page lives long enough to seal and write one frame.
  */
 
-/** Load both documents when the hub socket has just connected and a token is held. */
+/** Load the documents when the hub socket has just connected and a token is held. */
 export function shouldLoadDocuments(
   previous: ConnectionState | null,
   next: ConnectionState,
@@ -115,6 +119,7 @@ export type DocumentToast =
 const DOCUMENT_LABELS: Record<UserDocumentName, string> = {
   settings: "settings",
   keybindings: "keyboard shortcuts",
+  themes: "themes",
 };
 
 /**
@@ -130,7 +135,7 @@ export function documentToast(
   next: UserDocumentState,
 ): DocumentToast | null {
   if (next.status === previous.status) return null;
-  if (next.status === "conflict") return { kind: "conflict", message: CONFLICT_MESSAGE };
+  if (next.status === "conflict") return { kind: "conflict", message: conflictMessage(name) };
   if (next.status === "error" && previous.status !== "loading") {
     return {
       kind: "error",
@@ -163,7 +168,7 @@ function legacyStoresPresent(): boolean {
 let legacy: { overrides: SettingsDocument | null } | null = null;
 let initialized = false;
 
-/** Hydrate, migrate device values, start the bridge and the keymap sink. Idempotent. */
+/** Hydrate, migrate device values, start the bridge, the keymap sink and theming. Idempotent. */
 export function initUserDocuments(): void {
   if (initialized) return;
   initialized = true;
@@ -178,6 +183,8 @@ export function initUserDocuments(): void {
   registerKeybindingsSink((text) => {
     applyKeybindingsText(text);
   });
+  // After the bridge, so the first compile has this device's theme choice.
+  startThemingSync();
 }
 
 async function migrateOnce(): Promise<void> {
@@ -200,21 +207,26 @@ async function migrateOnce(): Promise<void> {
 
 async function loadDocuments(): Promise<void> {
   const { load } = useUserDocumentsStore.getState();
-  const [settingsLoaded] = await Promise.all([load("settings"), load("keybindings")]);
+  const [settingsLoaded] = await Promise.all([
+    load("settings"),
+    load("keybindings"),
+    load("themes"),
+  ]);
   if (settingsLoaded) await migrateOnce();
 }
 
 function showDocumentToast(name: UserDocumentName, note: DocumentToast): void {
   if (note.kind === "conflict") {
-    toast.warning(note.message, { id: "user-documents-conflict" });
+    toast.warning(note.message, { id: documentToastId(name, "conflict") });
   } else {
-    toast.error(note.title, { id: `user-documents-error-${name}`, description: note.message });
+    toast.error(note.title, { id: documentToastId(name, "error"), description: note.message });
   }
 }
 
-/** Save a waiting settings change before the page goes away. Best effort. */
+/** Save waiting settings and themes changes before the page goes away. Best effort. */
 function flushOnHide(): void {
   void flushSettingsSave();
+  void flushThemesSave();
 }
 
 function flushWhenHidden(): void {
@@ -256,6 +268,7 @@ export function startUserDocumentsSync(): () => void {
     stopMessages();
     stopToasts();
     void flushSettingsSave();
+    void flushThemesSave();
   };
 }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { DEFAULT_TERMINAL_THEME, terminalThemes } from "@/features/terminal/terminalThemes";
+import { THEME_ID_PATTERN, THEME_TERMINAL_PALETTE_PATTERN } from "@/protocol";
+import { DEFAULT_TERMINAL_THEME } from "@/features/terminal/terminalThemes";
 import { DEFAULT_TERMINAL_FONT } from "@/features/terminal/terminalFont";
 import {
   CODE_WEIGHTS,
@@ -18,7 +19,9 @@ import { defaultToolbarKeys } from "./settingsStore";
  *
  * User scope keys live in the server document and follow the user to every
  * browser. Device scope keys live in this browser only, see
- * `deviceSettings.ts`. When both hold a value, the device value wins.
+ * `deviceSettings.ts`. When both hold a value, the device value wins. A
+ * device key in the document is the default for devices without their own
+ * value, as for the theme keys.
  */
 
 export type SettingScope = "user" | "device";
@@ -69,6 +72,10 @@ function stringValue(): SettingValue<string> {
   return { schema: z.string() };
 }
 
+function patternValue(pattern: RegExp): SettingValue<string> {
+  return { schema: z.string().regex(pattern) };
+}
+
 function oneOf<const T extends readonly (string | number)[]>(values: T): SettingValue<T[number]> {
   const allowed: readonly unknown[] = values;
   return {
@@ -92,8 +99,6 @@ function toolbarKeyIds(): SettingValue<string[]> {
   };
 }
 
-const TERMINAL_THEME_NAMES = [DEFAULT_TERMINAL_THEME, ...Object.keys(terminalThemes)];
-
 function setting<T, S extends SettingScope>(
   entry: SettingDefinition<T, S>,
 ): SettingDefinition<T, S> {
@@ -115,18 +120,46 @@ export const SETTINGS = {
   "appearance.theme": setting({
     ...oneOf(["light", "dark", "system"] as const),
     default: "dark",
-    scope: "user",
+    scope: "device",
     section: "Appearance",
     label: "App theme",
-    description: "Light, dark, or system to follow the device.",
+    description:
+      "Light, dark, or system to follow the device. Kept per device. The value in settings.json is the default for new devices.",
+  }),
+  "appearance.darkTheme": setting({
+    ...patternValue(THEME_ID_PATTERN),
+    default: "tmuxdeDark",
+    scope: "device",
+    section: "Appearance",
+    label: "Dark theme",
+    description:
+      "Id of the color theme for the dark scheme. An unknown id falls back to tmuxdeDark. Kept per device.",
+  }),
+  "appearance.lightTheme": setting({
+    ...patternValue(THEME_ID_PATTERN),
+    default: "tmuxdeLight",
+    scope: "device",
+    section: "Appearance",
+    label: "Light theme",
+    description:
+      "Id of the color theme for the light scheme. An unknown id falls back to tmuxdeLight. Kept per device.",
+  }),
+  "appearance.reduceMotion": setting({
+    ...oneOf(["system", "on", "off"] as const),
+    default: "system",
+    scope: "device",
+    section: "Appearance",
+    label: "Reduce motion",
+    description:
+      "On turns animations off. System and off follow the device setting. Kept per device.",
   }),
   "terminal.theme": setting({
-    ...oneOf(TERMINAL_THEME_NAMES),
+    ...patternValue(THEME_TERMINAL_PALETTE_PATTERN),
     default: DEFAULT_TERMINAL_THEME,
-    scope: "user",
+    scope: "device",
     section: "Appearance",
     label: "Terminal theme",
-    description: `Terminal color scheme. "${DEFAULT_TERMINAL_THEME}" matches the app theme.`,
+    description: `Terminal color scheme: a named palette or a theme id. "${DEFAULT_TERMINAL_THEME}" uses the app theme's palette. Kept per device.`,
   }),
   "terminal.fontSize": setting({
     ...integerValue(8, 24),
@@ -391,18 +424,41 @@ export function resolveSettings(
 ): Settings {
   const resolved: Record<string, unknown> = {};
   for (const key of SETTINGS_KEYS) {
-    const sources =
-      SETTINGS[key].scope === "device"
-        ? [own(deviceOverrides, key), own(document, key)]
-        : [own(document, key)];
-    let value: unknown;
-    for (const source of sources) {
-      value = parseSettingValue(key, source);
-      if (value !== undefined) break;
-    }
+    const value = setValue(key, document, deviceOverrides);
     resolved[key] = value === undefined ? settingDefault(key) : value;
   }
   return resolved as Settings;
+}
+
+/** The valid value this device or the document holds for `key`, or undefined. */
+function setValue(
+  key: SettingKey,
+  document: Readonly<SettingsDocument> | null | undefined,
+  deviceOverrides: Readonly<Record<string, unknown>>,
+): unknown {
+  const sources =
+    SETTINGS[key].scope === "device"
+      ? [own(deviceOverrides, key), own(document, key)]
+      : [own(document, key)];
+  for (const source of sources) {
+    const value = parseSettingValue(key, source);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/**
+ * Keys the user set: a valid value on this device or in the document, even
+ * one equal to the default. Explicit font settings win over a theme's fonts,
+ * so the bridge needs to know which keys were set.
+ */
+export function explicitSettingKeys(
+  document: Readonly<SettingsDocument> | null | undefined,
+  deviceOverrides: Readonly<Record<string, unknown>> = {},
+): Set<SettingKey> {
+  return new Set(
+    SETTINGS_KEYS.filter((key) => setValue(key, document, deviceOverrides) !== undefined),
+  );
 }
 
 /** The overrides document for user scope keys. Defaults are left out. */
@@ -461,7 +517,7 @@ export function validateSettingsDocument(input: unknown): {
       issues.push({
         severity: "warning",
         path: key,
-        message: "Device setting. A value set on this device wins.",
+        message: "Device setting. It is the default for devices without their own value.",
       });
     }
   }

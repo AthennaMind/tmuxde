@@ -1,6 +1,19 @@
-import { clampCodeZoom, clampFontSize, useTerminalStore } from "@/features/terminal/terminalStore";
+import {
+  clampCodeZoom,
+  clampFontSize,
+  useTerminalStore,
+  type CodeWeight,
+} from "@/features/terminal/terminalStore";
+import {
+  setThemeSelection,
+  useThemingStore,
+  type ThemeSelection,
+} from "@/features/theming/themingStore";
+import type { CompiledFonts } from "@/features/theming/compileTheme";
+import { startDeviceChoicePublishing } from "@/features/theming/themeDevices";
 import { defaultToolbarKeys, mergeToolbarKeys, useSettingsStore } from "./settingsStore";
 import {
+  explicitSettingKeys,
   isDeviceSettingKey,
   resolveSettings,
   sameSettingValue,
@@ -8,38 +21,83 @@ import {
   type DeviceSettingKey,
   type SettingKey,
   type Settings,
+  type SettingsDocument,
   type SettingsPatch,
 } from "./settingsSchema";
-import { readDeviceSettings, writeDeviceSetting } from "./deviceSettings";
+import { DEVICE_SETTINGS_KEY, readDeviceSettings, writeDeviceSetting } from "./deviceSettings";
 import { getThemeSetting, setThemeSetting, subscribeThemeSetting } from "@/theme/themeSetting";
-import { registerSettingsSink, useUserDocumentsStore } from "./userDocumentsStore";
+import { setReduceMotion } from "@/theme/reduceMotion";
+import {
+  redeliverSettings,
+  registerSettingsSink,
+  useUserDocumentsStore,
+} from "./userDocumentsStore";
 
 /**
  * Two way link between resolved settings and the stores the app reads.
  *
  * `applySettings` writes resolved values into `useTerminalStore`,
- * `useSettingsStore` and the theme setting under an applying flag. Nothing
- * written during apply goes back, so clamping a font size on a small screen
- * never reaches the server.
+ * `useSettingsStore`, the theming store selection, the theme setting and
+ * reduce motion under an applying flag. Nothing written during apply goes
+ * back, so clamping a font size on a small screen never reaches the server.
  *
  * The subscriptions catch changes made through store actions. A key is
  * written only when its value changed in that update and differs from the
  * last resolved value. User scope keys go to the settings document through
  * `updateSettings`. Device scope keys go to `deviceSettings`. Applying a
  * document yields values that already match, so the loop ends there.
+ *
+ * Fonts: `terminal.fontFamily`, `terminal.fontWeight` and `editor.fontWeight`
+ * apply only when the user set them, on this device or in the document.
+ * Otherwise the active theme's font applies, then the default. The theme
+ * value is written into the terminal store and recorded as last resolved,
+ * so it never goes back as a user setting. It follows the scheme and every
+ * compile. A pick is always stored, even one equal to this device's theme
+ * font: the key is shared, and another device may use another theme. Only
+ * `followThemeFont` deletes it.
+ *
+ * Tabs: every tab of this browser shares its device settings. When another
+ * tab writes them, the storage event applies them here too, so all tabs
+ * show the same mode, themes, terminal palette, sizes and motion.
  */
 
 type TerminalState = ReturnType<typeof useTerminalStore.getState>;
 type SettingsState = ReturnType<typeof useSettingsStore.getState>;
 type Values = Partial<Record<SettingKey, unknown>>;
 
+/** Settings a theme's fonts can fill when the user did not set them. */
+export const THEME_FONT_SETTING_KEYS = [
+  "terminal.fontFamily",
+  "terminal.fontWeight",
+  "editor.fontWeight",
+] as const;
+export type ThemeFontSettingKey = (typeof THEME_FONT_SETTING_KEYS)[number];
+type FontKey = ThemeFontSettingKey;
+const FONT_KEYS = THEME_FONT_SETTING_KEYS;
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+/** Where a font setting's value comes from: the active theme, or the user. */
+export type ThemeFontSource = "theme" | "custom";
+export type ThemeFontSources = Readonly<Record<ThemeFontSettingKey, ThemeFontSource>>;
+
+const THEME_SOURCES: ThemeFontSources = {
+  "terminal.fontFamily": "theme",
+  "terminal.fontWeight": "theme",
+  "editor.fontWeight": "theme",
+};
+
 let applying = false;
+let fontSources: ThemeFontSources = THEME_SOURCES;
+const fontSourceListeners = new Set<() => void>();
 let lastResolved: Values = {};
+/** The settings and explicit keys of the last apply, for font changes from the theme. */
+let lastSettings: Settings | null = null;
+let lastExplicit = new Set<SettingKey>();
 let stops: (() => void)[] = [];
 
 function terminalValues(state: TerminalState): Values {
   return {
-    "terminal.theme": state.themeName,
     "terminal.fontSize": state.fontSize,
     "terminal.fontFamily": state.fontFamily,
     "terminal.fontWeight": state.terminalWeight,
@@ -70,6 +128,15 @@ function settingsValues(state: SettingsState): Values {
     "touch.gesture.pinchToZoom": state.gestures.pinchToZoom,
     "touch.gesture.longPressPaneMenu": state.gestures.longPressPaneMenu,
     "touch.toolbarKeys": state.toolbarKeys.filter((key) => key.visible).map((key) => key.id),
+    "appearance.reduceMotion": state.reduceMotion,
+  };
+}
+
+function selectionValues(selection: ThemeSelection): Values {
+  return {
+    "appearance.darkTheme": selection.darkTheme,
+    "appearance.lightTheme": selection.lightTheme,
+    "terminal.theme": selection.terminalTheme,
   };
 }
 
@@ -78,6 +145,7 @@ export function settingsFromStores(): Settings {
   return {
     ...terminalValues(useTerminalStore.getState()),
     ...settingsValues(useSettingsStore.getState()),
+    ...selectionValues(useThemingStore.getState().selection),
     "appearance.theme": getThemeSetting(),
   } as Settings;
 }
@@ -91,19 +159,87 @@ function changedFields<T extends object>(state: T, next: Partial<T>): Partial<T>
   return patch;
 }
 
-function applyTerminal(settings: Settings): void {
+/** The scheme on screen: the mode, and the device for system. */
+function resolvedScheme(): "dark" | "light" {
+  const mode = getThemeSetting();
+  if (mode !== "system") return mode;
+  const query =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(DARK_QUERY)
+      : null;
+  return query?.matches === false ? "light" : "dark";
+}
+
+function themeFonts(): CompiledFonts {
+  return useThemingStore.getState().compiled[resolvedScheme()].fonts;
+}
+
+/** What a font key applies without a value of its own: the theme's font, else the default. */
+function fontFallback(key: FontKey, fonts: CompiledFonts = themeFonts()): unknown {
+  const fromTheme =
+    key === "terminal.fontFamily"
+      ? fonts.terminal
+      : key === "terminal.fontWeight"
+        ? fonts.terminalWeight
+        : fonts.codeWeight;
+  return fromTheme ?? settingDefault(key);
+}
+
+function isFontKey(key: SettingKey): key is FontKey {
+  return (FONT_KEYS as readonly string[]).includes(key);
+}
+
+/** Tell the Settings rows when a font setting switches between theme and custom. */
+function publishFontSources(next: ThemeFontSources = sourcesOf(lastExplicit)): void {
+  if (FONT_KEYS.every((key) => next[key] === fontSources[key])) return;
+  fontSources = next;
+  for (const listener of fontSourceListeners) listener();
+}
+
+function sourcesOf(explicit: ReadonlySet<SettingKey>): ThemeFontSources {
+  const sources = { ...THEME_SOURCES };
+  for (const key of FONT_KEYS) if (explicit.has(key)) sources[key] = "custom";
+  return sources;
+}
+
+/**
+ * Which font settings the user set, and which follow the theme. The same
+ * object comes back until one changes, so it works as a
+ * `useSyncExternalStore` snapshot with `subscribeThemeFontSources`.
+ */
+export function getThemeFontSources(): ThemeFontSources {
+  return fontSources;
+}
+
+export function subscribeThemeFontSources(listener: () => void): () => void {
+  fontSourceListeners.add(listener);
+  return () => {
+    fontSourceListeners.delete(listener);
+  };
+}
+
+/** Font values in effect: the user's when set, else the theme's, else the default. */
+function effectiveFonts(settings: Settings, explicit: ReadonlySet<SettingKey>): Values {
+  const fonts = themeFonts();
+  const values: Values = {};
+  for (const key of FONT_KEYS) {
+    values[key] = explicit.has(key) ? settings[key] : fontFallback(key, fonts);
+  }
+  return values;
+}
+
+function applyTerminal(settings: Settings, fonts: Values): void {
   const state = useTerminalStore.getState();
   const patch = changedFields<TerminalState>(state, {
-    themeName: settings["terminal.theme"],
     fontSize: clampFontSize(settings["terminal.fontSize"]),
-    fontFamily: settings["terminal.fontFamily"],
-    terminalWeight: settings["terminal.fontWeight"],
+    fontFamily: fonts["terminal.fontFamily"] as string,
+    terminalWeight: fonts["terminal.fontWeight"] as CodeWeight,
     cursorStyle: settings["terminal.cursorStyle"],
     cursorBlink: settings["terminal.cursorBlink"],
     copyOnSelect: settings["terminal.copyOnSelect"],
     scrollback: settings["terminal.scrollback"],
     gpuRendering: settings["terminal.gpuRendering"],
-    codeWeight: settings["editor.fontWeight"],
+    codeWeight: fonts["editor.fontWeight"] as CodeWeight,
     codeZoom: clampCodeZoom(settings["editor.zoom"]),
   });
   if (Object.keys(patch).length > 0) useTerminalStore.setState(patch);
@@ -129,6 +265,7 @@ function applySettingsStore(settings: Settings): void {
     commitFilterPatterns: settings["changes.filterPatterns"],
     commitFilterMode: settings["changes.filterMode"],
     hapticEnabled: settings["touch.haptics"],
+    reduceMotion: settings["appearance.reduceMotion"],
     gestures,
   });
   const shown = state.toolbarKeys.filter((key) => key.visible).map((key) => key.id);
@@ -140,14 +277,53 @@ function applySettingsStore(settings: Settings): void {
   if (Object.keys(patch).length > 0) useSettingsStore.setState(patch);
 }
 
-/** Write resolved settings into the stores. Never writes back. */
-export function applySettings(settings: Settings): void {
-  lastResolved = { ...settings };
+/** Keys that differ from their default, for callers that do not know where values came from. */
+function nonDefaultKeys(settings: Settings): Set<SettingKey> {
+  return new Set(
+    (Object.keys(settings) as SettingKey[]).filter(
+      (key) => !sameSettingValue(settings[key], settingDefault(key)),
+    ),
+  );
+}
+
+/**
+ * Write resolved settings into the stores. Never writes back.
+ *
+ * `explicit` lists the keys the user set, from `explicitSettingKeys`. Only
+ * those font keys win over the theme. Without it, keys that differ from
+ * their default count as set.
+ */
+export function applySettings(settings: Settings, explicit?: Iterable<SettingKey>): void {
+  lastSettings = settings;
+  lastExplicit = explicit ? new Set(explicit) : nonDefaultKeys(settings);
   applying = true;
   try {
-    applyTerminal(settings);
-    applySettingsStore(settings);
+    // First, so the fonts below read the theme this selection compiles to.
+    setThemeSelection({
+      darkTheme: settings["appearance.darkTheme"],
+      lightTheme: settings["appearance.lightTheme"],
+      terminalTheme: settings["terminal.theme"],
+    });
     setThemeSetting(settings["appearance.theme"], "sync");
+    const fonts = effectiveFonts(settings, lastExplicit);
+    lastResolved = { ...settings, ...fonts };
+    applyTerminal(settings, fonts);
+    applySettingsStore(settings);
+    setReduceMotion(settings["appearance.reduceMotion"]);
+  } finally {
+    applying = false;
+  }
+  publishFontSources();
+}
+
+/** The theme or the scheme changed. Fonts the user did not set follow the theme. */
+function applyThemeFonts(): void {
+  if (applying || !lastSettings) return;
+  const fonts = effectiveFonts(lastSettings, lastExplicit);
+  applying = true;
+  try {
+    Object.assign(lastResolved, fonts);
+    applyTerminal(lastSettings, fonts);
   } finally {
     applying = false;
   }
@@ -167,11 +343,72 @@ function writeBack(previous: Values, next: Values): void {
       writeDeviceSetting(key, value as Settings[DeviceSettingKey]);
       continue;
     }
-    // The document keeps overrides only. A default deletes the key.
-    patch[key] = sameSettingValue(value, settingDefault(key)) ? undefined : value;
     userKeys += 1;
+    if (isFontKey(key)) {
+      // A pick wins over every theme on every device, so it stays even when
+      // it equals this device's theme font. Until the saved document comes
+      // back, a theme change keeps it too.
+      patch[key] = value;
+      lastExplicit.add(key);
+      if (lastSettings) lastSettings = { ...lastSettings, [key]: value } as Settings;
+      continue;
+    }
+    // The document keeps overrides only. The default deletes the key.
+    patch[key] = sameSettingValue(value, settingDefault(key)) ? undefined : value;
   }
+  publishFontSources();
   if (userKeys > 0) useUserDocumentsStore.getState().updateSettings(patch);
+}
+
+/**
+ * Drop the user's value for a font setting, so the theme's font applies,
+ * or the default. The stores follow at once. The document follows after
+ * the usual pause.
+ */
+export function followThemeFont(key: ThemeFontSettingKey): void {
+  lastExplicit.delete(key);
+  publishFontSources();
+  applyThemeFonts();
+  useUserDocumentsStore.getState().updateSettings({ [key]: undefined });
+}
+
+function watchSystemScheme(onChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const query = window.matchMedia(DARK_QUERY);
+  if (typeof query?.addEventListener !== "function") return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function applyDocument(document: SettingsDocument): void {
+  const device = readDeviceSettings();
+  applySettings(resolveSettings(document, device), explicitSettingKeys(document, device));
+}
+
+/**
+ * Another tab changed this browser's device settings. Apply them with the
+ * held document, or over the current values while none is held. Nothing
+ * goes back: that tab already stored them.
+ */
+function applyDeviceSettingsFromOtherTab(): void {
+  if (redeliverSettings()) return;
+  const device = readDeviceSettings();
+  applySettings(
+    { ...settingsFromStores(), ...device },
+    new Set<SettingKey>([...lastExplicit, ...(Object.keys(device) as SettingKey[])]),
+  );
+}
+
+function watchDeviceSettings(onChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") {
+    return () => {};
+  }
+  const listener = (event: StorageEvent) => {
+    // A null key means another tab cleared all of storage.
+    if (event.key === DEVICE_SETTINGS_KEY || event.key === null) onChange();
+  };
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
 }
 
 /**
@@ -179,12 +416,15 @@ function writeBack(previous: Values, next: Values): void {
  *
  * Applies this device's values first. Then registers as the documents
  * store's settings sink, so every loaded, saved or cached document applies
- * here, starting with the one already held.
+ * here, starting with the one already held. Follows device settings other
+ * tabs write. Also starts publishing this device's appearance to
+ * `themes.json`.
  */
 export function startSettingsBridge(): () => void {
   if (stops.length > 0) return stopSettingsBridge;
   // This device's own values apply even before any document is held.
-  applySettings({ ...settingsFromStores(), ...readDeviceSettings() });
+  const device = readDeviceSettings();
+  applySettings({ ...settingsFromStores(), ...device }, Object.keys(device) as SettingKey[]);
   let theme = getThemeSetting();
   stops = [
     useTerminalStore.subscribe((state, previous) =>
@@ -193,10 +433,17 @@ export function startSettingsBridge(): () => void {
     useSettingsStore.subscribe((state, previous) =>
       writeBack(settingsValues(previous), settingsValues(state)),
     ),
+    useThemingStore.subscribe((state, previous) => {
+      if (state.selection !== previous.selection) {
+        writeBack(selectionValues(previous.selection), selectionValues(state.selection));
+      }
+      if (state.compiled !== previous.compiled) applyThemeFonts();
+    }),
     subscribeThemeSetting((origin) => {
       const previous = theme;
       theme = getThemeSetting();
       if (applying) return;
+      applyThemeFonts();
       // Another tab chose it and saved it. Adopt it, do not write it again.
       if (origin === "sync") {
         lastResolved["appearance.theme"] = theme;
@@ -204,9 +451,10 @@ export function startSettingsBridge(): () => void {
       }
       writeBack({ "appearance.theme": previous }, { "appearance.theme": theme });
     }),
-    registerSettingsSink((document) =>
-      applySettings(resolveSettings(document, readDeviceSettings())),
-    ),
+    watchSystemScheme(applyThemeFonts),
+    watchDeviceSettings(applyDeviceSettingsFromOtherTab),
+    registerSettingsSink(applyDocument),
+    startDeviceChoicePublishing(),
   ];
   return stopSettingsBridge;
 }
@@ -215,5 +463,8 @@ export function stopSettingsBridge(): void {
   for (const stop of stops) stop();
   stops = [];
   lastResolved = {};
+  lastSettings = null;
+  lastExplicit = new Set();
   applying = false;
+  publishFontSources(THEME_SOURCES);
 }

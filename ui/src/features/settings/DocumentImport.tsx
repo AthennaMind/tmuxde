@@ -1,49 +1,72 @@
 import { useRef, useState } from "react";
-import { CircleAlert, TriangleAlert } from "lucide-react";
 import type { UserDocumentName } from "@/protocol";
-import { Button, ConfirmDialog, toast } from "@/shared/ui/kit";
-import { importMessage, readImportFile, type ImportCandidate } from "./settingsImport";
+import { Button, ConfirmDialog, IssueList, toast } from "@/shared/ui/kit";
 import type { DocumentIssue } from "./settingsSchema";
-import { useUserDocumentsStore } from "./userDocumentsStore";
+import { importMessage, mergeThemes, readImportFile, type ImportCandidate } from "./settingsImport";
+import {
+  flushThemesSave,
+  readThemesText,
+  updateThemesDocument,
+  useUserDocumentsStore,
+  type SaveOutcome,
+} from "./userDocumentsStore";
 
 const DOCUMENT_TITLES: Record<UserDocumentName, string> = {
   settings: "Settings",
   keybindings: "Keybindings",
+  themes: "Themes",
 };
 
-function IssueList({ issues }: { issues: readonly DocumentIssue[] }) {
-  if (issues.length === 0) return null;
-  return (
-    <ul className="max-h-48 space-y-1 overflow-y-auto overscroll-contain rounded-control border border-line bg-surface-sunken p-2.5">
-      {issues.map((issue, index) => (
-        <li
-          key={`${index}:${issue.path ?? ""}:${issue.message}`}
-          className="flex items-start gap-2 text-ui-md leading-5"
-        >
-          {issue.severity === "error" ? (
-            <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-signal-failed" aria-hidden />
-          ) : (
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-signal-blocked" aria-hidden />
-          )}
-          <span className="sr-only">{issue.severity === "error" ? "Error" : "Warning"}:</span>
-          <span className="min-w-0 break-words">
-            {issue.path && <code className="me-1.5 font-mono text-text">{issue.path}</code>}
-            <span className="text-text-muted">{issue.message}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
+const CONFIRM_LABELS: Record<UserDocumentName, string> = {
+  settings: "Import settings",
+  keybindings: "Import keybindings",
+  themes: "Import themes",
+};
+
+/**
+ * The current themes: their ids, so the dialog can name those an import
+ * replaces, and the parts of the file the hub refuses, which it drops.
+ */
+function currentThemes(): { ids: string[]; problems: DocumentIssue[] } {
+  const { text } = useUserDocumentsStore.getState().documents.themes;
+  const read = readThemesText(text);
+  return {
+    ids: read.document.themes?.map((theme) => theme.id) ?? [],
+    // Text that is not an object cannot be repaired. The save says so.
+    problems: read.valid ? read.issues : [],
+  };
+}
+
+/**
+ * Save an import. Settings and keybindings replace the file. Themes merge
+ * by id into the newest server copy, sent at once. With `repair`, which
+ * the dialog asked for by listing them, parts of the stored file the hub
+ * refuses are dropped with it.
+ */
+function saveImport(
+  candidate: ImportCandidate & { name: UserDocumentName },
+  repair: boolean,
+): Promise<SaveOutcome> {
+  if (candidate.name !== "themes") {
+    return useUserDocumentsStore.getState().save(candidate.name, candidate.text);
+  }
+  const themes = candidate.themes?.themes ?? [];
+  const saved = updateThemesDocument((document) => mergeThemes(document, themes), {
+    repair,
+  });
+  void flushThemesSave();
+  return saved;
 }
 
 /**
  * Import button with its file picker and confirm dialog.
  *
- * The file's shape says which document it is: an object is settings, an
- * array keybindings. `only` limits the import to one of them and names the
- * other file when it is picked. The dialog shows the count and the issues
- * before anything is saved. Keyboard shortcuts and Settings files each
- * render one, so both share this flow.
+ * The file's shape says which document it is: an object with themes fields
+ * or a list of themes is themes, another object settings, another array
+ * keybindings. `only` limits the import to one of them and names the other
+ * file when it is picked. The dialog shows the count, the themes an import
+ * replaces and the issues before anything is saved. Keyboard shortcuts and
+ * Settings files render these, so all share this flow.
  */
 export function DocumentImport({
   only,
@@ -55,11 +78,14 @@ export function DocumentImport({
   const inputRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLButtonElement>(null);
   const [candidate, setCandidate] = useState<ImportCandidate | null>(null);
+  const [storedProblems, setStoredProblems] = useState<DocumentIssue[]>([]);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
   const canImport = !!candidate?.name && candidate.check.valid;
-  const message = candidate ? importMessage(candidate, only) : null;
+  // Parts of the stored themes file a themes import drops. The dialog lists them.
+  const drops = canImport && candidate.name === "themes" ? storedProblems : [];
+  const message = candidate ? importMessage(candidate, only, drops.length) : null;
 
   async function pick(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -67,15 +93,17 @@ export function DocumentImport({
     event.target.value = "";
     if (!file) return;
     setImportError(null);
-    setCandidate(await readImportFile(file, only));
+    const current = currentThemes();
+    setStoredProblems(current.problems);
+    setCandidate(await readImportFile(file, only, current.ids));
   }
 
   async function confirmImport() {
     if (!candidate?.name || !candidate.check.valid) return;
-    const { name, text } = candidate;
+    const { name } = candidate;
     setImporting(true);
     setImportError(null);
-    const outcome = await useUserDocumentsStore.getState().save(name, text);
+    const outcome = await saveImport({ ...candidate, name }, drops.length > 0);
     setImporting(false);
     if (outcome === "saved" || outcome === "unchanged") {
       setCandidate(null);
@@ -85,9 +113,8 @@ export function DocumentImport({
     if (outcome === "conflict") {
       // The server copy is newer. Import again on top of it.
       useUserDocumentsStore.getState().dismissConflict(name);
-      setImportError(
-        `${DOCUMENT_TITLES[name]} changed in another browser just now. Import again to replace them.`,
-      );
+      const again = name === "themes" ? "Import again." : "Import again to replace them.";
+      setImportError(`${DOCUMENT_TITLES[name]} changed in another browser just now. ${again}`);
       return;
     }
     const reason = useUserDocumentsStore.getState().documents[name].lastError;
@@ -127,13 +154,11 @@ export function DocumentImport({
         description={message?.description}
         cancelLabel={canImport ? "Cancel" : "Close"}
         confirmLabel={
-          !canImport
+          !canImport || !candidate?.name
             ? undefined
             : importing
               ? "Importing…"
-              : candidate?.name === "settings"
-                ? "Import settings"
-                : "Import keybindings"
+              : CONFIRM_LABELS[candidate.name]
         }
         busy={importing}
         // Stay open while it saves, and on a failure.
@@ -141,6 +166,7 @@ export function DocumentImport({
         onConfirm={() => void confirmImport()}
       >
         {candidate && <IssueList issues={candidate.check.issues} />}
+        <IssueList issues={drops} aria-label="Parts of your themes file the import drops" />
         {importError && (
           <p role="alert" className="text-ui-md leading-5 text-signal-failed text-pretty">
             {importError}

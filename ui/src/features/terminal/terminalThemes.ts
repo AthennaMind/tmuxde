@@ -24,11 +24,11 @@ export interface TerminalTheme {
   brightWhite: string;
 }
 
-export type ColorScheme = "light" | "dark";
-
 /**
- * Not a palette. Picks `tmuxdeDark` or `tmuxdeLight` to match the app's
- * light or dark scheme, the way "System" follows the device.
+ * Not a palette. Uses the app theme's own palette in the app's light or
+ * dark scheme, the way "System" follows the device. For the tmuxde themes
+ * that is `tmuxdeDark` or `tmuxdeLight`. The theming store resolves it, see
+ * `useTerminalPalette.ts`.
  */
 export const DEFAULT_TERMINAL_THEME = "tmuxde";
 
@@ -298,14 +298,65 @@ export const terminalThemes: Record<string, TerminalTheme> = {
     brightCyan: "#a1efe4",
     brightWhite: "#f9f8f5",
   },
+  /**
+   * Ours, for the High Contrast Dark theme. Every colour but black reads at
+   * 4.5:1 or more on the black background. Black is a raised grey, so black
+   * text on any colour fill reads too, as in tmux's status line.
+   */
+  highContrastDark: {
+    name: "High Contrast Dark",
+    foreground: "#ffffff",
+    background: "#000000",
+    cursor: "#a6e96b",
+    cursorAccent: "#000000",
+    selectionBackground: "#a6e96b",
+    selectionForeground: "#000000",
+    black: "#1c1c1c",
+    red: "#ff6b6b",
+    green: "#a6e96b",
+    yellow: "#ffd23f",
+    blue: "#66b3ff",
+    magenta: "#d49cff",
+    cyan: "#5cdcff",
+    white: "#e6e6e6",
+    brightBlack: "#a8a8a8",
+    brightRed: "#ff9999",
+    brightGreen: "#c3f59a",
+    brightYellow: "#ffe680",
+    brightBlue: "#99ccff",
+    brightMagenta: "#e6c2ff",
+    brightCyan: "#99ebff",
+    brightWhite: "#ffffff",
+  },
+  /**
+   * Solarized's own sixteen colours as its author maps them. Text is base00
+   * on base3 and the selection is base2.
+   */
+  solarizedLight: {
+    name: "Solarized Light",
+    foreground: "#657b83",
+    background: "#fdf6e3",
+    cursor: "#657b83",
+    cursorAccent: "#fdf6e3",
+    selectionBackground: "#eee8d5",
+    black: "#073642",
+    red: "#dc322f",
+    green: "#859900",
+    yellow: "#b58900",
+    blue: "#268bd2",
+    magenta: "#d33682",
+    cyan: "#2aa198",
+    white: "#eee8d5",
+    brightBlack: "#002b36",
+    brightRed: "#cb4b16",
+    brightGreen: "#586e75",
+    brightYellow: "#657b83",
+    brightBlue: "#839496",
+    brightMagenta: "#6c71c4",
+    brightCyan: "#93a1a1",
+    brightWhite: "#fdf6e3",
+  },
 };
-
-/** The palette to draw with. `scheme` is the app's resolved light or dark. */
-export function getTerminalTheme(name: string, scheme: ColorScheme): TerminalTheme {
-  const matched = scheme === "light" ? terminalThemes.tmuxdeLight! : terminalThemes.tmuxdeDark!;
-  if (name === DEFAULT_TERMINAL_THEME) return matched;
-  return terminalThemes[name] ?? matched;
-}
 
 export function terminalThemeToXterm(theme: TerminalTheme) {
   return {
@@ -332,4 +383,13 @@ export function terminalThemeToXterm(theme: TerminalTheme) {
     brightCyan: theme.brightCyan,
     brightWhite: theme.brightWhite,
   };
+}
+
+export type ColorScheme = "light" | "dark";
+
+/** The palette to draw with. `scheme` is the app's resolved light or dark. */
+export function getTerminalTheme(name: string, scheme: ColorScheme): TerminalTheme {
+  const matched = scheme === "light" ? terminalThemes.tmuxdeLight! : terminalThemes.tmuxdeDark!;
+  if (name === DEFAULT_TERMINAL_THEME) return matched;
+  return terminalThemes[name] ?? matched;
 }

@@ -3,6 +3,8 @@ import {
   SETTINGS,
   SETTINGS_KEYS,
   diffFromDefaults,
+  explicitSettingKeys,
+  parseSettingValue,
   parseSettingsText,
   resolveSettings,
   settingDefault,
@@ -14,12 +16,42 @@ import { getDefaultFontSize } from "@/features/terminal/terminalStore";
 
 describe("settings registry", () => {
   it("holds the keys of the plan", () => {
-    expect(SETTINGS_KEYS).toHaveLength(27);
+    expect(SETTINGS_KEYS).toHaveLength(30);
     expect(SETTINGS_KEYS.filter((key) => SETTINGS[key].scope === "device").sort()).toEqual([
+      "appearance.darkTheme",
+      "appearance.lightTheme",
+      "appearance.reduceMotion",
+      "appearance.theme",
       "editor.zoom",
       "terminal.fontSize",
       "terminal.gpuRendering",
+      "terminal.theme",
     ]);
+  });
+
+  it("defaults the theme choice to tmuxde", () => {
+    expect(settingDefault("appearance.theme")).toBe("dark");
+    expect(settingDefault("appearance.darkTheme")).toBe("tmuxdeDark");
+    expect(settingDefault("appearance.lightTheme")).toBe("tmuxdeLight");
+    expect(settingDefault("terminal.theme")).toBe("tmuxde");
+    expect(settingDefault("appearance.reduceMotion")).toBe("system");
+  });
+
+  it("takes theme ids by pattern, so user themes fit", () => {
+    expect(parseSettingValue("appearance.darkTheme", "deepSea")).toBe("deepSea");
+    expect(parseSettingValue("appearance.lightTheme", "solarizedLight")).toBe("solarizedLight");
+    for (const bad of ["DeepSea", "deep-sea", "", "a".repeat(49), 3]) {
+      expect(parseSettingValue("appearance.darkTheme", bad), String(bad)).toBeUndefined();
+    }
+    // Named palettes and user theme ids. Unknown names fall back at compile.
+    for (const name of ["tmuxde", "nord", "tmuxdeLight", "deepSea", "Theme2"]) {
+      expect(parseSettingValue("terminal.theme", name), name).toBe(name);
+    }
+    for (const bad of ["", "has space", "semi;colon", "a".repeat(65)]) {
+      expect(parseSettingValue("terminal.theme", bad), bad).toBeUndefined();
+    }
+    expect(parseSettingValue("appearance.reduceMotion", "on")).toBe("on");
+    expect(parseSettingValue("appearance.reduceMotion", "always")).toBeUndefined();
   });
 
   it("gives every key a section, label and description", () => {
@@ -32,6 +64,8 @@ describe("settings registry", () => {
 
   it("types values by key", () => {
     expectTypeOf<Settings["appearance.theme"]>().toEqualTypeOf<"light" | "dark" | "system">();
+    expectTypeOf<Settings["appearance.reduceMotion"]>().toEqualTypeOf<"system" | "on" | "off">();
+    expectTypeOf<Settings["appearance.darkTheme"]>().toEqualTypeOf<string>();
     expectTypeOf<Settings["terminal.fontWeight"]>().toEqualTypeOf<400 | 500 | 600 | 700>();
     expectTypeOf<Settings["touch.toolbarKeys"]>().toEqualTypeOf<string[]>();
     expectTypeOf<Settings["terminal.cursorBlink"]>().toEqualTypeOf<boolean>();
@@ -83,6 +117,25 @@ describe("resolveSettings", () => {
     expect(resolveSettings({ "terminal.fontSize": 18 }, {})["terminal.fontSize"]).toBe(18);
   });
 
+  it("uses the document theme choice as the default for devices without their own", () => {
+    const document = {
+      "appearance.theme": "light",
+      "appearance.lightTheme": "paper",
+      "terminal.theme": "nord",
+    };
+    const fresh = resolveSettings(document, {});
+    expect(fresh["appearance.theme"]).toBe("light");
+    expect(fresh["appearance.lightTheme"]).toBe("paper");
+    expect(fresh["terminal.theme"]).toBe("nord");
+    const own = resolveSettings(document, {
+      "appearance.theme": "dark",
+      "terminal.theme": "tmuxde",
+    });
+    expect(own["appearance.theme"]).toBe("dark");
+    expect(own["appearance.lightTheme"]).toBe("paper");
+    expect(own["terminal.theme"]).toBe("tmuxde");
+  });
+
   it("keeps toolbar ids in toolbar order and drops unknown ones", () => {
     const settings = resolveSettings({ "touch.toolbarKeys": ["at", "removed", "tab", "at"] });
     expect(settings["touch.toolbarKeys"]).toEqual(["tab", "at"]);
@@ -96,8 +149,6 @@ describe("diffFromDefaults", () => {
 
   it("round trips through resolveSettings", () => {
     const document = {
-      "appearance.theme": "system",
-      "terminal.theme": "nord",
       "terminal.fontWeight": 500,
       "changes.filterPatterns": "*.md",
       "changes.filterMode": "only",
@@ -110,8 +161,29 @@ describe("diffFromDefaults", () => {
   });
 
   it("leaves device keys out", () => {
-    const settings = { ...resolveSettings({}), "terminal.fontSize": 20, "editor.zoom": 1.5 };
+    const settings = {
+      ...resolveSettings({}),
+      "terminal.fontSize": 20,
+      "editor.zoom": 1.5,
+      "appearance.theme": "system" as const,
+      "terminal.theme": "nord",
+    };
     expect(diffFromDefaults(settings)).toEqual({});
+  });
+});
+
+describe("explicitSettingKeys", () => {
+  it("lists keys set to a valid value, even the default", () => {
+    const keys = explicitSettingKeys(
+      { "terminal.fontWeight": 600, "editor.fontWeight": 9, "future.thing": 1 },
+      { "terminal.fontSize": 14 },
+    );
+    expect([...keys].sort()).toEqual(["terminal.fontSize", "terminal.fontWeight"]);
+  });
+
+  it("counts device values only for device keys", () => {
+    const keys = explicitSettingKeys({}, { "terminal.fontFamily": "Fira Code" });
+    expect(keys.size).toBe(0);
   });
 });
 

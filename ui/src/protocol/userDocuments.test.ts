@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ServerMessage } from "./serverMessages";
+import { ThemesDocument } from "./themes";
 import {
   KeybindingsDocument,
   USER_DOCUMENT_EMPTY,
@@ -37,6 +38,12 @@ const documents = [
     schema: KeybindingsDocument,
     valid: "user-keybindings.json",
     invalid: "user-keybindings.invalid.json",
+  },
+  {
+    name: "themes",
+    schema: ThemesDocument,
+    valid: "user-themes.json",
+    invalid: "user-themes.invalid.json",
   },
 ] as const;
 

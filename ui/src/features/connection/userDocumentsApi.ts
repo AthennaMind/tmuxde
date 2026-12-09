@@ -11,9 +11,9 @@ import {
  * Client for the hub's user documents, the `document:get` and
  * `document:put` hub requests on the hub socket.
  *
- * The hub keeps `settings.json` and `keybindings.json` beside its machine
- * registry and serves them to every browser. Both calls return a result
- * instead of throwing, so the documents store can show each case.
+ * The hub keeps `settings.json`, `keybindings.json` and `themes.json` beside
+ * its machine registry and serves them to every browser. Both calls return a
+ * result instead of throwing, so the documents store can show each case.
  */
 
 export type UserDocumentResult =

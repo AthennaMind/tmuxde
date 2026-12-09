@@ -1,5 +1,10 @@
 import { create } from "zustand";
 import type { CommitFilterMode } from "@/features/repository/commitFileFilter";
+import {
+  getReduceMotion,
+  setReduceMotion as applyReduceMotion,
+  type ReduceMotion,
+} from "@/theme/reduceMotion";
 
 /**
  * A key the toolbar can send, and where it belongs in the sheet.
@@ -286,6 +291,12 @@ interface SettingsStore {
   /** tmux pane index in the corner of each pane grid cell. */
   showPaneIndexes: boolean;
   keepTerminalTabsFirst: boolean;
+  /**
+   * `appearance.reduceMotion`. `on` turns animations off on this device.
+   * `system` and `off` leave motion to the device setting.
+   */
+  reduceMotion: ReduceMotion;
+  setReduceMotion: (value: ReduceMotion) => void;
   setKeepTerminalTabsFirst: (enabled: boolean) => void;
   setToolbarKeys: (keys: ToolbarKey[]) => void;
   toggleToolbarKey: (id: string) => void;
@@ -326,7 +337,7 @@ export function mergeToolbarKeys(stored: readonly Partial<ToolbarKey>[] | undefi
 }
 
 /**
- * Settings for touch, files, changes and panes.
+ * Settings for touch, files, changes, panes and motion.
  *
  * Not persisted here. `settingsBridge.ts` applies the synced settings
  * document into this store and writes changes made through the actions back
@@ -351,6 +362,12 @@ export const useSettingsStore = create<SettingsStore>()((set) => ({
   commitFilterMode: "hide",
   showPaneIndexes: true,
   keepTerminalTabsFirst: false,
+  // The cached value, which the pre paint script already applied.
+  reduceMotion: getReduceMotion(),
+  setReduceMotion: (reduceMotion) => {
+    applyReduceMotion(reduceMotion);
+    set({ reduceMotion });
+  },
   setKeepTerminalTabsFirst: (keepTerminalTabsFirst) => set({ keepTerminalTabsFirst }),
   setToolbarKeys: (toolbarKeys) => set({ toolbarKeys }),
   toggleToolbarKey: (id) =>

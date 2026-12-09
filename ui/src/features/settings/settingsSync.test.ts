@@ -16,10 +16,15 @@ import { useSettingsStore } from "./settingsStore";
 import { getThemeSetting } from "@/theme/themeSetting";
 import {
   CONFLICT_MESSAGE,
+  THEMES_CONFLICT_MESSAGE,
   USER_DOCUMENTS_CACHE_KEY,
+  documentToastId,
+  flushThemesSave,
+  updateThemesDocument,
   useUserDocumentsStore,
   type UserDocumentState,
 } from "./userDocumentsStore";
+import { themesFailureToast } from "@/features/theming/themeEditing";
 import { LEGACY_MIGRATED_KEY, LEGACY_SETTINGS_KEY } from "./settingsMigration";
 
 /** Keybindings text cached by an earlier page load. */
@@ -69,6 +74,12 @@ const storage = vi.hoisted(() => {
 vi.mock("@/features/connection/userDocumentsApi", () => ({
   getUserDocument: vi.fn(),
   putUserDocument: vi.fn(),
+}));
+
+// The bridge publishes this device's theme choice into `themes.json`. Its
+// own tests cover that. Here it would add theme saves to the counts.
+vi.mock("@/features/theming/themeDevices", () => ({
+  startDeviceChoicePublishing: () => () => {},
 }));
 
 /** A stand in for the hub socket: its status and its messages. */
@@ -194,6 +205,12 @@ describe("documentToast", () => {
     ).toBeNull();
   });
 
+  it("names the themes document in its conflict", () => {
+    expect(
+      documentToast("themes", state({ status: "saving" }), state({ status: "conflict" })),
+    ).toEqual({ kind: "conflict", message: THEMES_CONFLICT_MESSAGE });
+  });
+
   it("tells about a failed save with the server message", () => {
     expect(
       documentToast(
@@ -213,6 +230,13 @@ describe("documentToast", () => {
         state({ status: "error", lastError: "Settings file is not a JSON object" }),
       ),
     ).toMatchObject({ kind: "error", title: "Could not save settings" });
+    expect(
+      documentToast(
+        "themes",
+        state({ status: "saving" }),
+        state({ status: "error", lastError: "Document too large" }),
+      ),
+    ).toEqual({ kind: "error", title: "Could not save themes", message: "Document too large" });
   });
 
   it("stays quiet for a failed load and for other changes", () => {
@@ -253,10 +277,11 @@ describe("boot", () => {
     expect(getThemeSetting()).toBe("light");
   });
 
-  it("loads both documents when the hub socket connects, and moves legacy values once", async () => {
+  it("loads all documents when the hub socket connects, and moves legacy values once", async () => {
     const server = {
       settings: { text: "{}", etag: '"s0"' },
       keybindings: { text: "[]", etag: '"k2"' },
+      themes: { text: "{}", etag: '"t2"' },
     };
     get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
     put.mockImplementation(async (name, text) => {
@@ -273,12 +298,17 @@ describe("boot", () => {
     setHubStatus("connected");
     await vi.waitFor(() => expect(storage.getItem(LEGACY_SETTINGS_KEY)).toBeNull());
 
-    expect(get.mock.calls.map(([name]) => name).sort()).toEqual(["keybindings", "settings"]);
+    expect(get.mock.calls.map(([name]) => name).sort()).toEqual([
+      "keybindings",
+      "settings",
+      "themes",
+    ]);
     expect(put).toHaveBeenCalledTimes(1);
     expect(storage.getItem(LEGACY_MIGRATED_KEY)).toBe("1");
     const [name, text, etag] = put.mock.calls[0]!;
     expect([name, etag]).toEqual(["settings", '"s0"']);
-    expect(JSON.parse(text)).toEqual({ "appearance.theme": "light", "files.wrapLines": true });
+    // The theme is a device setting now. It stayed on this browser.
+    expect(JSON.parse(text)).toEqual({ "files.wrapLines": true });
     expect(useSettingsStore.getState().wrapLines).toBe(true);
     expect(getThemeSetting()).toBe("light");
     expect(storage.getItem("theme")).toBe("light");
@@ -290,7 +320,7 @@ describe("boot", () => {
     // migration does not run twice.
     setHubStatus("reconnecting");
     setHubStatus("connected");
-    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(6));
     await settle();
     expect(put).toHaveBeenCalledTimes(1);
     stop();
@@ -299,42 +329,55 @@ describe("boot", () => {
     setHubStatus("disconnected");
     setHubStatus("connected");
     await settle();
-    expect(get).toHaveBeenCalledTimes(4);
+    expect(get).toHaveBeenCalledTimes(6);
   });
 
   it("loads at mount when the hub socket is connected, and applies broadcasts", async () => {
     const server = {
       settings: { text: "{}", etag: '"b0"' },
       keybindings: { text: "[]", etag: '"bk0"' },
+      themes: { text: "{}", etag: '"bt0"' },
     };
     get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
     setHubStatus("connected");
     const stop = startUserDocumentsSync();
-    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(3));
     await settle();
 
     // A known etag reloads nothing. A new one reloads that document.
     hubMessage({ type: "settings:changed", name: "settings", etag: '"b0"' });
     await settle();
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(3);
     server.settings = { text: '{"files.wrapLines": false}', etag: '"b1"' };
     hubMessage({ type: "settings:changed", name: "settings", etag: '"b1"' });
-    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(3));
-    expect(get.mock.calls[2]![0]).toBe("settings");
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+    expect(get.mock.calls[3]![0]).toBe("settings");
     await settle();
     expect(useUserDocumentsStore.getState().documents.settings.etag).toBe('"b1"');
+
+    // A themes broadcast reloads the themes document.
+    server.themes = { text: '{"themes": []}', etag: '"bt1"' };
+    hubMessage({ type: "settings:changed", name: "themes", etag: '"bt1"' });
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(5));
+    expect(get.mock.calls[4]![0]).toBe("themes");
+    await settle();
+    expect(useUserDocumentsStore.getState().documents.themes).toMatchObject({
+      text: '{"themes": []}',
+      etag: '"bt1"',
+    });
     stop();
 
     // Unmounted, a broadcast changes nothing.
     hubMessage({ type: "settings:changed", name: "settings", etag: '"b2"' });
     await settle();
-    expect(get).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenCalledTimes(5);
   });
 
   it("shows toasts for a conflict and for a refused save while mounted", async () => {
     const server = {
       settings: { text: '{"files.wrapLines": true}', etag: '"s2"' },
       keybindings: { text: "[]", etag: '"k2"' },
+      themes: { text: "{}", etag: '"t2"' },
     };
     get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
     setHubStatus("connected");
@@ -345,16 +388,39 @@ describe("boot", () => {
     expect(
       await useUserDocumentsStore.getState().save("settings", '{"panes.autoZoom": false}'),
     ).toBe("conflict");
-    expect(toast.warning).toHaveBeenCalledWith(CONFLICT_MESSAGE, expect.anything());
+    expect(toast.warning).toHaveBeenCalledWith(CONFLICT_MESSAGE, {
+      id: documentToastId("settings", "conflict"),
+    });
 
     put.mockResolvedValueOnce({ kind: "invalid", message: "Invalid document" });
     expect(await useUserDocumentsStore.getState().save("settings", '{"panes.autoZoom": 1}')).toBe(
       "invalid",
     );
-    expect(toast.error).toHaveBeenCalledWith(
-      "Could not save settings",
-      expect.objectContaining({ description: "Invalid document" }),
-    );
+    expect(toast.error).toHaveBeenCalledWith("Could not save settings", {
+      id: documentToastId("settings", "error"),
+      description: "Invalid document",
+    });
+
+    // A theme save that loses twice. The editor tells it in its own words
+    // under the id of this toast, so its toast replaces this one.
+    const theme = { id: "deepSea", name: "Deep Sea", scheme: "dark" } as const;
+    put.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValueOnce({ kind: "conflict" });
+    const saved = updateThemesDocument((doc) => ({ ...doc, themes: [theme] }));
+    void flushThemesSave();
+    expect(await saved).toBe("conflict");
+    expect(toast.warning).toHaveBeenLastCalledWith(THEMES_CONFLICT_MESSAGE, {
+      id: themesFailureToast("conflict", null).id,
+    });
+
+    // A theme save the hub refuses, the same way.
+    put.mockResolvedValueOnce({ kind: "invalid", message: "Document too large" });
+    const refused = updateThemesDocument((doc) => ({ ...doc, themes: [theme] }));
+    void flushThemesSave();
+    expect(await refused).toBe("invalid");
+    expect(toast.error).toHaveBeenLastCalledWith("Could not save themes", {
+      id: themesFailureToast("invalid", "Document too large").id,
+      description: "Document too large",
+    });
     stop();
   });
 
@@ -362,6 +428,7 @@ describe("boot", () => {
     const server = {
       settings: { text: "{}", etag: '"s3"' },
       keybindings: { text: "[]", etag: '"k3"' },
+      themes: { text: "{}", etag: '"t3"' },
     };
     get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
     put.mockImplementation(async (name, text) => {
@@ -376,10 +443,10 @@ describe("boot", () => {
       setHubStatus("disconnected");
       const stop = startUserDocumentsSync();
       setHubStatus("connected");
-      await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(3));
       setHubStatus("reconnecting");
       setHubStatus("connected");
-      await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(4));
+      await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(6));
       await settle();
 
       const { updateSettings } = useUserDocumentsStore.getState();
@@ -397,16 +464,25 @@ describe("boot", () => {
       expect(put).toHaveBeenCalledTimes(2);
       await settle();
 
+      // A waiting themes change goes out on hide as well.
+      const theme = { id: "deepSea", name: "Deep Sea", scheme: "dark" } as const;
+      const themesSaved = updateThemesDocument((doc) => ({ ...doc, themes: [theme] }));
+      page.dispatchEvent(new Event("pagehide"));
+      expect(put).toHaveBeenCalledTimes(3);
+      expect(put.mock.calls[2]![0]).toBe("themes");
+      expect(JSON.parse(put.mock.calls[2]![1])).toEqual({ themes: [theme] });
+      expect(await themesSaved).toBe("saved");
+
       // The unmount saves what is still waiting, then the page events stop.
       updateSettings({ "terminal.cursorStyle": "block" });
       stop();
-      expect(put).toHaveBeenCalledTimes(3);
-      expect(JSON.parse(put.mock.calls[2]![1])).toEqual({ "terminal.cursorStyle": "block" });
+      expect(put).toHaveBeenCalledTimes(4);
+      expect(JSON.parse(put.mock.calls[3]![1])).toEqual({ "terminal.cursorStyle": "block" });
       await settle();
       setHubStatus("reconnecting");
       setHubStatus("connected");
       await settle();
-      expect(get).toHaveBeenCalledTimes(4);
+      expect(get).toHaveBeenCalledTimes(6);
     } finally {
       vi.stubGlobal("window", undefined);
       vi.stubGlobal("document", undefined);

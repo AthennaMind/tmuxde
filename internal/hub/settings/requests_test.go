@@ -86,6 +86,7 @@ func TestGetMissingDocument(t *testing.T) {
 	for _, tt := range []struct{ name, text string }{
 		{NameSettings, "{}"},
 		{NameKeybindings, "[]"},
+		{NameThemes, "{}"},
 	} {
 		out, err := f.req.Get(context.Background(), getReq(tt.name))
 		if err != nil {

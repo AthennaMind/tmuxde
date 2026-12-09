@@ -64,7 +64,7 @@ describe("migrateLegacySettings", () => {
     expect(migrateLegacySettings()).toBeNull();
   });
 
-  it("builds overrides for user keys from both blobs and the theme", () => {
+  it("builds overrides for user keys from both blobs, and keeps themes on this device", () => {
     storage.setItem("theme", "light");
     storage.setItem(
       LEGACY_TERMINAL_KEY,
@@ -97,9 +97,9 @@ describe("migrateLegacySettings", () => {
       ),
     );
     const overrides = migrateLegacySettings();
+    // App and terminal themes are device settings now.
+    expect(readDeviceSettings()).toEqual({ "appearance.theme": "light", "terminal.theme": "nord" });
     expect(overrides).toEqual({
-      "appearance.theme": "light",
-      "terminal.theme": "nord",
       "terminal.fontFamily": '"Fira Code", monospace',
       "terminal.fontWeight": 700,
       "terminal.cursorStyle": "bar",
@@ -186,10 +186,14 @@ describe("finishLegacyMigration", () => {
 
   it("stops reading the theme cache as an old choice", () => {
     storage.setItem("theme", "light");
-    expect(migrateLegacySettings()).toEqual({ "appearance.theme": "light" });
+    // The theme is a device setting. It stays on this browser.
+    expect(migrateLegacySettings()).toBeNull();
+    expect(readDeviceSettings()).toEqual({ "appearance.theme": "light" });
     finishLegacyMigration();
     // A later first sync, after a disconnect, finds only the cache.
+    storage.setItem("theme", "dark");
     expect(migrateLegacySettings()).toBeNull();
+    expect(readDeviceSettings()).toEqual({ "appearance.theme": "light" });
   });
 
   it("still moves store blobs after the flag, without the cached theme", () => {

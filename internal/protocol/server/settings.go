@@ -26,7 +26,7 @@ func (*SettingsChanged) WireType() string { return "settings:changed" }
 func (m *SettingsChanged) Validate() error {
 	return errors.Join(
 		protocol.Literal("type", m.Type, "settings:changed"),
-		protocol.OneOf("name", m.Name, "settings", "keybindings"),
+		protocol.OneOf("name", m.Name, protocol.HubDocumentNames...),
 		protocol.LengthBetween("etag", m.ETag, 1, 80),
 	)
 }

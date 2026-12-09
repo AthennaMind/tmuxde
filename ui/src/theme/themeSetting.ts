@@ -3,14 +3,17 @@ import type { Theme } from "./themeContext";
 /**
  * The `appearance.theme` setting as a tiny external store.
  *
- * `ThemeProvider` reads it with `useSyncExternalStore`. The settings bridge
- * applies the synced value here and writes user changes back to the
- * document. The localStorage key `theme` is only a cache for the pre paint
- * script in `index.html`, so the first value comes from it.
+ * The setting is device scope. Each browser keeps its own value in its
+ * device settings, and the value in the settings document is the default
+ * for a browser without one. `ThemeProvider` reads it with
+ * `useSyncExternalStore`. The settings bridge applies the resolved value
+ * here and writes user changes back to this browser's device settings. The
+ * localStorage key `theme` is only a cache for the pre paint script in
+ * `index.html`, so the first value comes from it.
  *
  * `origin` tells listeners who changed the value. `user` is a choice made in
- * this tab and is written to the document. `sync` came from the document or
- * from another tab and is already saved.
+ * this tab and is stored as this device's value. `sync` came from the
+ * resolved settings or from another tab and is already stored.
  */
 
 export type ThemeOrigin = "user" | "sync";

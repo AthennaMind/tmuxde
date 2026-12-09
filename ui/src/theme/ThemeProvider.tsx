@@ -2,10 +2,18 @@
 // used: a light or dark class on the root element, color-scheme, system
 // tracking, tab sync and no transitions on change.
 //
-// The theme is the synced `appearance.theme` setting, held in
-// theme/themeSetting.ts. The localStorage key "theme" stays as
-// its cache: index.html applies it before first paint, and other tabs see
-// changes to it through the storage event.
+// The theme is the `appearance.theme` setting, held in
+// theme/themeSetting.ts. It is device scope: each browser keeps its own,
+// and the value in the settings document is the default for a browser
+// without one. The localStorage key "theme" stays as its cache: index.html
+// applies it before first paint, and other tabs see changes to it through
+// the storage event.
+//
+// The scheme class also picks the compiled theme block from
+// theme/themeTokens.ts, so one class swap changes the whole variable set.
+// The `theme-color` meta follows in the same step. ThemeContext also
+// exposes the compiled theme's revision. ThemeModeContext holds the same
+// mode values without it, for readers that only need the scheme.
 import {
   useCallback,
   useEffect,
@@ -14,7 +22,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { ThemeContext, registerThemeSetter, type ResolvedTheme, type Theme } from "./themeContext";
+import {
+  ThemeContext,
+  ThemeModeContext,
+  registerThemeSetter,
+  type ResolvedTheme,
+  type Theme,
+} from "./themeContext";
 import {
   THEME_CACHE_KEY,
   getThemeSetting,
@@ -22,6 +36,12 @@ import {
   setThemeSetting,
   subscribeThemeSetting,
 } from "./themeSetting";
+import {
+  getThemeRevision,
+  subscribeThemeTokens,
+  syncThemeColor,
+  withoutTransitions,
+} from "./themeTokens";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -51,6 +71,10 @@ function serverTheme(): ResolvedTheme {
   return "dark";
 }
 
+function serverRevision(): number {
+  return 0;
+}
+
 function applyTheme(resolved: ResolvedTheme) {
   const root = document.documentElement;
   const other = resolved === "dark" ? "light" : "dark";
@@ -59,18 +83,17 @@ function applyTheme(resolved: ResolvedTheme) {
     !root.classList.contains(other) &&
     root.style.colorScheme === resolved
   ) {
+    syncThemeColor(resolved);
     return;
   }
-  // Transitions stay off while the new colors are computed and for the
-  // next frame. Otherwise every themed element fades on its own schedule.
-  const style = document.createElement("style");
-  style.textContent = "*,*::before,*::after{transition:none!important}";
-  document.head.appendChild(style);
-  root.classList.remove(other);
-  root.classList.add(resolved);
-  root.style.colorScheme = resolved;
-  void window.getComputedStyle(document.body).transition;
-  requestAnimationFrame(() => requestAnimationFrame(() => style.remove()));
+  // The class picks the variable set, so colors and the status bar change
+  // together, with transitions off.
+  withoutTransitions(() => {
+    root.classList.remove(other);
+    root.classList.add(resolved);
+    root.style.colorScheme = resolved;
+    syncThemeColor(resolved);
+  });
 }
 
 export function ThemeProvider({
@@ -82,6 +105,7 @@ export function ThemeProvider({
 }) {
   const theme = useSyncExternalStore(subscribeThemeSetting, getThemeSetting, () => defaultTheme);
   const system = useSyncExternalStore(subscribeSystem, systemTheme, serverTheme);
+  const revision = useSyncExternalStore(subscribeThemeTokens, getThemeRevision, serverRevision);
   const resolvedTheme = theme === "system" ? system : theme;
 
   const setTheme = useCallback((next: Theme) => setThemeSetting(next), []);
@@ -100,8 +124,9 @@ export function ThemeProvider({
     }
   }, [theme]);
 
-  // Another tab changed the theme. A removed key means the default. That tab
-  // already saved the change, so it lands here as a sync, not a new choice.
+  // Another tab of this browser changed the theme. A removed key means the
+  // default. That tab already stored the change in this browser's device
+  // settings, so it lands here as a sync, not a new choice.
   useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key !== THEME_CACHE_KEY) return;
@@ -113,9 +138,14 @@ export function ThemeProvider({
 
   useLayoutEffect(() => applyTheme(resolvedTheme), [resolvedTheme]);
 
-  const value = useMemo(
+  const mode = useMemo(
     () => ({ theme, resolvedTheme, setTheme }),
     [theme, resolvedTheme, setTheme],
   );
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  const value = useMemo(() => ({ ...mode, revision }), [mode, revision]);
+  return (
+    <ThemeModeContext.Provider value={mode}>
+      <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    </ThemeModeContext.Provider>
+  );
 }

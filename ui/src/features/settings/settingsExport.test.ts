@@ -39,7 +39,8 @@ describe("export", () => {
   it("names the files after the document", () => {
     expect(exportFileName("settings")).toBe("tmuxde-settings.json");
     expect(exportFileName("keybindings")).toBe("tmuxde-keybindings.json");
-    expect(Object.keys(EXPORT_FILE_NAMES).sort()).toEqual(["keybindings", "settings"]);
+    expect(exportFileName("themes")).toBe("tmuxde-themes.json");
+    expect(Object.keys(EXPORT_FILE_NAMES).sort()).toEqual(["keybindings", "settings", "themes"]);
   });
 
   it("downloads the current text exactly", async () => {

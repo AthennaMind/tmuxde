@@ -45,9 +45,10 @@ var HubOps = []string{
 	HubOpFileTicket,
 }
 
-// HubDocumentNames are the user documents. internal/hub/settings stores
-// them.
-var HubDocumentNames = []string{"settings", "keybindings"}
+// HubDocumentNames are the user documents, in the order of
+// USER_DOCUMENT_NAMES in ui/src/protocol/userDocuments.ts.
+// internal/hub/settings stores them.
+var HubDocumentNames = []string{"settings", "keybindings", "themes"}
 
 // HubUpdateIDPattern is the format of update job, snapshot and component
 // IDs, as internal/update checks them.
