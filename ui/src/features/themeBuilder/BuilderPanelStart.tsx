@@ -208,7 +208,8 @@ export function BuilderPanelStart({ scheme, themes }: PanelProps) {
           From terminal colors
         </h4>
         <p className={panelHint}>
-          A color file from iTerm2, Windows Terminal, Alacritty, kitty, Ghostty and others.
+          A Windows Terminal scheme or settings file, an iTerm2 .itermcolors file or a base16 YAML
+          file.
         </p>
         <Button ref={importRef} size="sm" icon={FileUp} onClick={() => setImporting(true)}>
           Import terminal colors
