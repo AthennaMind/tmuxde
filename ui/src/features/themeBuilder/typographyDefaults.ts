@@ -1,6 +1,7 @@
 import type { ThemeFontWeight } from "@/protocol";
 import type { FontSurface } from "@/shared/fontCatalog";
 import { settingDefault } from "@/features/settings/settingsSchema";
+import { AUTO_LINE_HEIGHT } from "@/features/terminal/terminalStore";
 
 /**
  * What a surface draws while neither the theme nor its parents set a value
@@ -80,6 +81,7 @@ export function unsetFont(surface: FontSurface): UnsetFont {
  * Where a slider rests while its value is Auto, so a first key press steps
  * from there. Size: the editor's 14px, `MONACO_FONT_SIZE`, which a test
  * checks. That module loads Monaco, so it is not imported here. Line
- * height: 1.5, where the Code line height row in Text starts too.
+ * height: `AUTO_LINE_HEIGHT`, where the Code line height row in Text
+ * starts too.
  */
-export const AUTO_START = { size: 14, lineHeight: 1.5 } as const;
+export const AUTO_START = { size: 14, lineHeight: AUTO_LINE_HEIGHT } as const;

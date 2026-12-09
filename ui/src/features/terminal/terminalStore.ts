@@ -58,6 +58,12 @@ export const DEFAULT_TERMINAL_METRICS = {
 export const LINE_HEIGHT_STEP = 0.05;
 export const LETTER_SPACING_STEP = 0.01;
 
+/**
+ * Where a code line height control starts while the value is Auto, so a
+ * first step moves from there. The Text row and the theme builder share it.
+ */
+export const AUTO_LINE_HEIGHT = 1.5;
+
 /** A line height in range, rounded so repeated steps do not drift. */
 export function clampLineHeight(value: number): number {
   return roundTo(Math.min(THEME_LINE_HEIGHT_MAX, Math.max(THEME_LINE_HEIGHT_MIN, value)), 2);

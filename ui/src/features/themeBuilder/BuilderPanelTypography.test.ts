@@ -7,7 +7,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseColor } from "@/shared/color";
 import type { FontSurface } from "@/shared/fontCatalog";
 import { MONACO_FONT_SIZE, monacoFontOptions } from "@/features/files/monacoTheme";
-import { getDefaultFontSize, useTerminalStore } from "@/features/terminal/terminalStore";
+import {
+  AUTO_LINE_HEIGHT,
+  getDefaultFontSize,
+  useTerminalStore,
+} from "@/features/terminal/terminalStore";
 import { compileScheme, createThemeLibrary } from "@/features/theming/compileTheme";
 import { compiledTheme, savedThemeLibrary } from "@/features/theming/themeChoices";
 import { draftPreview } from "@/features/theming/themeDraft";
@@ -120,6 +124,9 @@ describe("unset typography", () => {
     expect(cssFallback("--ui-font-code-tracking")).toBe(`${code.letterSpacing}`);
     // Auto starts the size slider at the editor's size.
     expect(AUTO_START.size).toBe(MONACO_FONT_SIZE);
+    // And the line height slider where the Code line height row in Text starts.
+    expect(AUTO_START.lineHeight).toBe(AUTO_LINE_HEIGHT);
+    expect(AUTO_LINE_HEIGHT).toBe(1.5);
   });
 
   it("reads interface and reading values from globals.css", () => {

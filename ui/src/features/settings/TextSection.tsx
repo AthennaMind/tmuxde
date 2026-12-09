@@ -9,6 +9,7 @@ import { Select, Stepper, Switch } from "@/shared/ui/kit";
 import { FontPicker } from "@/features/fonts/FontPicker";
 import { useUploadedFontsStore } from "@/features/fonts/uploadedFonts";
 import {
+  AUTO_LINE_HEIGHT,
   CODE_ZOOM_MAX,
   CODE_ZOOM_MIN,
   CODE_ZOOM_STEP,
@@ -32,9 +33,6 @@ import { WEIGHT_NAMES, weightChoices } from "./fontWeights";
 import { DeviceHint, SettingsRow, SettingsSection, type RowIds } from "./SettingsRows";
 import { ThemeSettingRow } from "./ThemeSettingRow";
 import { useThemeSettingSources } from "./useThemeSettingSources";
-
-/** Line height the stepper starts from while the code line height is Auto. */
-const AUTO_LINE_HEIGHT = 1.5;
 
 /**
  * Text on the Theming tab, in three sections: the terminal, code in files,
