@@ -150,6 +150,166 @@ export function deltaEOk(a: Oklch, b: Oklch): number {
   return Math.hypot(la - lb, aa - ab, ba - bb);
 }
 
+/** A channel of `Oklch` that a slider moves. */
+export type OklchChannel = "l" | "c" | "h" | "alpha";
+
+/**
+ * Slider bounds per channel. Chroma stops at 0.37, about the most any
+ * screen shows. Values past the sRGB edge come back fitted, see
+ * `setOklchChannel`.
+ */
+export const OKLCH_RANGES: Readonly<
+  Record<OklchChannel, { min: number; max: number; step: number }>
+> = {
+  l: { min: 0, max: 1, step: 0.005 },
+  c: { min: 0, max: 0.37, step: 0.001 },
+  h: { min: 0, max: 360, step: 0.5 },
+  alpha: { min: 0, max: 1, step: 0.01 },
+};
+
+/**
+ * The color with one channel set, clamped to its slider range and fitted
+ * into sRGB. Fitting lowers chroma only. A slider should keep its own value
+ * as the intent and pass it on every move, so chroma comes back when
+ * lightness returns.
+ */
+export function setOklchChannel(color: Oklch, channel: OklchChannel, value: number): Oklch {
+  const range = OKLCH_RANGES[channel];
+  const next: Oklch = {
+    l: clamp(color.l, 0, 1),
+    c: clamp(color.c, 0, MAX_CHROMA),
+    h: normalizeHue(color.h),
+    alpha: clamp(color.alpha, 0, 1),
+  };
+  if (channel === "h") next.h = normalizeHue(value);
+  else next[channel] = clamp(value, range.min, range.max);
+  return fitGamut(next);
+}
+
+/** Highest chroma that fits sRGB at this lightness and hue. */
+export function maxChroma(l: number, h: number): number {
+  return fitGamut({ l, c: OKLCH_RANGES.c.max, h: normalizeHue(h), alpha: 1 }).c;
+}
+
+/**
+ * Short label text for one channel: lightness and alpha as percents,
+ * chroma with three decimals, hue in degrees.
+ */
+export function formatChannel(channel: OklchChannel, value: number): string {
+  switch (channel) {
+    case "l":
+      return `${round(clamp(value, 0, 1) * 100, 1)}%`;
+    case "c":
+      return clamp(value, 0, MAX_CHROMA).toFixed(3);
+    case "h":
+      return `${round(normalizeHue(value), 1) % 360}°`;
+    case "alpha":
+      return `${Math.round(clamp(value, 0, 1) * 100)}%`;
+  }
+}
+
+/**
+ * Evenly spaced colors along one channel, as hex, for a slider track. The
+ * other channels stay as in `color`. Each stop is fitted into sRGB. Alpha
+ * stops carry alpha; the rest are opaque.
+ */
+export function channelStops(color: Oklch, channel: OklchChannel, count = 9): string[] {
+  const range = OKLCH_RANGES[channel];
+  const steps = Math.max(2, Math.min(64, Math.round(finite(count))));
+  const base = channel === "alpha" ? color : { ...color, alpha: 1 };
+  return Array.from({ length: steps }, (_, index) => {
+    const value = range.min + ((range.max - range.min) * index) / (steps - 1);
+    return toHex(setOklchChannel(base, channel, value), channel === "alpha");
+  });
+}
+
+/** The hue turned by `degrees`. Chroma drops only when the new hue cannot hold it in sRGB. */
+export function rotateHue(color: Oklch, degrees: number): Oklch {
+  return fitGamut({ ...color, h: normalizeHue(color.h + finite(degrees)) });
+}
+
+const WHITE: Oklch = { l: 1, c: 0, h: 0, alpha: 1 };
+const BLACK: Oklch = { l: 0, c: 0, h: 0, alpha: 1 };
+
+/**
+ * Text color for a fill. The first candidate that reaches `minimum` wins,
+ * so callers list them by preference. When none does, the candidate, white
+ * or black that reads best comes back. Alpha is ignored, like
+ * `contrastRatio`.
+ */
+export function readableText(fill: Oklch, candidates: readonly Oklch[] = [], minimum = 4.5): Oklch {
+  for (const candidate of candidates) {
+    if (contrastRatio(candidate, fill) >= minimum) return candidate;
+  }
+  let best = WHITE;
+  let bestRatio = -1;
+  for (const option of [...candidates, WHITE, BLACK]) {
+    const ratio = contrastRatio(option, fill);
+    if (ratio > bestRatio) {
+      best = option;
+      bestRatio = ratio;
+    }
+  }
+  return best;
+}
+
+/**
+ * `top` painted over `bottom`, the way a browser composites on an sRGB
+ * screen: in gamma encoded sRGB, channels clipped first. Opaque when
+ * `bottom` is opaque.
+ */
+export function blendOver(top: Oklch, bottom: Oklch): Oklch {
+  const topAlpha = clamp(top.alpha, 0, 1);
+  const bottomAlpha = clamp(bottom.alpha, 0, 1);
+  const alpha = topAlpha + bottomAlpha * (1 - topAlpha);
+  if (alpha === 0) return { l: 0, c: 0, h: 0, alpha: 0 };
+  const a = toSrgb(top);
+  const b = toSrgb(bottom);
+  const channel = (index: number) =>
+    (a[index]! * topAlpha + b[index]! * bottomAlpha * (1 - topAlpha)) / alpha;
+  return fromSrgb(channel(0), channel(1), channel(2), alpha);
+}
+
+/** OKLab coordinates `[L, a, b]` of a color. Alpha is dropped. */
+export function toOklab(color: Oklch): [number, number, number] {
+  return toLab(color);
+}
+
+/** OKLCH from OKLab coordinates. Chroma is capped like parsed input. */
+export function fromOklab(l: number, a: number, b: number, alpha = 1): Oklch {
+  const color = fromLab(clamp(l, 0, 1), finite(a), finite(b), clamp(alpha, 0, 1));
+  return { ...color, c: Math.min(color.c, MAX_CHROMA) };
+}
+
+let linearBytes: Float64Array | null = null;
+
+/**
+ * OKLab coordinates of 8 bit sRGB channels, 0 to 255. A table of the 256
+ * linear values keeps image work fast.
+ */
+export function oklabFromRgb(r: number, g: number, b: number): [number, number, number] {
+  if (!linearBytes) {
+    linearBytes = new Float64Array(256);
+    for (let byte = 0; byte < 256; byte += 1) linearBytes[byte] = decodeGamma(byte / 255);
+  }
+  const lr = linearBytes[clamp(Math.round(r), 0, 255)]!;
+  const lg = linearBytes[clamp(Math.round(g), 0, 255)]!;
+  const lb = linearBytes[clamp(Math.round(b), 0, 255)]!;
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** Gamma encoded sRGB channels, 0 to 1, clipped to the gamut. */
+function toSrgb(color: Oklch): number[] {
+  return toLinearSrgb(color).map((channel) => encodeGamma(clamp(channel, 0, 1)));
+}
+
 function toLab({ l, c, h }: Oklch): [number, number, number] {
   const hr = (h * Math.PI) / 180;
   return [l, c * Math.cos(hr), c * Math.sin(hr)];

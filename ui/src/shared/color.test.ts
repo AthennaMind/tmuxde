@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  OKLCH_RANGES,
+  blendOver,
+  channelStops,
   contrastRatio,
+  deltaEOk,
+  fitGamut,
+  formatChannel,
   formatOklch,
+  fromOklab,
   inGamut,
+  maxChroma,
   mixOklch,
+  oklabFromRgb,
   parseColor,
+  readableText,
+  rotateHue,
+  setOklchChannel,
   toHex,
+  toOklab,
   withLightness,
   type Oklch,
 } from "./color";
@@ -371,5 +384,203 @@ describe("withLightness", () => {
     expect(withLightness(color, 1.4).l).toBe(1);
     expect(withLightness(color, -0.2).l).toBe(0);
     expect(color.l).toBe(0.5);
+  });
+});
+
+describe("fitGamut", () => {
+  it("keeps colors inside sRGB and lowers only chroma for the rest", () => {
+    const inside = parse("#12ab9c");
+    expect(fitGamut(inside)).toEqual(inside);
+    const wide = parse("oklch(0.7 0.4 30)");
+    const fitted = fitGamut(wide);
+    expect(inGamut(fitted)).toBe(true);
+    expect(fitted.l).toBe(0.7);
+    expect(fitted.h).toBe(30);
+    expect(fitted.c).toBeLessThan(0.4);
+  });
+});
+
+describe("deltaEOk", () => {
+  it("is zero for the same color and ignores alpha", () => {
+    expect(deltaEOk(parse("#123456"), parse("#12345680"))).toBeCloseTo(0, 9);
+    expect(deltaEOk(parse("#000"), parse("#fff"))).toBeCloseTo(1, 4);
+  });
+});
+
+describe("setOklchChannel", () => {
+  const base = parse("oklch(0.6 0.1 200)");
+
+  it("sets one channel and keeps the others", () => {
+    expect(setOklchChannel(base, "l", 0.7)).toEqual({ ...base, l: 0.7 });
+    expect(setOklchChannel(base, "c", 0.05)).toEqual({ ...base, c: 0.05 });
+    expect(setOklchChannel(base, "h", 120)).toEqual({ ...base, h: 120 });
+    expect(setOklchChannel(base, "alpha", 0.5)).toEqual({ ...base, alpha: 0.5 });
+  });
+
+  it("clamps to the slider range and wraps hue", () => {
+    expect(setOklchChannel(base, "l", 2).l).toBe(1);
+    expect(setOklchChannel(base, "l", Number.NaN).l).toBe(0);
+    expect(setOklchChannel(base, "alpha", -1).alpha).toBe(0);
+    expect(setOklchChannel(base, "h", 370).h).toBeCloseTo(10, 9);
+    expect(setOklchChannel(base, "h", -30).h).toBeCloseTo(330, 9);
+  });
+
+  it("fits the result into sRGB by lowering chroma", () => {
+    const strong = setOklchChannel(base, "c", 0.37);
+    expect(inGamut(strong)).toBe(true);
+    expect(strong.c).toBeLessThan(0.37);
+    expect(strong.c).toBeCloseTo(maxChroma(0.6, 200), 6);
+    expect(strong.l).toBe(0.6);
+    expect(strong.h).toBe(200);
+  });
+});
+
+describe("maxChroma", () => {
+  it("is the sRGB edge at that lightness and hue", () => {
+    const edge = maxChroma(0.62796, 29.2339);
+    expect(edge).toBeCloseTo(0.2577, 2);
+    expect(inGamut({ l: 0.5, c: maxChroma(0.5, 250), h: 250, alpha: 1 })).toBe(true);
+    expect(inGamut({ l: 0.5, c: maxChroma(0.5, 250) + 0.01, h: 250, alpha: 1 })).toBe(false);
+  });
+
+  it("shrinks toward black and white", () => {
+    const middle = maxChroma(0.6, 120);
+    expect(maxChroma(0.15, 120)).toBeLessThan(middle / 2);
+    expect(maxChroma(0.99, 120)).toBeLessThan(middle / 2);
+  });
+});
+
+describe("formatChannel", () => {
+  it("writes short slider labels", () => {
+    expect(formatChannel("l", 0.62796)).toBe("62.8%");
+    expect(formatChannel("c", 0.12345)).toBe("0.123");
+    expect(formatChannel("h", 132.34)).toBe("132.3°");
+    expect(formatChannel("h", 359.97)).toBe("0°");
+    expect(formatChannel("h", -90)).toBe("270°");
+    expect(formatChannel("alpha", 0.5)).toBe("50%");
+  });
+
+  it("clamps and never prints NaN", () => {
+    expect(formatChannel("l", 2)).toBe("100%");
+    expect(formatChannel("c", Number.NaN)).toBe("0.000");
+    expect(formatChannel("alpha", Number.NaN)).toBe("0%");
+    expect(formatChannel("h", Number.NaN)).toBe("0°");
+  });
+});
+
+describe("channelStops", () => {
+  const base = parse("oklch(0.7 0.12 250 / 0.5)");
+
+  it("gives opaque hex stops from one end of the range to the other", () => {
+    const stops = channelStops(parse("oklch(0.7 0 0 / 0.5)"), "l", 5);
+    expect(stops).toHaveLength(5);
+    for (const stop of stops) expect(stop).toMatch(/^#[0-9a-f]{6}$/);
+    expect(stops[0]).toBe("#000000");
+    expect(stops[4]).toBe("#ffffff");
+  });
+
+  it("covers the hue circle and carries alpha only on the alpha track", () => {
+    const hues = channelStops(base, "h", 7);
+    expect(hues[0]).toBe(hues[6]);
+    const alphas = channelStops(base, "alpha", 3);
+    expect(alphas.map((stop) => stop.slice(7))).toEqual(["00", "80", "ff"]);
+  });
+
+  it("keeps the count within 2 to 64", () => {
+    expect(channelStops(base, "c", 1)).toHaveLength(2);
+    expect(channelStops(base, "c", 500)).toHaveLength(64);
+    expect(channelStops(base, "c", Number.NaN)).toHaveLength(2);
+  });
+});
+
+describe("rotateHue", () => {
+  it("turns the hue, wraps it and stays inside sRGB", () => {
+    const color = parse("oklch(0.7 0.1 300)");
+    expectClose(rotateHue(color, 90), { l: 0.7, c: 0.1, h: 30 });
+    expectClose(rotateHue(color, -330), { h: 330 });
+    const strong = rotateHue(parse("#0000ff"), 120);
+    expect(inGamut(strong)).toBe(true);
+  });
+});
+
+describe("readableText", () => {
+  const brand = parse("oklch(0.8627 0.1721 132.3)");
+  const dark = parse("oklch(0.1479 0.0027 145.44)");
+  const light = parse("oklch(0.98 0.006 140)");
+
+  it("takes the first candidate that reads", () => {
+    expect(readableText(brand, [light, dark])).toBe(dark);
+    expect(readableText(parse("#14532d"), [light, dark])).toBe(light);
+  });
+
+  it("falls back to the best of the candidates, white and black", () => {
+    const gray = parse("#777777");
+    expect(readableText(gray, [parse("#888888")])).toEqual(parse("#000000"));
+    expect(toHex(readableText(parse("#000000")))).toBe("#ffffff");
+    expect(toHex(readableText(parse("#ffffff")))).toBe("#000000");
+  });
+});
+
+describe("blendOver", () => {
+  it("returns the top when opaque and the bottom when transparent", () => {
+    const top = parse("#ff0000");
+    const bottom = parse("#0000ff");
+    expect(toHex(blendOver(top, bottom))).toBe("#ff0000");
+    expect(toHex(blendOver(parse("#ff000000"), bottom))).toBe("#0000ff");
+  });
+
+  it("composites in gamma encoded sRGB like a browser", () => {
+    expect(toHex(blendOver(parse("#00000080"), parse("#ffffff")))).toBe("#7f7f7f");
+    expect(toHex(blendOver(parse("rgb(255 0 0 / 0.25)"), parse("#000000")))).toBe("#400000");
+  });
+
+  it("keeps alpha when both are translucent", () => {
+    const mixed = blendOver(parse("#ff000080"), parse("#0000ff80"));
+    expect(mixed.alpha).toBeCloseTo(0.75, 2);
+    expect(blendOver(parse("#ff000000"), parse("#0000ff00")).alpha).toBe(0);
+  });
+});
+
+describe("OKLab helpers", () => {
+  it("round trip through toOklab and fromOklab", () => {
+    for (const text of ["#ff0000", "#12ab9c", "#808080", "oklch(0.5 0.1 250 / 0.5)"]) {
+      const color = parse(text);
+      const [l, a, b] = toOklab(color);
+      expectClose(fromOklab(l, a, b, color.alpha), color, 6);
+    }
+  });
+
+  it("caps chroma from OKLab like parsed input", () => {
+    expect(fromOklab(0.5, 2, 2).c).toBeLessThanOrEqual(0.5);
+    expect(fromOklab(Number.NaN, 0, 0).l).toBe(0);
+  });
+
+  it("reads 8 bit sRGB like parseColor", () => {
+    for (const [r, g, b] of [
+      [255, 0, 0],
+      [18, 171, 156],
+      [0, 0, 0],
+      [255, 255, 255],
+      [128, 64, 200],
+    ] as const) {
+      const [l, a, bb] = oklabFromRgb(r, g, b);
+      const expected = toOklab(parse(`rgb(${r} ${g} ${b})`));
+      expect(l).toBeCloseTo(expected[0], 6);
+      expect(a).toBeCloseTo(expected[1], 6);
+      expect(bb).toBeCloseTo(expected[2], 6);
+    }
+  });
+
+  it("clamps channels outside 0 to 255", () => {
+    expect(oklabFromRgb(-20, 300, 0)).toEqual(oklabFromRgb(0, 255, 0));
+  });
+});
+
+describe("OKLCH_RANGES", () => {
+  it("covers every channel with a positive step", () => {
+    for (const range of Object.values(OKLCH_RANGES)) {
+      expect(range.max).toBeGreaterThan(range.min);
+      expect(range.step).toBeGreaterThan(0);
+    }
   });
 });
