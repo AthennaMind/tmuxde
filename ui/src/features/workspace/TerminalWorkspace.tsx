@@ -235,7 +235,11 @@ export function TerminalWorkspace() {
           />
         ) : null,
       )}
-      {activeTab?.kind === "settings" && (
+      {/* The phone has its own Settings view. This copy mounts only while
+          the terminal view shows it. The phone's own view mounts its
+          editor and cards only while it shows, so only one editor and
+          gallery ever run. */}
+      {activeTab?.kind === "settings" && (!isMobile || mobileTab === "terminal") && (
         <SettingsPanel touch={false} className="absolute inset-0" />
       )}
     </MachineContent>
