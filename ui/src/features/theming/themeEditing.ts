@@ -468,7 +468,23 @@ export function selectionAfterDelete(
   return Object.keys(next).length > 0 ? next : null;
 }
 
-/** File name of one exported theme. */
-export function themeFileName(theme: Pick<ThemeEntry, "id">): string {
-  return `tmuxde-theme-${theme.id}.json`;
+/**
+ * File name of exported themes: `tmuxde-theme-ocean.json` for one theme,
+ * `tmuxde-theme-oceanDark-oceanLight.json` for a pair.
+ */
+export function themeFileName(
+  themes: Pick<ThemeEntry, "id"> | readonly Pick<ThemeEntry, "id">[],
+): string {
+  const list = "id" in themes ? [themes] : themes;
+  return `tmuxde-theme-${list.map((theme) => theme.id).join("-")}.json`;
+}
+
+/**
+ * Text of an exported theme file. One theme is one object, as the JSON
+ * field shows it. A pair is a list of both, so one import brings both
+ * back. Import themes reads either form.
+ */
+export function themeFileText(themes: readonly ThemeEntry[]): string {
+  if (themes.length === 1) return themeJson(themes[0]!);
+  return `${JSON.stringify(themes.map(cleanTheme), null, 2)}\n`;
 }

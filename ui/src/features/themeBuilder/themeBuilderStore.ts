@@ -18,6 +18,7 @@ import {
 import {
   selectionAfterDelete,
   themeFileName,
+  themeFileText,
   themeJson,
   themesFailureToast,
 } from "@/features/theming/themeEditing";
@@ -184,7 +185,7 @@ export interface ThemeBuilderState extends BuilderSession {
   duplicate: () => void;
   /** Delete the active draft's saved theme. Themes that name it as pair lose `pair` in the same write. */
   remove: () => Promise<RemoveResult>;
-  /** Download the active draft as a theme file. */
+  /** Download the active draft as a theme file. A linked pair downloads both in one file. */
   exportTheme: () => void;
   copyJson: () => Promise<boolean>;
   /** Drop the session and its stored copy. */
@@ -658,10 +659,11 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
 
   exportTheme: () => {
     const state = get();
-    const draft = state.drafts[state.active];
-    if (!draft) return;
-    const entry = cleanTheme(draft.theme);
-    downloadText(themeFileName(entry), themeJson(entry));
+    if (!state.drafts[state.active]) return;
+    // A linked pair goes in one file, dark first, so one import brings both back.
+    const list = state.linked ? draftList(state.drafts) : [state.drafts[state.active]!];
+    const entries = list.map((draft) => cleanTheme(draft.theme));
+    downloadText(themeFileName(entries), themeFileText(entries));
   },
 
   copyJson: async () => {

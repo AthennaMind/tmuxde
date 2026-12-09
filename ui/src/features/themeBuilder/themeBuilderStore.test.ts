@@ -37,6 +37,14 @@ vi.mock("@/features/connection/userDocumentsApi", () => ({
   putUserDocument: vi.fn(),
 }));
 
+const downloads = vi.hoisted(() => ({ files: [] as { name: string; text: string }[] }));
+
+vi.mock("@/shared/downloadText", () => ({
+  downloadText: (name: string, text: string) => {
+    downloads.files.push({ name, text });
+  },
+}));
+
 vi.mock("@/features/settings/userDocumentsStore", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/settings/userDocumentsStore")>();
   return {
@@ -103,6 +111,7 @@ beforeEach(() => {
   resetSettingsViewForTests();
   useMainTabsStore.setState({ tabs: [], order: [], active: TERMINAL_TAB });
   documents.writes = [];
+  downloads.files = [];
   documents.options = [];
   documents.outcome = "saved";
   resetThemeBuilderForTests();
@@ -300,6 +309,25 @@ describe("pair wide edits", () => {
     store().editShared(codeSize(16));
     expect(draft("dark")!.theme.fonts?.code?.size).toBe(16);
     expect(draft("light")).toBeUndefined();
+  });
+
+  it("exports a linked pair in one file and one theme alone", () => {
+    applyThemesDocument({ themes: [ocean] });
+    store().open({ kind: "theme", themeId: "ocean" });
+    store().exportTheme();
+    expect(downloads.files.at(-1)?.name).toBe("tmuxde-theme-ocean.json");
+    expect(JSON.parse(downloads.files.at(-1)!.text)).toEqual(cleanTheme(ocean));
+
+    store().makePair();
+    store().setActiveScheme("light");
+    store().exportTheme();
+    const file = downloads.files.at(-1)!;
+    expect(file.name).toBe("tmuxde-theme-ocean-oceanLight.json");
+    const list = JSON.parse(file.text) as ThemeEntry[];
+    expect(list.map((theme) => [theme.id, theme.pair])).toEqual([
+      ["ocean", "oceanLight"],
+      ["oceanLight", "ocean"],
+    ]);
   });
 });
 

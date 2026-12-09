@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { THEMES_MAX, ThemesDocument, type ThemeEntry } from "@/protocol";
+import { importCandidate } from "@/features/settings/settingsImport";
 import { documentToastId } from "@/features/settings/userDocumentsStore";
 import { TMUXDE_DARK_ID, TMUXDE_LIGHT_ID } from "./builtinThemes";
 import { compileScheme, createThemeLibrary } from "./compileTheme";
 import { savedThemeLibrary } from "./themeChoices";
+import { cleanTheme } from "./themeDraft";
 import {
   baseThemeOptions,
   childThemes,
@@ -17,6 +19,7 @@ import {
   removeTheme,
   selectionAfterDelete,
   themeFileName,
+  themeFileText,
   themeJson,
   themesFailureToast,
   upsertTheme,
@@ -239,6 +242,30 @@ describe("JSON", () => {
 
   it("names the file after the id", () => {
     expect(themeFileName(deepSea)).toBe("tmuxde-theme-deepSea.json");
+    expect(themeFileName([deepSea])).toBe("tmuxde-theme-deepSea.json");
+  });
+
+  it("exports one theme as one object and a pair as a list that Import themes reads back", () => {
+    const dusk: ThemeEntry = { ...deepSea, id: "dusk", name: "Dusk", pair: "dawn" };
+    const dawn: ThemeEntry = {
+      id: "dawn",
+      name: "Dawn",
+      scheme: "light",
+      pair: "dusk",
+      seeds: { accent: "" },
+    };
+    expect(themeFileText([deepSea])).toBe(themeJson(deepSea));
+    const one = importCandidate("one.json", themeFileText([deepSea]), "themes", ["deepSea"]);
+    expect(one.check.valid).toBe(true);
+    expect(one.themes).toEqual({ themes: [deepSea], replaced: ["deepSea"], devices: false });
+
+    expect(themeFileName([dusk, dawn])).toBe("tmuxde-theme-dusk-dawn.json");
+    const text = themeFileText([dusk, dawn]);
+    expect(JSON.parse(text)).toEqual([dusk, cleanTheme(dawn)]);
+    expect(text.endsWith("\n")).toBe(true);
+    const both = importCandidate("pair.json", text, "themes", []);
+    expect(both.check).toEqual({ valid: true, count: 2, issues: [] });
+    expect(both.themes?.themes).toEqual([dusk, cleanTheme(dawn)]);
   });
 });
 
