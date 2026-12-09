@@ -22,3 +22,210 @@ Release zip SHA-256: e67a68ee3386db63f48b9054bd196ea752bc6a4ebb4df35adce6733da50
 Variable fonts, weight axis 200 to 700. Unmodified.
 
 Upstream license: LICENSE-cascadia-code.txt
+
+Fonts added 2026-12-09
+
+Every file below is copied unmodified. Nothing was converted or subset here.
+Fontsource files are the latin and latin-ext subsets Fontsource publishes.
+Each archive was checked before use:
+- "GitHub digest": the SHA-256 GitHub publishes for the release asset.
+- "npm integrity": the sha512 dist.integrity from registry.npmjs.org.
+- "Git blob": the file matched the Git blob id the GitHub API reports for
+  that path at the pinned commit.
+- "none published": upstream publishes no checksum. The SHA-256 is ours.
+
+JetBrains Mono 2.305
+Source: https://github.com/JetBrains/JetBrainsMono at commit 19371302b95d218af43299bce79ddbddd0bc364d
+Files: fonts/webfonts/JetBrainsMono[wght].woff2, fonts/webfonts/JetBrainsMono-Italic[wght].woff2, OFL.txt
+SHA-256: 31ec365b93e4bad6f202ce23352a56d01ca4462b2afc782ed2cf6fa42ca9ac0e (upright), 76a805b6ea613ce2e3973f1bac6fa29db23116b2881390b59247d22890844ecc (italic)
+Check: Git blob 856547f84b0365f4db7bfee3ac88f558a117410e, 5e8a82e3669297716702f70a5f9ca242ca050896
+Local: jetbrains-mono-v2.305.woff2, jetbrains-mono-italic-v2.305.woff2
+Variable, weight 100 to 800. The v2.304 release zip has static webfonts only.
+License: OFL 1.1, LICENSE-jetbrains-mono.txt
+
+Fira Code 6.2
+Source: https://github.com/tonsky/FiraCode/releases/tag/6.2
+File: woff2/FiraCode-VF.woff2 from Fira_Code_v6.2.zip
+Archive SHA-256: 0949915ba8eb24d89fd93d10a7ff623f42830d7c5ffc3ecbf960e4ecad3e3e79 (none published)
+Local: fira-code-v6.2.woff2
+Variable, weight 300 to 700. No italic upstream.
+License: OFL 1.1, LICENSE-fira-code.txt, from LICENSE at tag 6.2 (Git blob 805e0b38b5cfbf78c7269d42ef7096699eec6559)
+
+Source Code Pro, variable 1.026
+Source: https://github.com/adobe-fonts/source-code-pro/releases/tag/2.042R-u%2F1.062R-i%2F1.026R-vf
+Files: WOFF2/VF/SourceCodeVF-Upright.ttf.woff2, WOFF2/VF/SourceCodeVF-Italic.ttf.woff2 from WOFF2-source-code-pro-2.042R-u_1.062R-i_1.026Rvf.zip
+Archive SHA-256: 2184c1f2bac48f4f7d952b0147dc0e48069fd1fb4a8c31b869b708efc978d365 (none published)
+Local: source-code-pro-v1.026.woff2, source-code-pro-italic-v1.026.woff2
+Variable, weight 200 to 900.
+License: OFL 1.1, LICENSE-source-code-pro.txt, from LICENSE.md at the tag (Git blob 70288a864f8dfd1314aa0315748eece0cf80fdda)
+
+Hack 3.003
+Source: https://github.com/source-foundry/Hack/releases/tag/v3.003
+Files: web/fonts/hack-regular.woff2, hack-italic.woff2, hack-bold.woff2, hack-bolditalic.woff2 from Hack-v3.003-webfonts.zip
+Archive SHA-256: f1f9c083c6791e112f85df969432cac8431644ac9ffb6ff657d116eee733de5e (none published)
+Local: hack-400-v3.003.woff2, hack-400-italic-v3.003.woff2, hack-700-v3.003.woff2, hack-700-italic-v3.003.woff2
+License: MIT and Bitstream Vera, LICENSE-hack.txt, from LICENSE.md at v3.003 (Git blob 08927e504fce744f928c584c6e4a07328f2e94ed)
+
+Roboto Mono 3.001
+Source: https://registry.npmjs.org/@fontsource-variable/roboto-mono/-/roboto-mono-5.3.1.tgz
+Files: roboto-mono-latin-wght-normal.woff2, roboto-mono-latin-ext-wght-normal.woff2, roboto-mono-latin-wght-italic.woff2, roboto-mono-latin-ext-wght-italic.woff2, LICENSE
+Archive SHA-256: 90b9bcd9b42ba8c9f0f192e5ebe157b84fb951f1b07244366d747b4442729bbc
+Check: npm integrity sha512-i+PJzeOpP5jZz02xSLYSW/plI1G7AVal17ar4w4JIjVb7QupvZx4sU4UWThE+7JhvmVYlYfb25SJgKLyHuR7HA==
+Local: roboto-mono-latin-v3.001.woff2, roboto-mono-latin-ext-v3.001.woff2, roboto-mono-italic-latin-v3.001.woff2, roboto-mono-italic-latin-ext-v3.001.woff2
+Variable, weight 100 to 700.
+License: OFL 1.1, LICENSE-roboto-mono.txt
+
+Inconsolata 3.001
+Source: https://registry.npmjs.org/@fontsource-variable/inconsolata/-/inconsolata-5.3.1.tgz
+Files: inconsolata-latin-wght-normal.woff2, inconsolata-latin-ext-wght-normal.woff2, LICENSE
+Archive SHA-256: ef8ff7825e6acac2c397507761cd1ee38218a039fea4dfa3b271088cee256d24
+Check: npm integrity sha512-A5JDks/EzWdtFBNXpzPH5virJ+29O6+2nuL0cm+FRI/qillsmaf+0XtoohuW3s9P5uDReS3Uac2PM3KL21Tuww==
+Local: inconsolata-latin-v3.001.woff2, inconsolata-latin-ext-v3.001.woff2
+Variable, weight 200 to 900. Upstream ships no woff2.
+License: OFL 1.1, LICENSE-inconsolata.txt
+
+Geist and Geist Mono 1.900
+Source: https://github.com/vercel/geist-font/releases/tag/v1.9.2
+Files: geist-font/Geist/webfonts/Geist[wght].woff2, Geist-Italic[wght].woff2, geist-font/GeistMono/webfonts/GeistMono[wght].woff2, GeistMono-Italic[wght].woff2, geist-font/OFL.txt from geist-font-v1.9.2.zip
+Archive SHA-256: 15f066d58dcb99fb10014a49913009fdaf41e464cfb8851a44b44e593c95d3d8 (GitHub digest)
+Local: geist-v1.900.woff2, geist-italic-v1.900.woff2, geist-mono-v1.900.woff2, geist-mono-italic-v1.900.woff2
+Variable, weight 100 to 900.
+License: OFL 1.1, LICENSE-geist.txt
+
+Monaspace Neon, Argon, Xenon, Radon and Krypton 1.400
+Source: https://github.com/githubnext/monaspace/releases/tag/v1.400
+Files: Variable Web Fonts/Monaspace <Name>/Monaspace <Name> Var.woff2 from monaspace-webfont-variable-v1.400.zip
+Archive SHA-256: 7e643a4c9f3994b8819308656c1c049af8c571666a74ed216764b9aae4908b40 (GitHub digest)
+Local: monaspace-neon-v1.400.woff2, monaspace-argon-v1.400.woff2, monaspace-xenon-v1.400.woff2, monaspace-radon-v1.400.woff2, monaspace-krypton-v1.400.woff2
+Variable, weight 200 to 800, width 100 to 125, slant -11 to 0.
+License: OFL 1.1, LICENSE-monaspace.txt, from LICENSE at v1.400 (Git blob 1b82de9bbdd10b7b054b99a06a697ee466dcbd94)
+
+Commit Mono 1.143
+Source: https://registry.npmjs.org/@fontsource/commit-mono/-/commit-mono-5.3.1.tgz
+Files: commit-mono-latin-400-normal.woff2, commit-mono-latin-400-italic.woff2, commit-mono-latin-700-normal.woff2, commit-mono-latin-700-italic.woff2
+Archive SHA-256: 609d5cbe4ca4ea676b4332e34fc280e96c0e261bdee296bd5c66b2947be90f79
+Check: npm integrity sha512-NKZnGWGsKk3mm53dTQLOCbIPMc2jzSWSvViMzW1YzzAFTBRWUNcS0WaFKU3oq6vq0WnSO86U4SSxNof2ZW7zCQ==
+Local: commit-mono-400-v1.143.woff2, commit-mono-400-italic-v1.143.woff2, commit-mono-700-v1.143.woff2, commit-mono-700-italic-v1.143.woff2
+The upstream release has OTF and TTF only. These Fontsource files hold the whole font.
+License: OFL 1.1, LICENSE-commit-mono.txt, license.txt from https://github.com/eigilnikolajsen/commit-mono/releases/tag/v1.143 CommitMono-1.143.zip, SHA-256 f7d1f26a7c7554800a996f76f5d706bf0648b936ca2a66b5bc4d46e3a2c49ed0 (none published)
+
+Maple Mono 7.9
+Source: https://github.com/subframe7536/maple-font/releases/tag/v7.9
+Files: MapleMono-Regular.ttf.woff2, MapleMono-Italic.ttf.woff2, MapleMono-Bold.ttf.woff2, MapleMono-BoldItalic.ttf.woff2, LICENSE.txt from MapleMono-Woff2.zip
+Archive SHA-256: 5e38e83b007e7157c253c3f57c0a6f80415378f4859d43eb3cf4b1d858001681 (GitHub digest)
+Local: maple-mono-400-v7.9.woff2, maple-mono-400-italic-v7.9.woff2, maple-mono-700-v7.9.woff2, maple-mono-700-italic-v7.9.woff2
+Static. The variable release is TTF only.
+License: OFL 1.1, LICENSE-maple-mono.txt
+
+Victor Mono 1.5.6
+Source: https://github.com/rubjo/victor-mono at commit a5d059ff7a098a4c63ca74ab4c9ff8b9876534bf, public/VictorMonoAll.zip
+Files: WOFF2/VictorMono-Regular.woff2, VictorMono-Italic.woff2, VictorMono-Bold.woff2, VictorMono-BoldItalic.woff2, LICENSE.txt
+Archive SHA-256: bf69bd719fb00ccb503e7574df07dccc257f1f3f8417526b642112f5d7aa3f02
+Check: Git blob 77064c4da620bf3500a31adf318ee0f167494633
+Local: victor-mono-400-v1.5.6.woff2, victor-mono-400-italic-v1.5.6.woff2, victor-mono-700-v1.5.6.woff2, victor-mono-700-italic-v1.5.6.woff2
+Static. Releases carry no assets. The variable zip is TTF only.
+License: OFL 1.1, LICENSE-victor-mono.txt
+
+Iosevka 34.9.2
+Source: https://github.com/be5invis/Iosevka/releases/tag/v34.9.2
+Files: WOFF2-Unhinted/Iosevka-Regular.woff2, WOFF2-Unhinted/Iosevka-Bold.woff2 from PkgWebFont-Unhinted-Iosevka-34.9.2.zip
+Archive SHA-256: 9d86b966751827c5b94e40fa514223a872c3bdf2030a654d9c9a3266bb40bcdb (GitHub digest)
+Local: iosevka-400-v34.9.2.woff2, iosevka-700-v34.9.2.woff2
+Regular and bold only. Each face is over 1 MB, so italic stays out for the size budget.
+License: OFL 1.1, LICENSE-iosevka.txt, from LICENSE.md at v34.9.2 (Git blob a6234602b285cb351feaa2a3abd5c5f5797dba98)
+
+Intel One Mono 1.5.0
+Source: https://github.com/intel/intel-one-mono/releases/tag/V1.5.0
+Files: intel-one-mono-woff2/IntelOneMono-Regular.woff2, Italic, Bold, BoldItalic from intel-one-mono-woff2.zip
+Archive SHA-256: 9ab6280f2afa4adaafa263776312332402285274e941166e12d58ce0981fdc48 (GitHub digest)
+Local: intel-one-mono-400-v1.5.0.woff2, intel-one-mono-400-italic-v1.5.0.woff2, intel-one-mono-700-v1.5.0.woff2, intel-one-mono-700-italic-v1.5.0.woff2
+License: OFL 1.1 with Reserved Font Name Intel, LICENSE-intel-one-mono.txt, from OFL.txt at V1.5.0 (Git blob 433a7f5260a0b5db804dbd7f6d42df3a8db0ae44)
+
+Martian Mono 1.1.0
+Source: https://github.com/evilmartians/mono/releases/tag/v1.1.0
+File: MartianMonoVF.woff2 from martian-mono-1.1.0-variable.zip
+Archive SHA-256: b87730975931dc2dbf0129ecf392ccaf8d29f46bc05e995703da4155db510867 (none published)
+Local: martian-mono-v1.1.0.woff2
+Variable, weight 100 to 800, width 75 to 112.5.
+License: OFL 1.1, LICENSE-martian-mono.txt, from OFL.txt at v1.1.0 (Git blob 3d86611f3660e09781ef246830e82374cbd7dfab)
+
+0xProto 2.502
+Source: https://github.com/0xType/0xProto/releases/tag/2.502
+Files: fonts/0xProto-Regular.woff2, fonts/0xProto-Italic.woff2, fonts/0xProto-Bold.woff2, LICENSE from 0xProto_2_502.zip
+Archive SHA-256: 402d046b6056111ae5b974892fe2d6d921c66a64681980ec81db051de05851e7 (GitHub digest)
+Local: 0xproto-400-v2.502.woff2, 0xproto-400-italic-v2.502.woff2, 0xproto-700-v2.502.woff2
+No bold italic upstream.
+License: OFL 1.1, LICENSE-0xproto.txt
+
+Departure Mono 1.500
+Source: https://registry.npmjs.org/@fontsource/departure-mono/-/departure-mono-5.2.2.tgz
+Files: departure-mono-latin-400-normal.woff2, LICENSE
+Archive SHA-256: 3394d88cedcf5c80c6bba41da0aedf2e2ac4c3d521c1f5444f4a071a7eeb6b7a
+Check: npm integrity sha512-P0rjcBES8Z8PoARaNOaIEc68ReTV+7Ed7qOOhrA0zlKLuVlRONzLKxV0Q1zjS+TjJXSON+OQtOBoEmKYbS/e7g==
+Local: departure-mono-v1.500.woff2
+Same bytes as DepartureMono-Regular.woff2 in https://github.com/rektdeckard/departure-mono/releases/tag/v1.500
+License: OFL 1.1, LICENSE-departure-mono.txt
+
+Space Mono 1.003
+Source: https://registry.npmjs.org/@fontsource/space-mono/-/space-mono-5.3.1.tgz
+Files: space-mono-latin-{400,700}-{normal,italic}.woff2, space-mono-latin-ext-{400,700}-{normal,italic}.woff2, LICENSE
+Archive SHA-256: 46ad0e5c8d35ccd66cd6a822008778b5d5dab6539e6890e76765776a372bdf98
+Check: npm integrity sha512-9GvOsaKXmry6gyltiNRn9fziPrYSHnAL6icqdl5KSujwjFFLaaaBjjSpZHg93LLYeoO9CQTTGpq+BH/bTmifDw==
+Local: space-mono-{400,700}[-italic]-latin[-ext]-v1.003.woff2, eight files
+License: OFL 1.1, LICENSE-space-mono.txt
+
+Recursive Mono Linear 1.085
+Source: https://github.com/arrowtype/recursive at tag v1.085, commit 5f4be025122d72d4710267e959128e8986ebe435
+Files: fonts/ArrowType-Recursive-1.085/Recursive_Web/woff2_static/RecursiveMonoLnrSt-Regular.woff2, -Italic, -Bold, -BoldItalic, OFL.txt
+SHA-256: 2f03b0f6e2f9c64aa645214cfa9c8836c696aec31792b574ddfa2e71ece7134d (regular), 0f736ab66a3176891a13ac1feaf737c65008a0e66e750e243c87ba65401c50bc (italic), 3a7c374e3220caf8f66b33e45c2fea57b214e33168ac7ad6a3032a44e55a8560 (bold), ece866acfaaa8eabb099a510cf073ae69d3e1dcf0e1298b0cedf5248b6110b70 (bold italic)
+Check: Git blob 368825875f3f0f6963cd9e1c70998bac19b96db9, 1b7bbeb9c2fd6510873533cf49e162a49e8f1197, 01740c5b9c33e89e87e80fbb9cce41d9eec3a6e5, bf3e66fc0004a18e602f3d77c39a0e69441baf43
+Local: recursive-mono-400-v1.085.woff2, recursive-mono-400-italic-v1.085.woff2, recursive-mono-700-v1.085.woff2, recursive-mono-700-italic-v1.085.woff2
+Static instances. The variable Recursive file needs the MONO axis set per element.
+License: OFL 1.1, LICENSE-recursive.txt
+
+Inter 4.1
+Source: https://github.com/rsms/inter at tag v4.1, commit e3a3d4c57d5ecc01453a575621882a384c1995a3
+Files: docs/font-files/InterVariable.woff2, docs/font-files/InterVariable-Italic.woff2, LICENSE.txt
+SHA-256: 693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3 (upright), e564f652916db6c139570fefb9524a77c4d48f30c92928de9db19b6b5c7a262a (italic)
+Check: Git blob 5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212, b3530f3f5269165314114a9e1c2f129e20fddcbd
+Local: inter-v4.1.woff2, inter-italic-v4.1.woff2
+Variable, weight 100 to 900, optical size 14 to 32.
+License: OFL 1.1, LICENSE-inter.txt
+
+Source Sans 3 3.052
+Source: https://registry.npmjs.org/@fontsource-variable/source-sans-3/-/source-sans-3-5.3.2.tgz
+Files: source-sans-3-latin-wght-normal.woff2, source-sans-3-latin-ext-wght-normal.woff2, source-sans-3-latin-wght-italic.woff2, source-sans-3-latin-ext-wght-italic.woff2, LICENSE
+Archive SHA-256: da1a5c9149222b5b58abdaf30866bcb4ef821bacf8d4302037b6e088f3300a19
+Check: npm integrity sha512-G1t3yt64PlbNXspYNxXe3chh/cv6K1gTOmV36MCaDkmfTyNOaUB7Aqhs/ceUlOxIDvn1rOpwV2eViE/ke+F+Gw==
+Local: source-sans-3-latin-v3.052.woff2, source-sans-3-latin-ext-v3.052.woff2, source-sans-3-italic-latin-v3.052.woff2, source-sans-3-italic-latin-ext-v3.052.woff2
+Variable, weight 200 to 900.
+License: OFL 1.1, LICENSE-source-sans-3.txt
+
+Atkinson Hyperlegible Next 2.001
+Source: https://registry.npmjs.org/@fontsource-variable/atkinson-hyperlegible-next/-/atkinson-hyperlegible-next-5.3.1.tgz
+Files: atkinson-hyperlegible-next-latin-wght-normal.woff2, -latin-ext-wght-normal, -latin-wght-italic, -latin-ext-wght-italic, LICENSE
+Archive SHA-256: 507345ed1cdf4f6398b7eac57d830ec1dcf779ab8bb9d3d6a06546d964f28551
+Check: npm integrity sha512-5WrRLGrLfPmNgLWayN2e5PF7VUk6UE9D1FhQ0QVWZJ4vvCyet5+4n0egqBYTtituEr6JGl/L3DUk2Rd11sl3uA==
+Local: atkinson-hyperlegible-next-latin-v2.001.woff2, atkinson-hyperlegible-next-latin-ext-v2.001.woff2, atkinson-hyperlegible-next-italic-latin-v2.001.woff2, atkinson-hyperlegible-next-italic-latin-ext-v2.001.woff2
+Variable, weight 200 to 800.
+License: OFL 1.1, LICENSE-atkinson-hyperlegible-next.txt
+
+Space Grotesk 2.0.0
+Source: https://github.com/floriankarsten/space-grotesk/releases/tag/2.0.0
+Files: SpaceGrotesk-2.0.0/woff2/SpaceGrotesk[wght].woff2, SpaceGrotesk-2.0.0/OFL.txt from SpaceGrotesk-2.0.0.zip
+Archive SHA-256: 53b415577d4139248555300710bea0d268c7a5be67b93de53b716a9736cabffd (none published)
+Local: space-grotesk-v2.0.0.woff2
+Variable, weight 300 to 700. No italic upstream.
+License: OFL 1.1, LICENSE-space-grotesk.txt
+
+Manrope 4.505
+Source: https://registry.npmjs.org/@fontsource-variable/manrope/-/manrope-5.3.2.tgz
+Files: manrope-latin-wght-normal.woff2, manrope-latin-ext-wght-normal.woff2, LICENSE
+Archive SHA-256: ac5d3ea9c8582675d8602ff259dc367e8845b1ff5a6b9126bde764b78e9c3780
+Check: npm integrity sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==
+Local: manrope-latin-v4.505.woff2, manrope-latin-ext-v4.505.woff2
+Variable, weight 200 to 800. No italic upstream.
+License: OFL 1.1, LICENSE-manrope.txt
+
+Not bundled
+- Ubuntu Sans Mono: Ubuntu Font Licence 1.0, not OFL, Apache, MIT or Bitstream Vera.
