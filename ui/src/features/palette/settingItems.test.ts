@@ -6,7 +6,7 @@ import {
   useSettingsViewStore,
 } from "@/features/settings/settingsViewStore";
 import { matchPalette } from "./paletteMatch";
-import { settingItems } from "./settingItems";
+import { SETTINGS_KEYWORDS, THEMING_SETTINGS_KEYWORDS, settingItems } from "./settingItems";
 
 const ran = vi.hoisted(() => [] as string[]);
 vi.mock("@/features/keybindings/commands", () => ({
@@ -80,6 +80,18 @@ describe("settingItems", () => {
     expect(matching("minimap")).toEqual(["setting:editor.minimap"]);
     expect(matching("bracket pair")).toEqual(["setting:editor.bracketPairColors"]);
     expect(matching("contrast")).toEqual(["setting:terminal.minimumContrastRatio"]);
+  });
+
+  it("lets a query with open find the Settings and Theming settings commands", () => {
+    const settings = (query: string) => matchPalette(query, "Settings", SETTINGS_KEYWORDS);
+    const theming = (query: string) =>
+      matchPalette(query, "Theming settings", THEMING_SETTINGS_KEYWORDS);
+    expect(settings("open settings")).not.toBeNull();
+    expect(theming("open theming settings")).not.toBeNull();
+    // Plain Settings ranks first for "open settings", and only Theming
+    // settings answers "open theming settings".
+    expect(settings("open settings")!.score).toBeGreaterThan(theming("open settings")!.score);
+    expect(settings("open theming settings")).toBeNull();
   });
 
   it("opens Settings on the row's tab, reveals the row and leaves focus to it", () => {

@@ -5,6 +5,18 @@ import type { PaletteFocus } from "./paletteContext";
 import type { PaletteItem } from "./PalettePrimitives";
 
 /**
+ * Words beside the label of the Settings command. Its label has no verb,
+ * so "open" lets "open settings" find it, as the command title says.
+ */
+export const SETTINGS_KEYWORDS = ["open", "preferences", "theme", "font"];
+
+/**
+ * The same for Theming settings. No "colors": "color theme" should find
+ * the theme picker first.
+ */
+export const THEMING_SETTINGS_KEYWORDS = ["open", "preferences", "theme", "font", "appearance"];
+
+/**
  * One palette entry per setting row a reveal can land on. A search finds
  * it by the row's name, description, section or key. Each opens Settings
  * on the row's tab, then scrolls to the row and focuses it. The reveal

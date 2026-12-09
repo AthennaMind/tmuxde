@@ -98,7 +98,7 @@ import { clampFontSize, useTerminalStore } from "@/features/terminal/terminalSto
 import { useUiStore, type SidebarView } from "@/features/workspace/uiStore";
 import type { PaletteItem } from "./PalettePrimitives";
 import { usePalette } from "./paletteContext";
-import { settingItems } from "./settingItems";
+import { SETTINGS_KEYWORDS, THEMING_SETTINGS_KEYWORDS, settingItems } from "./settingItems";
 
 export interface PaletteGroup {
   id: string;
@@ -446,15 +446,14 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
     {
       id: "go:settings",
       label: "Settings",
-      keywords: ["preferences", "theme", "font"],
+      keywords: SETTINGS_KEYWORDS,
       icon: <SlidersHorizontal />,
       run: invoke("settings.open"),
     },
     {
       id: "go:theming",
       label: "Theming settings",
-      // No "colors": "color theme" should find the theme picker first.
-      keywords: ["preferences", "theme", "font", "appearance"],
+      keywords: THEMING_SETTINGS_KEYWORDS,
       icon: <Palette />,
       shortcut: hint("settings.openTheming"),
       run: invoke("settings.openTheming"),
