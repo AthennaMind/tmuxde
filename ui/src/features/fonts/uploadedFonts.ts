@@ -55,6 +55,21 @@ export type AddOutcome =
   | { fileName: string; ok: true; font: UploadedFont }
   | { fileName: string; ok: false; reason: string };
 
+/**
+ * The last add's lines that still hold: errors, and fonts still listed
+ * under the name they were added with. A remove or a rename drops its line.
+ */
+export function currentOutcomes(
+  outcomes: readonly AddOutcome[],
+  fonts: readonly UploadedFont[],
+): AddOutcome[] {
+  return outcomes.filter(
+    (outcome) =>
+      !outcome.ok ||
+      fonts.some((font) => font.id === outcome.font.id && font.family === outcome.font.family),
+  );
+}
+
 /** The browser parts the store works through. Tests pass their own. */
 export interface UploadedFontsDeps {
   storage: FontStorage;
@@ -260,8 +275,22 @@ export function stopUploadedFonts(): void {
   useUploadedFontsStore.setState(INITIAL);
 }
 
-// A new copy of this module registers the faces again.
-import.meta.hot?.dispose(stopUploadedFonts);
+/*
+ * Dev only. A hot update runs this module again as a new copy. Vite runs
+ * `dispose` only for the module that accepts the update, which this one is
+ * not, so the old copy hands its stop over in `hot.data`. The new copy
+ * stops it, and registers the faces again when the old one had started.
+ */
+if (import.meta.hot) {
+  const data = import.meta.hot.data as { stopFonts?: () => boolean };
+  const stopOld = data.stopFonts;
+  data.stopFonts = () => {
+    const running = started !== null;
+    stopUploadedFonts();
+    return running;
+  };
+  if (stopOld?.()) void startUploadedFonts();
+}
 
 async function ready(): Promise<UploadedFontsDeps | null> {
   await startUploadedFonts();

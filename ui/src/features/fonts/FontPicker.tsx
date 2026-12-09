@@ -64,6 +64,9 @@ export interface FontPickerProps {
   className?: string;
 }
 
+/** Heading of the typed name's row when listed fonts match too. */
+const TYPED_GROUP_LABEL = "By name";
+
 /** Typed text as our font list: empty, the quoted list, or null when it does not read. */
 function normalizedList(text: string): string | null {
   if (text.trim() === "") return "";
@@ -133,6 +136,21 @@ export function FontPicker({
     setOpen(false);
     setQuery("");
   };
+
+  // A name the list does not hold, for a font installed on this device. It
+  // comes first only when nothing listed matches.
+  const typedRow = byName ? (
+    <CommandItem value={`name:${name}`} layout="block" onSelect={() => pick(name)}>
+      <span className="block truncate" style={{ fontFamily: fontStack(name, surface)! }}>
+        Use {name}
+      </span>
+      <span className="block text-ui-sm text-text-muted">
+        {isFontAvailable(name)
+          ? "Installed here. Other devices need it too."
+          : "Not found on this device. The next font in the list shows."}
+      </span>
+    </CommandItem>
+  ) : null;
 
   const commitTyped = () => {
     if (typed === null) return;
@@ -205,24 +223,12 @@ export function FontPicker({
               />
             </div>
             <CommandList aria-label="Fonts">
-              {(byName || device) && (
+              {byName && groups.length === 0 && (
+                <CommandGroup heading={DEVICE_GROUP_LABEL}>{typedRow}</CommandGroup>
+              )}
+              {device && (
                 <CommandGroup heading={DEVICE_GROUP_LABEL}>
-                  {byName && (
-                    <CommandItem value={`name:${name}`} layout="block" onSelect={() => pick(name)}>
-                      <span
-                        className="block truncate"
-                        style={{ fontFamily: fontStack(name, surface)! }}
-                      >
-                        Use {name}
-                      </span>
-                      <span className="block text-ui-sm text-text-muted">
-                        {isFontAvailable(name)
-                          ? "Installed here. Other devices need it too."
-                          : "Not found on this device. The next font in the list shows."}
-                      </span>
-                    </CommandItem>
-                  )}
-                  {device?.fonts.map((choice) => (
+                  {device.fonts.map((choice) => (
                     <FontRow
                       key={choice.key}
                       choice={choice}
@@ -250,6 +256,10 @@ export function FontPicker({
                   ))}
                 </CommandGroup>
               ))}
+              {/* After the matches, so Enter picks the first listed font, not the typed text. */}
+              {byName && groups.length > 0 && (
+                <CommandGroup heading={TYPED_GROUP_LABEL}>{typedRow}</CommandGroup>
+              )}
               {!byName && groups.length === 0 && (
                 <p className={`${HINT} px-2 py-3`}>
                   No font matches. Type a plain name to use an installed font.

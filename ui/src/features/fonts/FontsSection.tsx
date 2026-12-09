@@ -27,6 +27,7 @@ import {
 import { useFontSamples } from "./useFontSamples";
 import {
   addUploadedFonts,
+  currentOutcomes,
   removeUploadedFont,
   renameUploadedFont,
   startUploadedFonts,
@@ -191,7 +192,7 @@ export function FontsList({
               void add(files);
             }}
           />
-          <AddResults outcomes={outcomes} />
+          <AddResults outcomes={currentOutcomes(outcomes, fonts)} />
           {unavailable && <Callout tone="warning">{UNAVAILABLE}</Callout>}
         </div>
         {status === "loading" && (

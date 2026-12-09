@@ -5,7 +5,7 @@ import type { UploadedFont } from "./fontFiles";
 import { FontPicker, type FontPickerProps } from "./FontPicker";
 import { SAMPLE_WINDOW } from "./fontSamples";
 import { FontsList } from "./FontsSection";
-import type { UploadedFontsStatus } from "./uploadedFonts";
+import { currentOutcomes, type UploadedFontsStatus } from "./uploadedFonts";
 
 function font(index: number, overrides: Partial<UploadedFont> = {}): UploadedFont {
   return {
@@ -65,6 +65,24 @@ describe("fonts section", () => {
     expect(section([], "loading")).toContain("Reading fonts on this device");
     expect(section([font(1)], "ready", ["id1"])).toContain("could not read the file");
     expect(section([], "unavailable")).toContain("does not let TmuxDE keep fonts");
+  });
+});
+
+describe("add results", () => {
+  it("drops the line of a font removed or renamed since, and keeps errors", () => {
+    const kept = font(1);
+    const renamed = font(2);
+    const outcomes = [
+      { fileName: "a.ttf", ok: true as const, font: kept },
+      { fileName: "b.ttf", ok: true as const, font: renamed },
+      { fileName: "c.ttf", ok: true as const, font: font(3) },
+      { fileName: "d.txt", ok: false as const, reason: "Not a font file." },
+    ];
+    const listed = [kept, { ...renamed, family: "Other" }];
+    expect(currentOutcomes(outcomes, listed).map((outcome) => outcome.fileName)).toEqual([
+      "a.ttf",
+      "d.txt",
+    ]);
   });
 });
 
