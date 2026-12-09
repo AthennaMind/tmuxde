@@ -139,6 +139,7 @@ export function BuilderPanelPalette(props: PanelProps) {
                   textColor={inkOn(color)}
                   inherited={!Object.hasOwn(own, key)}
                   label={`$${key}${Object.hasOwn(own, key) ? "" : ", inherited"}`}
+                  title={`$${key}`}
                   selected={current === key}
                   onClick={() => setSelected(current === key ? null : key)}
                   className="w-full"

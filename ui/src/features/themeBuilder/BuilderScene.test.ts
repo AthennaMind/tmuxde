@@ -175,6 +175,18 @@ describe("inspect", () => {
     expect(markup).toMatch(/data-scene-part="buttonPrimary"[^>]*data-inspect="picked"/);
   });
 
+  it("names each palette tile in full and fits fewer tiles in a narrow column", () => {
+    const palette = { ...ocean.palette, lineStrong: "#334455" };
+    applyThemesDocument({ themes: [{ ...ocean, palette }] });
+    store().open({ kind: "theme", themeId: "ocean" });
+    const markup = render({ inspecting: true, inspected: inspectedPart("buttonPrimary") });
+    // A tile cuts a long key. Its tooltip shows the whole key.
+    expect(markup).toContain('aria-label="$lineStrong" title="$lineStrong"');
+    // Three tiles a line in the desktop inspector, four from 18rem as in Roles rows.
+    expect(markup).toContain('class="@container space-y-3"');
+    expect(markup).toContain("grid grid-cols-3 gap-1.5 @2xs:grid-cols-4");
+  });
+
   it("sends terminal colors to the Terminal panel", () => {
     store().open({ kind: "new" });
     const markup = render({ inspecting: true, inspected: inspectedPart("ansi.red") });

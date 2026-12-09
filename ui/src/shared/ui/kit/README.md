@@ -147,7 +147,8 @@ below; `variant="group"` sits inside one.
 Display. `Swatch` is one color as a filled box over a checkerboard, so alpha shows. It paints only
 `#rrggbb` and `#rrggbbaa` from our own color math and draws a dashed empty box for anything else.
 `size="tile"` holds a short text, such as a palette key, in the `textColor` the caller picks to
-read on the fill. A tile takes its width from the caller, such as `w-full` in a grid cell. With `onClick` it is a button with an accessible `label`, `selected` sets
+read on the fill. A tile takes its width from the caller, such as `w-full` in a grid cell, and
+cuts a long text, so give it the whole text as `title`. With `onClick` it is a button with an accessible `label`, `selected` sets
 aria-pressed and a brand ring, and it reaches 44px on a coarse pointer. `inherited` dashes its edge.
 `Badge` holds a short word about a thing, such as its kind or size, as a `soft` chip or
 an `outline` mark. `tone="warning"` draws it in the blocked signal color, for a thing with

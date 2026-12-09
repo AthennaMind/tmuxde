@@ -170,12 +170,14 @@ export function ColorRoleEditor({
   const keys = orderedPaletteKeys(palette);
   const alpha = role.kind === "palette" ? role.alpha : 100;
   return (
-    <div className="space-y-3">
+    // A container, so a narrow column such as the desktop inspector gets
+    // three wider tiles. Roles rows keep four.
+    <div className="@container space-y-3">
       {keys.length > 0 ? (
         <div
           role="group"
           aria-label={`Palette color of ${label}`}
-          className="grid grid-cols-4 gap-1.5"
+          className="grid grid-cols-3 gap-1.5 @2xs:grid-cols-4"
         >
           {keys.map((key) => (
             <Swatch
@@ -184,6 +186,8 @@ export function ColorRoleEditor({
               color={toHex(palette[key]!, palette[key]!.alpha < 1)}
               textColor={inkOn(palette[key]!)}
               label={`$${key}`}
+              // A tile can cut a long key. The tooltip shows all of it.
+              title={`$${key}`}
               selected={role.kind === "palette" && role.key === key}
               onClick={() => onChange(formatColorReference(key, alpha))}
               className="w-full"

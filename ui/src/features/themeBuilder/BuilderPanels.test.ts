@@ -13,6 +13,7 @@ import { BuilderPanelContrast } from "./BuilderPanelContrast";
 import type { PanelProps } from "./BuilderPanelFields";
 import { BuilderPanelJson } from "./BuilderPanelJson";
 import { BuilderPanelLayout } from "./BuilderPanelLayout";
+import { BuilderPanelPalette } from "./BuilderPanelPalette";
 import { BuilderPanelRoles } from "./BuilderPanelRoles";
 import { BuilderPanels } from "./BuilderPanels";
 import { BuilderPanelShadows } from "./BuilderPanelShadows";
@@ -137,6 +138,13 @@ describe("panels", () => {
       expect(markup).toContain(text);
     }
     expect(markup).toContain('type="file"');
+  });
+
+  it("names each palette tile in full as a tooltip, since a tile cuts long keys", () => {
+    const markup = renderPanel(BuilderPanelPalette);
+    expect(markup).toContain('aria-label="Palette colors"');
+    expect(markup).toContain('aria-label="$lineStrong" title="$lineStrong"');
+    expect(markup).toContain('aria-label="$textMuted" title="$textMuted"');
   });
 
   it("maps roles to the palette by group", () => {

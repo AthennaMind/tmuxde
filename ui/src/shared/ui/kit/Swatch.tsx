@@ -12,6 +12,8 @@ export interface SwatchProps {
   color: string | null;
   /** Accessible name. A button reads it, a decorative swatch is hidden. */
   label: string;
+  /** Tooltip on hover, such as the full palette key a narrow tile cuts. */
+  title?: string;
   /** Text on a tile, such as a palette key. */
   children?: ReactNode;
   /** Hex for the text on a tile. Callers pick one that reads on the fill. */
@@ -45,6 +47,7 @@ const SIZE: Record<SwatchSize, string> = {
 export function Swatch({
   color,
   label,
+  title,
   children,
   textColor,
   size = "md",
@@ -85,7 +88,7 @@ export function Swatch({
   );
   if (!onClick) {
     return (
-      <span aria-hidden className={classes}>
+      <span aria-hidden title={title} className={classes}>
         {body}
       </span>
     );
@@ -95,6 +98,7 @@ export function Swatch({
       ref={ref}
       type="button"
       aria-label={label}
+      title={title}
       aria-pressed={selected}
       disabled={disabled}
       onClick={onClick}

@@ -71,6 +71,19 @@ describe("Swatch", () => {
     expect(markup).not.toContain("background-color");
   });
 
+  it("shows the whole text of a tile as a tooltip", () => {
+    const tile = (onClick?: () => void) =>
+      renderToStaticMarkup(
+        createElement(
+          Swatch,
+          { color: "#112233", label: "$lineStrong", title: "$lineStrong", size: "tile", onClick },
+          "lineStrong",
+        ),
+      );
+    expect(tile(() => {})).toContain('aria-label="$lineStrong" title="$lineStrong"');
+    expect(tile()).toContain('title="$lineStrong"');
+  });
+
   it("leaves a tile's width to the caller", () => {
     const markup = renderToStaticMarkup(
       createElement(Swatch, { color: "#112233", label: "accent", size: "tile", className: "w-24" }),
