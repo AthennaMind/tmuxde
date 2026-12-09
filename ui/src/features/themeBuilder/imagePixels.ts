@@ -13,13 +13,22 @@ export interface ImagePixels {
  * URL: the file goes to `createImageBitmap`, the bitmap to a canvas that
  * is never attached, and both are dropped. Null for a file that is not an
  * image, too large, or that does not decode.
+ *
+ * The bitmap is asked for at 256 by 256, so a phone photo is not held at
+ * full size. Each pixel keeps its share of the area, which is all the
+ * palette reads. A browser that refuses the resize decodes at full size,
+ * and the canvas scales it down.
  */
 export async function readImagePixels(file: Blob): Promise<ImagePixels | null> {
   if (!file.type.startsWith("image/") || file.size > IMAGE_MAX_BYTES) return null;
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") return null;
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file);
+    bitmap = await createImageBitmap(file, {
+      resizeWidth: IMAGE_SIDE,
+      resizeHeight: IMAGE_SIDE,
+      resizeQuality: "low",
+    }).catch(() => createImageBitmap(file));
   } catch {
     return null;
   }

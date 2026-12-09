@@ -286,10 +286,13 @@ describe("clean entries and changes", () => {
     expect(followSavedTheme(draft, [newer])).toBe(draft);
     expect(changedElsewhere(draft, [newer])).toBe(true);
     expect(changedElsewhere(draft, [deepSea])).toBe(false);
-    // Discard takes the newer version, and the draft follows it from there.
-    const reverted = followSavedTheme(revertDraft(draft, [newer]), [newer]);
+    // Discard takes the newer version as theme and origin.
+    const reverted = revertDraft(draft, [newer]);
     expect(reverted).toEqual({ theme: newer, savedId: "deepSea", origin: newer });
     expect(changedElsewhere(reverted, [newer])).toBe(false);
+    // A new edit after the discard is no conflict.
+    const edited = { ...reverted, theme: { ...newer, name: "Deeper" } };
+    expect(changedElsewhere(edited, [newer])).toBe(false);
   });
 
   it("knows drafts of the same theme", () => {

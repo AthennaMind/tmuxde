@@ -253,6 +253,11 @@ describe("saves", () => {
     expect(ThemesDocument.safeParse(upsertTheme(document, reef, null)).success).toBe(true);
   });
 
+  it("refuses a new theme whose id another browser took meanwhile", () => {
+    const mine = { ...deepSea, name: "My deep sea" };
+    expect(() => upsertTheme(document, mine, null)).toThrow("Another theme now has the id deepSea");
+  });
+
   it("refuses to replace a version saved elsewhere", () => {
     const renamed = { ...deepSea, name: "Deeper" };
     // The stored theme is the one the draft opened from, key order aside.

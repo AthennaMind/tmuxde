@@ -71,6 +71,14 @@ describe("Swatch", () => {
     expect(markup).not.toContain("background-color");
   });
 
+  it("leaves a tile's width to the caller", () => {
+    const markup = renderToStaticMarkup(
+      createElement(Swatch, { color: "#112233", label: "accent", size: "tile", className: "w-24" }),
+    );
+    expect(markup).toContain("w-24");
+    expect(markup).not.toContain("w-full");
+  });
+
   it("shows alpha over a checkerboard", () => {
     const markup = renderToStaticMarkup(
       createElement(Swatch, { color: "#11223380", label: "Line" }),

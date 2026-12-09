@@ -61,7 +61,8 @@ export function ThemeBuilder({ layout, onBack, onClose, className }: ThemeBuilde
 
   const views = [dark, light].filter((entry): entry is BuilderTheme => entry !== null);
   const errors = views.filter((entry) => entry.errors).length;
-  const conflicted = views.some((entry) => entry.conflicted);
+  // Names of the drafts whose saved theme changed elsewhere, which may be the pair's other side.
+  const conflicts = views.filter((entry) => entry.conflicted).map((entry) => entry.shown.name);
   const unsaved = hasUnsavedWork({ drafts, active, linked }, themes);
   const inUse = views.every(
     (entry) =>
@@ -134,11 +135,14 @@ export function ThemeBuilder({ layout, onBack, onClose, className }: ThemeBuilde
         onDiscard={() => setConfirm({ kind: "discard" })}
         onDelete={() => setConfirm({ kind: "delete" })}
       />
-      {conflicted && (
+      {conflicts.length > 0 && (
         <div className="shrink-0 border-b border-line px-3 py-2">
           <Callout tone="warning">
-            This theme changed in another browser after you opened it. Save asks before it replaces
-            that version with yours. Discard shows the new version.
+            {conflicts.length === 1 && conflicts[0] === view.shown.name
+              ? "This theme changed"
+              : `${conflicts.join(" and ")} changed`}{" "}
+            in another browser after you opened it. Save asks before it replaces that version with
+            yours. Discard shows the new version.
           </Callout>
         </div>
       )}
@@ -174,6 +178,7 @@ export function ThemeBuilder({ layout, onBack, onClose, className }: ThemeBuilde
         confirm={confirm}
         onDismiss={() => setConfirm(null)}
         name={view.shown.name}
+        conflicts={conflicts}
         unsaved={view.draft.savedId === null}
         paired={views.length === 2}
         childCount={

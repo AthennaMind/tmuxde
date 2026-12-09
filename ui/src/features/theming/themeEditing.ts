@@ -386,9 +386,9 @@ export function themeJson(theme: ThemeEntry): string {
 // Saves.
 
 /**
- * Put a theme into the document. It replaces the theme with `savedId`, or
- * its own id, in place. Otherwise it joins at the end. Pure, so it can run
- * as a themes mutation.
+ * Put a theme into the document. It replaces the theme with `savedId` in
+ * place. A new theme, with `savedId` null, joins at the end, and throws
+ * when its id is taken. Pure, so it can run as a themes mutation.
  *
  * `expected` is the stored version the change builds on. When the stored
  * theme differs from it, another browser saved that theme meanwhile. Then
@@ -404,6 +404,12 @@ export function upsertTheme(
   const themes = document.themes ?? [];
   const id = savedId ?? theme.id;
   const at = themes.findIndex((entry) => entry.id === id);
+  // A new theme never replaces one. Another browser may have saved one with this id meanwhile.
+  if (savedId === null && at >= 0) {
+    throw new Error(
+      `Another theme now has the id ${id}. Your change is not saved. Rename this theme, then save again.`,
+    );
+  }
   if (expected && at >= 0 && !sameTheme(themes[at]!, expected)) {
     throw new Error(
       `${theme.name} changed in another browser. Your change is not saved. Look at the new version, then save again.`,

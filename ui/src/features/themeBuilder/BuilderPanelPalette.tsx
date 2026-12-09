@@ -22,6 +22,7 @@ import { issueAt, withColor } from "@/features/theming/themeEditing";
 import { Button, Select, Slider, Swatch, TextInput } from "@/shared/ui/kit";
 import { PanelHeading, PanelIssues, panelHint, type PanelProps } from "./BuilderPanelFields";
 import {
+  childPaletteUses,
   colorTextLike,
   harmonySlots,
   inkOn,
@@ -32,8 +33,10 @@ import {
   paletteUses,
   removePaletteKey,
   renamePaletteKey,
+  type ChildPaletteUse,
   type PaletteRemoval,
 } from "./paletteEditing";
+import { otherScheme } from "./builderSession";
 import { panelIssues } from "./panelModel";
 import { paletteFromColors } from "./startPoints";
 import { useThemeBuilderStore } from "./themeBuilderStore";
@@ -65,8 +68,9 @@ function hexOf(color: Oklch): string {
  * neutral ramp rebuild many keys at once.
  */
 export function BuilderPanelPalette(props: PanelProps) {
-  const { theme, compiled, scheme, edit } = props;
+  const { theme, compiled, scheme, edit, draft, themes } = props;
   const linked = useThemeBuilderStore((s) => s.linked);
+  const otherSaved = useThemeBuilderStore((s) => s.drafts[otherScheme(scheme)]?.savedId ?? null);
   const palette = compiled.palette;
   const own = theme.palette ?? {};
   const keys = orderedPaletteKeys(palette);
@@ -121,6 +125,7 @@ export function BuilderPanelPalette(props: PanelProps) {
                   label={`$${key}${Object.hasOwn(own, key) ? "" : ", inherited"}`}
                   selected={current === key}
                   onClick={() => setSelected(current === key ? null : key)}
+                  className="w-full"
                 >
                   {key}
                 </Swatch>
@@ -142,6 +147,12 @@ export function BuilderPanelPalette(props: PanelProps) {
           color={palette[current]!}
           owned={Object.hasOwn(own, current)}
           uses={paletteUses(theme, current).length}
+          childUses={childUsesOf(
+            // A rename of a linked pair renames the key on both sides.
+            linked ? [draft.savedId, otherSaved] : [draft.savedId],
+            themes,
+            current,
+          )}
           palette={palette}
           issue={issueAt(props.issues, `palette.${current}`)}
           onColor={(text, key) => edit((next) => withColor(next, "palette", current, text), key)}
@@ -164,6 +175,28 @@ export function BuilderPanelPalette(props: PanelProps) {
   );
 }
 
+/** Saved themes based on any of `ids` that use the palette key, each once. */
+function childUsesOf(
+  ids: readonly (string | null)[],
+  themes: PanelProps["themes"],
+  key: string,
+): ChildPaletteUse[] {
+  const found = new Map<string, ChildPaletteUse>();
+  for (const id of ids) {
+    if (id === null) continue;
+    for (const use of childPaletteUses(themes, id, key)) found.set(use.id, use);
+  }
+  return [...found.values()];
+}
+
+/** "Kid", "Kid and Teen", or "Kid, Teen and 2 more". */
+function childNames(children: readonly ChildPaletteUse[]): string {
+  const names = children.map((child) => child.name);
+  if (names.length <= 2) return names.join(" and ");
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
 /** The editor of one palette color. Keyed by key and scheme, so its sliders start fresh. */
 function PaletteColorEditor({
   name,
@@ -171,6 +204,7 @@ function PaletteColorEditor({
   color,
   owned,
   uses,
+  childUses,
   palette,
   issue,
   onColor,
@@ -185,6 +219,8 @@ function PaletteColorEditor({
   owned: boolean;
   /** Values of the theme that refer to the key. */
   uses: number;
+  /** Saved themes based on this one that refer to the key. Rename and Delete stay off then. */
+  childUses: readonly ChildPaletteUse[];
   palette: Readonly<Record<string, Oklch>>;
   issue: string | undefined;
   onColor: (text: string, coalesceKey?: string) => void;
@@ -200,6 +236,7 @@ function PaletteColorEditor({
   const [removing, setRemoving] = useState(false);
   const [removal, setRemoval] = useState("inline");
   const renameProblem = newName === null ? null : paletteKeyProblem(newName.trim(), palette, name);
+  const blocked = childUses.length > 0;
   const others = orderedPaletteKeys(palette).filter((key) => key !== name);
 
   const move = (channel: OklchChannel, value: number) => {
@@ -217,7 +254,7 @@ function PaletteColorEditor({
 
   const rename = () => {
     const to = newName?.trim() ?? "";
-    if (to === name || paletteKeyProblem(to, palette, name)) return;
+    if (blocked || to === name || paletteKeyProblem(to, palette, name)) return;
     onRename(to);
     setNewName(null);
   };
@@ -257,6 +294,13 @@ function PaletteColorEditor({
                 ? "One value of this theme uses it."
                 : `${uses} values of this theme use it.`}
           </p>
+          {blocked && (
+            <p className={panelHint}>
+              {childNames(childUses)} {childUses.length === 1 ? "is" : "are"} based on this theme
+              and {childUses.length === 1 ? "uses" : "use"} it too. Rename and Delete stay off,
+              since they would break {childUses.length === 1 ? "that theme" : "those themes"}.
+            </p>
+          )}
         </div>
       </div>
       {issue && (
@@ -331,7 +375,9 @@ function PaletteColorEditor({
           />
           <Button
             size="sm"
-            disabled={newName === null || newName.trim() === name || renameProblem !== null}
+            disabled={
+              blocked || newName === null || newName.trim() === name || renameProblem !== null
+            }
             onClick={rename}
           >
             Rename
@@ -343,6 +389,7 @@ function PaletteColorEditor({
           size="sm"
           variant="ghost"
           icon={Trash2}
+          disabled={blocked}
           onClick={() => (uses === 0 ? onRemove({ kind: "keep" }) : setRemoving(true))}
         >
           Delete ${name}
@@ -402,7 +449,8 @@ function HarmonyTool({
         : [],
     [accent, background, kind],
   );
-  const slots = harmonySlots(palette, colors);
+  // Shades of one hue would turn distinct signals into one hue. Monochrome sets the accent only.
+  const slots = harmonySlots(palette, kind === "monochrome" ? colors.slice(0, 1) : colors);
   const apply = () =>
     edit((theme) => {
       let next = theme;
@@ -417,7 +465,8 @@ function HarmonyTool({
       <PanelHeading>Harmony</PanelHeading>
       <p className={panelHint}>
         Colors from the accent&apos;s hue. The first becomes the accent, the rest take the nearest
-        hue slots. Each one reads on the background.
+        hue slots within 35 degrees. Each one reads on the background. Monochrome sets the accent
+        only.
       </p>
       {colors.length === 0 ? (
         <p className={panelHint}>Needs bg and accent in the palette.</p>

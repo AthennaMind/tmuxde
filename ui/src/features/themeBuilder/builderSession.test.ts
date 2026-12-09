@@ -146,6 +146,33 @@ describe("pairs", () => {
     expect(Object.keys(theme.terminal ?? {}).length).toBeGreaterThan(10);
   });
 
+  it("carries the fonts and layout a parent without a pair sets", () => {
+    const mochaCopy: ThemeEntry = {
+      id: "mochaCopy",
+      name: "Mocha copy",
+      scheme: "dark",
+      extends: "catppuccinMocha",
+      fonts: { code: { size: 15 } },
+      layout: { density: "comfortable" },
+    };
+    const drafts = { dark: saved(mochaCopy) };
+    const view = builderTheme(drafts, "dark", [mochaCopy])!;
+    const { theme } = twinTheme(view.shown, view.compiled, {
+      library: view.library,
+      themes: [mochaCopy],
+      drafts,
+    });
+    expect(theme.extends).toBeUndefined();
+    // Catppuccin's corners and faces, with the copy's own values on top.
+    expect(theme.layout).toEqual({ density: "comfortable", uiScale: 1, radius: 1.4 });
+    expect(theme.fonts?.code).toMatchObject({ weight: 500, size: 15 });
+    expect(theme.fonts?.code?.family).toContain("Cascadia Code");
+    expect(theme.fonts?.terminal).toMatchObject({ weight: 500 });
+    const twin = builderTheme({ light: saved(theme) }, "light", [theme])!;
+    expect(twin.compiled.layout.radius).toBe(1.4);
+    expect(twin.compiled.fonts.code.weight).toBe(500);
+  });
+
   it("links both ways and unlinks", () => {
     const twin: ThemeEntry = { id: "oceanLight", name: "Ocean Light", scheme: "light" };
     const start: BuilderSession = { drafts: { dark: saved(ocean) }, active: "dark", linked: false };
@@ -217,9 +244,13 @@ describe("writes", () => {
     expect(() => mutate({ themes: [{ ...ocean, name: "Changed" }] })).toThrow(/another browser/);
   });
 
-  it("deletes a theme and drops its partner's pair in the same write", () => {
-    const next = removeMutation("duskDark", "duskLight")({ themes: [pairDark, pairLight] });
+  it("deletes a theme and drops every pair that names it in the same write", () => {
+    const next = removeMutation("duskDark")({ themes: [pairDark, pairLight] });
     expect(next.themes).toEqual([{ id: "duskLight", name: "Dusk Light", scheme: "light" }]);
+    // A one sided pair goes too, as after Unpair in the builder.
+    const stray: ThemeEntry = { id: "stray", name: "Stray", scheme: "light", pair: "duskDark" };
+    const after = removeMutation("duskDark")({ themes: [pairDark, stray] });
+    expect(after.themes).toEqual([{ id: "stray", name: "Stray", scheme: "light" }]);
   });
 });
 

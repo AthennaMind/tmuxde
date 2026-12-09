@@ -7,7 +7,6 @@ import {
   useUserDocumentsStore,
   type SaveOutcome,
 } from "@/features/settings/userDocumentsStore";
-import { isBuiltinThemeId } from "@/features/theming/builtinThemes";
 import { savedThemeLibrary } from "@/features/theming/themeChoices";
 import {
   cleanTheme,
@@ -39,6 +38,7 @@ import {
   matchingScheme,
   openSession,
   otherScheme,
+  pairCandidates,
   parseStoredSession,
   removeMutation,
   renameActive,
@@ -81,7 +81,9 @@ import type {
  *
  * The session is kept in localStorage, key `tmuxde-theme-builder`, so a
  * reload brings it back. It holds drafts in the form `themeDraft.ts`
- * stores. A draft the old editor left is taken over once.
+ * stores. A draft the old editor left is taken over once. A session
+ * another tab stores is taken while this tab has no unsaved work, see
+ * `adoptStoredSession`.
  */
 
 export const HISTORY_LIMIT = 100;
@@ -173,7 +175,7 @@ export interface ThemeBuilderState extends BuilderSession {
   discard: () => void;
   /** Unsaved copies of the drafts in their place. One history step. */
   duplicate: () => void;
-  /** Delete the active draft's saved theme. A partner loses its `pair` in the same write. */
+  /** Delete the active draft's saved theme. Themes that name it as pair lose `pair` in the same write. */
   remove: () => Promise<RemoveResult>;
   /** Download the active draft as a theme file. */
   exportTheme: () => void;
@@ -443,8 +445,11 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
     let next: BuilderSession;
     let unresolved = 0;
     if (options.with !== undefined) {
-      const pair = savedThemeLibrary(themes).get(options.with);
-      if (!pair || pair.scheme !== scheme || isBuiltinThemeId(pair.id)) return null;
+      const draftId = state.drafts[state.active]!.theme.id;
+      const pair = pairCandidates(themes, state.active, draftId).find(
+        (entry) => entry.id === options.with,
+      );
+      if (!pair) return null;
       next = withSavedPair(sessionOf(state), pair);
     } else if (state.drafts[scheme]) {
       next = { ...sessionOf(state), drafts: linkDrafts(state.drafts), linked: true };
@@ -601,12 +606,10 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
     const themes = themesNow();
     const id = draft.savedId;
     const deleted = themes.find((theme) => theme.id === id) ?? cleanTheme(draft.theme);
-    const other = state.drafts[otherScheme(state.active)];
-    const partner = state.linked && other?.savedId ? other.savedId : null;
     const damaged = useThemingStore.getState().documentIssues.length > 0;
     set({ busy: "delete" });
     // The delete dialog lists the parts of a damaged file it drops.
-    const pending = updateThemesDocument(removeMutation(id, partner), { repair: damaged });
+    const pending = updateThemesDocument(removeMutation(id), { repair: damaged });
     void flushThemesSave();
     const outcome = await pending;
     set({ busy: null });
@@ -628,7 +631,9 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
       return "closed";
     }
     const { pair: _pair, ...theme } = rest.theme;
-    const origin = partner ? cleanTheme({ ...rest.origin, pair: undefined }) : rest.origin;
+    // The write dropped the stored side's pair to the deleted theme.
+    const origin =
+      rest.origin.pair === id ? cleanTheme({ ...rest.origin, pair: undefined }) : rest.origin;
     const session: BuilderSession = {
       drafts: { [rest.theme.scheme]: { ...rest, theme, origin } },
       active: rest.theme.scheme,
@@ -715,16 +720,54 @@ function takeRequest(): void {
   syncTab();
 }
 
+/** True while the store takes a session another tab stored, so it is not written back. */
+let adopting = false;
+
 useThemeBuilderStore.subscribe((state, previous) => {
   if (
     state.drafts !== previous.drafts ||
     state.active !== previous.active ||
     state.linked !== previous.linked
   ) {
-    scheduleWrite();
+    if (!adopting) scheduleWrite();
     syncTab();
   }
 });
+
+/**
+ * Another tab stored its session as `text`. This tab takes it while it has
+ * no unsaved work, so both tabs hold one session: opening a theme here
+ * then asks before it drops the other tab's work instead of writing over
+ * it. A tab with unsaved work keeps its own. Returns true when taken.
+ */
+export function adoptStoredSession(text: string | null): boolean {
+  const state = useThemeBuilderStore.getState();
+  if (state.busy !== null || hasUnsavedWork(state, themesNow())) return false;
+  const stored = parseStoredSession(text);
+  if (!stored) return false;
+  const session: BuilderSession = {
+    drafts: stored.drafts,
+    active: stored.active,
+    linked: stored.linked,
+  };
+  if (writeTimer !== null) clearTimeout(writeTimer);
+  writeTimer = null;
+  lastEdit = null;
+  adopting = true;
+  try {
+    useThemeBuilderStore.setState({
+      ...session,
+      opened: session,
+      past: [],
+      future: [],
+      pending: null,
+      inspected: session.active === state.active ? state.inspected : null,
+    });
+  } finally {
+    adopting = false;
+  }
+  return true;
+}
 
 // A save elsewhere reaches the drafts. Without changes of their own they
 // take the new version.
@@ -745,6 +788,12 @@ syncTab();
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     if (writeTimer !== null) writeNow();
+  });
+  window.addEventListener("storage", (event) => {
+    // A removal or a cleared storage leaves this tab's session as it is.
+    if (event.key === THEME_BUILDER_KEY && event.newValue !== null) {
+      adoptStoredSession(event.newValue);
+    }
   });
 }
 

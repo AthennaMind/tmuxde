@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { THEME_PALETTE_MAX, type ThemeEntry } from "@/protocol";
 import { maxChroma, parseColor, toHex } from "@/shared/color";
 import {
+  childPaletteUses,
   colorTextLike,
   harmonySlots,
   normalizeColorText,
@@ -161,6 +162,62 @@ describe("slider intent", () => {
   });
 });
 
+describe("child themes", () => {
+  it("counts saved themes based on this one that use its key", () => {
+    const base: ThemeEntry = {
+      id: "base",
+      name: "Base",
+      scheme: "dark",
+      palette: { brand2: "#ff8800" },
+    };
+    const kid: ThemeEntry = {
+      id: "kid",
+      name: "Kid",
+      scheme: "dark",
+      extends: "base",
+      colors: { brand: "$brand2", "focus.ring": "$brand2/50" },
+    };
+    const grandkid: ThemeEntry = {
+      id: "grandkid",
+      name: "Grandkid",
+      scheme: "dark",
+      extends: "kid",
+      terminal: { yellow: "$brand2" },
+    };
+    // Sets the key itself, so its references are its own.
+    const own: ThemeEntry = {
+      id: "own",
+      name: "Own",
+      scheme: "dark",
+      extends: "base",
+      palette: { brand2: "#00ff00" },
+      colors: { brand: "$brand2" },
+    };
+    const below: ThemeEntry = {
+      id: "below",
+      name: "Below",
+      scheme: "dark",
+      extends: "own",
+      colors: { brand: "$brand2" },
+    };
+    const other: ThemeEntry = {
+      id: "other",
+      name: "Other",
+      scheme: "dark",
+      colors: { brand: "$brand2" },
+    };
+    const themes = [base, kid, grandkid, own, below, other];
+    expect(childPaletteUses(themes, "base", "brand2")).toEqual([
+      { id: "kid", name: "Kid", uses: 2 },
+      { id: "grandkid", name: "Grandkid", uses: 1 },
+    ]);
+    expect(childPaletteUses(themes, "base", "accent")).toEqual([]);
+    // A loop ends the walk.
+    const loop: ThemeEntry = { id: "loop", name: "Loop", scheme: "dark", extends: "loop" };
+    expect(childPaletteUses([base, loop], "base", "brand2")).toEqual([]);
+  });
+});
+
 describe("palette tools", () => {
   it("puts harmony colors in the accent and the nearest free hue slots", () => {
     const at = (h: number) => ({ l: 0.7, c: 0.12, h, alpha: 1 });
@@ -171,14 +228,22 @@ describe("palette tools", () => {
       blue: at(255),
       purple: at(300),
     };
-    const slots = harmonySlots(palette, [at(250), at(20), at(250), at(250)]);
+    const slots = harmonySlots(palette, [at(250), at(20), at(250), at(280)]);
     expect(slots.accent!.h).toBe(250);
     expect(slots.red!.h).toBe(20);
     expect(slots.blue!.h).toBe(250);
     // Blue is taken by then, so the next nearest free slot gets the last color.
-    expect(slots.purple!.h).toBe(250);
+    expect(slots.purple!.h).toBe(280);
     expect(slots).not.toHaveProperty("green");
     expect(slots).not.toHaveProperty("orange");
+  });
+
+  it("leaves out a harmony color with no free slot near its hue", () => {
+    const at = (h: number, l = 0.7) => ({ l, c: 0.12, h, alpha: 1 });
+    const palette = { accent: at(148), green: at(132), cyan: at(205), yellow: at(76) };
+    // Shades of one hue: only the green slot is near, so cyan and yellow keep their hues.
+    const slots = harmonySlots(palette, [at(148), at(148, 0.6), at(148, 0.5), at(148, 0.8)]);
+    expect(Object.keys(slots).sort()).toEqual(["accent", "green"]);
   });
 
   it("normalizes typed colors and references", () => {

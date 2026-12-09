@@ -19,6 +19,7 @@ import { appPreview, createBuilderPreview } from "./builderPreview";
 import {
   COALESCE_MS,
   HISTORY_LIMIT,
+  adoptStoredSession,
   resetThemeBuilderForTests,
   useThemeBuilderStore,
   writeNow,
@@ -239,6 +240,27 @@ describe("pairs", () => {
     expect(draft("light")!.savedId).toBe("day");
     expect(draft("light")!.theme.pair).toBe("ocean");
   });
+
+  it("never takes a saved theme from its partner", () => {
+    const dusk: ThemeEntry = { id: "dusk", name: "Dusk", scheme: "dark", pair: "dawn" };
+    const dawn: ThemeEntry = { id: "dawn", name: "Dawn", scheme: "light", pair: "dusk" };
+    applyThemesDocument({ themes: [ocean, dusk, dawn] });
+    store().open({ kind: "theme", themeId: "ocean" });
+    expect(store().makePair({ with: "dawn" })).toBeNull();
+    expect(draft("light")).toBeUndefined();
+  });
+
+  it("drops the pair of a stored partner on delete after Unpair", async () => {
+    const dusk: ThemeEntry = { id: "dusk", name: "Dusk", scheme: "dark", pair: "dawn" };
+    const dawn: ThemeEntry = { id: "dawn", name: "Dawn", scheme: "light", pair: "dusk" };
+    applyThemesDocument({ themes: [dusk, dawn] });
+    store().open({ kind: "theme", themeId: "dusk" });
+    expect(store().linked).toBe(true);
+    store().unlinkPair();
+    await expect(store().remove()).resolves.toBe("deleted");
+    const written = documents.writes[0]!({ themes: [dusk, dawn] }).themes!;
+    expect(written).toEqual([{ id: "dawn", name: "Dawn", scheme: "light" }]);
+  });
 });
 
 describe("save", () => {
@@ -277,6 +299,21 @@ describe("save", () => {
     await expect(store().save()).resolves.toBe("confirmRepair");
     await expect(store().save({ repair: true })).resolves.toBe("saved");
     expect(documents.options).toEqual([{ repair: true }]);
+  });
+
+  it("takes the version saved elsewhere on discard, so the next edit is no conflict", async () => {
+    applyThemesDocument({ themes: [ocean] });
+    store().open({ kind: "theme", themeId: "ocean" });
+    store().edit("dark", setAccent("#4488ff"));
+    const newer = { ...ocean, name: "Ocean elsewhere" };
+    applyThemesDocument({ themes: [newer] });
+    store().discard();
+    expect(draft()!.theme).toEqual(cleanTheme(newer));
+    expect(draft()!.origin).toEqual(cleanTheme(newer));
+    store().edit("dark", setAccent("#112233"));
+    await expect(store().save()).resolves.toBe("saved");
+    const written = documents.writes[0]!({ themes: [newer] }).themes!;
+    expect(written[0]).toMatchObject({ name: "Ocean elsewhere", seeds: { accent: "#112233" } });
   });
 
   it("refuses a draft with errors and reports a failed write", async () => {
@@ -372,6 +409,32 @@ describe("stored session", () => {
     expect(draft("light")!.theme.seeds).toEqual({ accent: "#ff0000" });
     expect(storage.getItem(THEME_DRAFT_KEY)).toBeNull();
     expect(storage.getItem(THEME_BUILDER_KEY)).not.toBeNull();
+  });
+
+  it("takes a session another tab stored only while it has no unsaved work", () => {
+    applyThemesDocument({ themes: [ocean] });
+    // The other tab's unsaved work on Ocean, as it stores it.
+    store().open({ kind: "theme", themeId: "ocean" });
+    store().edit("dark", setAccent("#4488ff"));
+    writeNow();
+    const other = storage.getItem(THEME_BUILDER_KEY);
+    store().closeSession();
+
+    // This tab holds nothing unsaved, so it takes the other tab's session.
+    expect(adoptStoredSession(other)).toBe(true);
+    expect(draft()!.theme.seeds?.accent).toBe("#4488ff");
+    expect(store().past).toEqual([]);
+    // Taken, not written back.
+    vi.advanceTimersByTime(1000);
+    expect(storage.getItem(THEME_BUILDER_KEY)).toBeNull();
+    // Opening another theme now asks first.
+    expect(store().open({ kind: "new" })).toBe("pending");
+
+    // With unsaved work of its own, a tab keeps it.
+    store().cancelPending();
+    store().edit("dark", setAccent("#000000"));
+    expect(adoptStoredSession(other)).toBe(false);
+    expect(draft()!.theme.seeds?.accent).toBe("#000000");
   });
 
   it("forgets the session when it closes", () => {

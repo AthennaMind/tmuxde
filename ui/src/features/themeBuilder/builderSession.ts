@@ -6,7 +6,12 @@ import {
   type ThemesDocument,
 } from "@/protocol";
 import { isBuiltinThemeId } from "@/features/theming/builtinThemes";
-import { themePair, type CompiledScheme, type ThemeLibrary } from "@/features/theming/compileTheme";
+import {
+  MAX_EXTENDS_DEPTH,
+  themePair,
+  type CompiledScheme,
+  type ThemeLibrary,
+} from "@/features/theming/compileTheme";
 import { deriveTwin, formatPalette } from "@/features/theming/paletteTools";
 import { savedThemeLibrary } from "@/features/theming/themeChoices";
 import {
@@ -329,6 +334,56 @@ const COLOR_TOKENS = THEME_TOKENS.filter((token) => token.kind === "color").map(
   (token) => token.key,
 );
 
+type Looks = Pick<ThemeEntry, "fonts" | "layout" | "shadows" | "monaco">;
+
+/**
+ * Fonts, layout, shadows and Monaco blocks of `source` merged over its
+ * `extends` chain, as the compile merges them: font fields and layout keys
+ * one by one, a shadow or a Monaco color by name, a Monaco rule by token.
+ * The child wins. Values stay as written, references included.
+ */
+function mergedLooks(source: ThemeEntry, library: ThemeLibrary): Looks {
+  const chain: ThemeEntry[] = [source];
+  const seen = new Set([source.id]);
+  let at = source;
+  while (typeof at.extends === "string" && chain.length <= MAX_EXTENDS_DEPTH) {
+    const parent = library.get(at.extends);
+    if (!parent || seen.has(parent.id)) break;
+    chain.push(parent);
+    seen.add(parent.id);
+    at = parent;
+  }
+  const fonts: Record<string, Record<string, unknown>> = {};
+  const layout: Record<string, unknown> = {};
+  const shadows: NonNullable<ThemeEntry["shadows"]> = {};
+  const monacoColors: Record<string, string> = {};
+  const rules = new Map<string, ThemeMonacoRule>();
+  for (const theme of chain.reverse()) {
+    for (const [surface, font] of Object.entries(theme.fonts ?? {})) {
+      if (font) fonts[surface] = { ...fonts[surface], ...structuredClone(font) };
+    }
+    Object.assign(layout, theme.layout);
+    if (theme.shadows?.ambient) shadows.ambient = structuredClone(theme.shadows.ambient);
+    if (theme.shadows?.float) shadows.float = structuredClone(theme.shadows.float);
+    Object.assign(monacoColors, theme.monaco?.colors);
+    for (const rule of theme.monaco?.rules ?? []) {
+      rules.delete(rule.token);
+      rules.set(rule.token, { ...rule });
+    }
+  }
+  const looks: Looks = {};
+  if (Object.keys(fonts).length > 0) looks.fonts = fonts as NonNullable<ThemeEntry["fonts"]>;
+  if (Object.keys(layout).length > 0) looks.layout = layout as NonNullable<ThemeEntry["layout"]>;
+  if (Object.keys(shadows).length > 0) looks.shadows = shadows;
+  if (Object.keys(monacoColors).length > 0 || rules.size > 0) {
+    looks.monaco = {
+      ...(Object.keys(monacoColors).length > 0 ? { colors: monacoColors } : {}),
+      ...(rules.size > 0 ? { rules: [...rules.values()] } : {}),
+    };
+  }
+  return looks;
+}
+
 export interface TwinResult {
   theme: ThemeEntry;
   /** Contrast pairs that still fail after the fix. */
@@ -340,7 +395,8 @@ export interface TwinResult {
  * Palette and raw colors flip through `deriveTwin`, which then fixes
  * contrast. When the parent has a pair, the twin extends that pair and
  * carries only what this theme sets itself. Otherwise it carries every
- * color the theme shows, flipped. Fonts, layout and shadows stay.
+ * color the theme shows, flipped, and the fonts, layout, shadows and
+ * Monaco blocks merged from its parents. Fonts, layout and shadows stay.
  */
 export function twinTheme(
   source: ThemeEntry,
@@ -402,17 +458,20 @@ export function twinTheme(
   if (seeds) theme.seeds = seeds;
   if (twin.colors && Object.keys(twin.colors).length > 0) theme.colors = twin.colors;
   if (twin.terminal && Object.keys(twin.terminal).length > 0) theme.terminal = twin.terminal;
-  if (source.monaco) {
-    const monacoColors = flipText(source.monaco.colors, from);
-    const rules = source.monaco.rules ? flipRules(source.monaco.rules, from) : undefined;
+  // Without a paired parent nothing is inherited, so the twin carries what
+  // the source shows from its parents too.
+  const looks: Looks = parentPair ? source : mergedLooks(source, context.library);
+  if (looks.monaco) {
+    const monacoColors = flipText(looks.monaco.colors, from);
+    const rules = looks.monaco.rules ? flipRules(looks.monaco.rules, from) : undefined;
     theme.monaco = {
       ...(monacoColors ? { colors: monacoColors } : {}),
       ...(rules && rules.length > 0 ? { rules } : {}),
     };
   }
-  if (source.fonts) theme.fonts = structuredClone(source.fonts);
-  if (source.layout) theme.layout = { ...source.layout };
-  if (source.shadows) theme.shadows = structuredClone(source.shadows);
+  if (looks.fonts) theme.fonts = structuredClone(looks.fonts);
+  if (looks.layout) theme.layout = { ...looks.layout };
+  if (looks.shadows) theme.shadows = structuredClone(looks.shadows);
   return { theme: cleanTheme(theme), unresolved: twin.unresolved.length };
 }
 
@@ -420,6 +479,24 @@ export function twinTheme(
 export function withTwin(session: BuilderSession, twin: ThemeEntry): BuilderSession {
   const drafts = linkDrafts({ ...session.drafts, [twin.scheme]: newDraft(twin) });
   return { drafts, active: session.active, linked: true };
+}
+
+/**
+ * Saved themes of the other scheme that a draft may pair with: those with
+ * no pair that counts, or whose pair is the draft itself. Taking a theme
+ * from its partner would leave that partner one sided.
+ */
+export function pairCandidates(
+  themes: readonly ThemeEntry[],
+  scheme: ThemeScheme,
+  draftId: string,
+): ThemeEntry[] {
+  const library = savedThemeLibrary(themes);
+  return themes.filter((entry) => {
+    if (entry.scheme === scheme || isBuiltinThemeId(entry.id)) return false;
+    const partner = themePair(library, entry);
+    return !partner || partner.id === draftId;
+  });
 }
 
 /** The session with a saved theme of the other scheme as its pair, both linked. */
@@ -454,21 +531,16 @@ export function saveMutation(
 }
 
 /**
- * One themes mutation that deletes `id`. A partner that names it as pair
- * loses that `pair` in the same write, so no one sided pair is left.
+ * One themes mutation that deletes `id`. Every theme that names it as pair
+ * loses that `pair` in the same write, so no pair points at a deleted
+ * theme, linked in the builder or not.
  */
-export function removeMutation(
-  id: string,
-  partner: string | null,
-): (document: ThemesDocument) => ThemesDocument {
+export function removeMutation(id: string): (document: ThemesDocument) => ThemesDocument {
   return (document) => {
     const next = removeTheme(document, id);
-    if (partner === null) return next;
     return {
       ...next,
-      themes: (next.themes ?? []).map((theme) =>
-        theme.id === partner && theme.pair === id ? withoutPair(theme) : theme,
-      ),
+      themes: (next.themes ?? []).map((theme) => (theme.pair === id ? withoutPair(theme) : theme)),
     };
   };
 }

@@ -352,9 +352,16 @@ export function isDraftDirty(draft: ThemeDraft, themes: readonly ThemeEntry[]): 
   return !sameTheme(draft.theme, draftBaseline(draft, themes));
 }
 
-/** The draft back at its saved state, or at the theme as it opened. */
+/**
+ * The draft back at its saved state, or at the theme as it opened. A saved
+ * version becomes the origin too, so a version saved elsewhere does not
+ * count as a conflict after the revert.
+ */
 export function revertDraft(draft: ThemeDraft, themes: readonly ThemeEntry[]): ThemeDraft {
-  return { ...draft, theme: cleanTheme(draftBaseline(draft, themes)) };
+  const saved = savedVersion(draft, themes);
+  if (!saved) return { ...draft, theme: cleanTheme(draft.origin) };
+  const theme = cleanTheme(saved);
+  return { ...draft, theme, origin: theme };
 }
 
 /** The stored version of the theme a draft edits. Undefined for a new or deleted theme. */

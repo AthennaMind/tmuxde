@@ -157,6 +157,48 @@ export function paletteUses(theme: ThemeEntry, key: string): string[] {
   return paths;
 }
 
+/** A saved theme based on another one that uses that theme's palette key. */
+export interface ChildPaletteUse {
+  id: string;
+  name: string;
+  /** Values of the child that refer to the key. */
+  uses: number;
+}
+
+/**
+ * Saved themes based on `themeId`, at any depth, whose values refer to its
+ * palette key `key`. A theme on the way that sets the key itself takes
+ * those references, so they do not count. A rename or a delete of the key
+ * here would leave such a child with an unknown palette color.
+ */
+export function childPaletteUses(
+  themes: readonly ThemeEntry[],
+  themeId: string,
+  key: string,
+): ChildPaletteUse[] {
+  const byId = new Map(themes.map((theme) => [theme.id, theme]));
+  const found: ChildPaletteUse[] = [];
+  for (const theme of themes) {
+    if (theme.id === themeId) continue;
+    let at: ThemeEntry | undefined = theme;
+    let reaches = false;
+    const seen = new Set<string>();
+    while (at && !seen.has(at.id)) {
+      if (at.id === themeId) {
+        reaches = true;
+        break;
+      }
+      if (at.palette && Object.hasOwn(at.palette, key)) break;
+      seen.add(at.id);
+      at = at.extends === undefined ? undefined : byId.get(at.extends);
+    }
+    if (!reaches) continue;
+    const uses = paletteUses(theme, key).length;
+    if (uses > 0) found.push({ id: theme.id, name: theme.name, uses });
+  }
+  return found;
+}
+
 /** Why a key cannot be a new palette key, or null when it can. */
 export function paletteKeyProblem(
   key: string,
@@ -257,10 +299,14 @@ function hueDistance(a: number, b: number): number {
   return turn > 180 ? 360 - turn : turn;
 }
 
+/** Furthest a harmony color lands from a slot's hue, as image palettes sort colors into slots. */
+const HARMONY_SLOT_REACH = 35;
+
 /**
  * Where harmony colors go. The first is the accent. Each other color takes
  * the free hue slot whose color now is nearest in hue, so red stays the
- * reddest slot. Slots the palette lacks are skipped.
+ * reddest slot. A color with no free slot within 35 degrees is left out,
+ * so signals keep hues apart. Slots the palette lacks are skipped.
  */
 export function harmonySlots(
   palette: Readonly<Record<string, Oklch>>,
@@ -272,15 +318,15 @@ export function harmonySlots(
   const free: string[] = HUE_SLOTS.filter((slot) => Object.hasOwn(palette, slot));
   for (const color of colors.slice(1)) {
     let best = -1;
-    let distance = Infinity;
+    let distance = HARMONY_SLOT_REACH;
     free.forEach((slot, index) => {
       const gap = hueDistance(palette[slot]!.h, color.h);
-      if (gap < distance) {
+      if (gap <= distance) {
         best = index;
         distance = gap;
       }
     });
-    if (best < 0) break;
+    if (best < 0) continue;
     out[free[best]!] = color;
     free.splice(best, 1);
   }

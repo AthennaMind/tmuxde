@@ -19,7 +19,7 @@ import {
   panelHint,
   type PanelProps,
 } from "./BuilderPanelFields";
-import { otherScheme } from "./builderSession";
+import { otherScheme, pairCandidates } from "./builderSession";
 import { shownColor } from "./paletteEditing";
 import { panelIssues } from "./panelModel";
 import { useThemeBuilderStore } from "./themeBuilderStore";
@@ -64,7 +64,7 @@ export function BuilderPanelAdvanced(props: PanelProps) {
         />
         <p className={panelHint}>Everything this theme leaves unset comes from it.</p>
       </div>
-      <PairWith scheme={scheme} themes={themes} />
+      <PairWith scheme={scheme} themes={themes} shown={shown} />
       <div className="space-y-3 border-t border-line-subtle pt-3">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={switchId} className="font-chrome text-ui-md font-medium text-text">
@@ -82,14 +82,19 @@ export function BuilderPanelAdvanced(props: PanelProps) {
   );
 }
 
-/** Pair the draft with a saved theme of the other scheme. Shown while the draft has no partner open. */
-function PairWith({ scheme, themes }: Pick<PanelProps, "scheme" | "themes">) {
+/**
+ * Pair the draft with a saved theme of the other scheme. Shown while the
+ * draft has no partner open. Themes that pair with another theme are not
+ * listed.
+ */
+function PairWith({ scheme, themes, shown }: Pick<PanelProps, "scheme" | "themes" | "shown">) {
   const other = useThemeBuilderStore((s) => s.drafts[otherScheme(scheme)]);
-  const candidates = themes.filter((entry) => entry.scheme === otherScheme(scheme));
+  const candidates = pairCandidates(themes, scheme, shown.id);
   const [choice, setChoice] = useState<string | null>(null);
   const labelId = useId();
   if (other || candidates.length === 0) return null;
-  const chosen = choice ?? candidates[0]!.id;
+  const chosen =
+    choice !== null && candidates.some((entry) => entry.id === choice) ? choice : candidates[0]!.id;
   return (
     <div className="space-y-1.5">
       <span id={labelId} className="block font-chrome text-ui-md font-medium text-text">

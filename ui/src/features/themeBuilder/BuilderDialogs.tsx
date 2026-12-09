@@ -36,6 +36,8 @@ export interface BuilderDialogsProps {
   onDismiss: () => void;
   /** Name of the active theme. */
   name: string;
+  /** Names of the drafts whose saved theme changed elsewhere. Overwrite names them. */
+  conflicts: readonly string[];
   /** The theme was never saved, so Discard returns to how it opened. */
   unsaved: boolean;
   /** The pair is open too, so Discard and Save cover both themes. */
@@ -59,6 +61,7 @@ export function BuilderDialogs({
   confirm,
   onDismiss,
   name,
+  conflicts,
   unsaved,
   paired,
   childCount,
@@ -108,7 +111,7 @@ export function BuilderDialogs({
         open={confirm?.kind === "overwrite"}
         onOpenChange={(open) => !open && onDismiss()}
         title="Replace the newer version?"
-        description={`${name} changed in another browser after you opened it. Saving puts your version in its place.`}
+        description={`${conflicts.length > 0 ? conflicts.join(" and ") : name} changed in another browser after you opened it. Saving puts your version in its place.`}
         confirmLabel="Save mine"
         tone="danger"
         onConfirm={() => onSave({ overwrite: true })}

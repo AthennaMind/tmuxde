@@ -33,7 +33,8 @@ export interface SwatchProps {
 const SIZE: Record<SwatchSize, string> = {
   sm: "size-5",
   md: "size-control pointer-coarse:size-touch",
-  tile: "h-12 w-full min-w-0 pointer-coarse:h-touch",
+  // The caller sets the width, such as w-full in a grid cell.
+  tile: "h-12 min-w-0 pointer-coarse:h-touch",
 };
 
 /**

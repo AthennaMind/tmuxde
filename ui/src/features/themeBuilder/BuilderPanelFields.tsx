@@ -191,6 +191,7 @@ export function ColorRoleRow({
                   label={`$${key}`}
                   selected={role.kind === "palette" && role.key === key}
                   onClick={() => onChange(formatColorReference(key, alpha))}
+                  className="w-full"
                 >
                   {key}
                 </Swatch>
