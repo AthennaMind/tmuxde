@@ -73,7 +73,9 @@ import type {
  *
  * A session holds a draft per scheme, at most two. Two drafts that name
  * each other are a linked pair: edits keep their ids in step and Save
- * writes both in one `themes.json` write.
+ * writes both in one `themes.json` write. Typography and layout edits go
+ * to both sides of a linked pair, see `editShared`. Colors, the palette
+ * and shadows stay per scheme.
  *
  * Every change to the drafts is one history step. Edits that share a
  * coalesce key within 400 ms make one step, so a slider drag undoes at
@@ -150,6 +152,11 @@ export interface ThemeBuilderState extends BuilderSession {
     change: (theme: ThemeEntry) => ThemeEntry,
     coalesceKey?: string,
   ) => void;
+  /**
+   * Change typography or layout: both drafts of a linked pair, else the
+   * active one. One history step, coalesced as `edit` does.
+   */
+  editShared: (change: (theme: ThemeEntry) => ThemeEntry, coalesceKey?: string) => void;
   /** Rename the active draft. A new draft's id follows the name. */
   rename: (name: string) => void;
   setActiveScheme: (scheme: ThemeScheme) => void;
@@ -338,6 +345,7 @@ type Actions = Pick<
   | "cancelPending"
   | "start"
   | "edit"
+  | "editShared"
   | "rename"
   | "setActiveScheme"
   | "makePair"
@@ -423,6 +431,11 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
       if (state.linked) drafts = linkDrafts(drafts);
       return step(state, { ...sessionOf(state), drafts }, coalesceKey);
     }),
+
+  editShared: (change, coalesceKey) => {
+    const state = get();
+    state.edit(state.linked ? "both" : state.active, change, coalesceKey);
+  },
 
   rename: (name) =>
     set((state) => {

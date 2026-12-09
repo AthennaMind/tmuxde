@@ -20,11 +20,21 @@ import { BuilderPanelStart } from "./BuilderPanelStart";
 import { BuilderPanelTerminal } from "./BuilderPanelTerminal";
 import { BuilderPanelTypography } from "./BuilderPanelTypography";
 import { blankStart } from "./startPoints";
+import { useThemeBuilderStore } from "./themeBuilderStore";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({
   getUserDocument: vi.fn(),
   putUserDocument: vi.fn(),
 }));
+
+/* A server render reads a store's first state. This hook reads the state as the test set it. */
+vi.mock("./themeBuilderStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./themeBuilderStore")>();
+  const api = actual.useThemeBuilderStore;
+  type State = ReturnType<typeof api.getState>;
+  const hook = (selector: (state: State) => unknown) => selector(api.getState());
+  return { ...actual, useThemeBuilderStore: Object.assign(hook, api) };
+});
 
 const palette = blankStart(
   {
@@ -146,6 +156,19 @@ describe("panels", () => {
     expect(markup).toContain(">Fix all</button>");
     expect(markup).toMatch(/aria-label="Fix Muted text on [^"]+"/);
     expect(markup).toContain("Go to");
+  });
+
+  it("says type and layout change both themes of a linked pair", () => {
+    const note = "Changes here apply to both the dark and the light theme.";
+    expect(renderPanel(BuilderPanelTypography)).not.toContain(note);
+    useThemeBuilderStore.setState({ linked: true });
+    try {
+      expect(renderPanel(BuilderPanelTypography)).toContain(note);
+      expect(renderPanel(BuilderPanelLayout)).toContain(note);
+      expect(renderPanel(BuilderPanelShadows)).not.toContain(note);
+    } finally {
+      useThemeBuilderStore.setState({ linked: false });
+    }
   });
 
   it("draws typography, layout, shadows, terminal, advanced and JSON", () => {

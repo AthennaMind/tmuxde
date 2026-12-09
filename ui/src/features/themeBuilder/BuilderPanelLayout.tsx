@@ -14,7 +14,13 @@ import { RADIUS_PRESETS } from "@/features/theming/compileTheme";
 import { withLayout, type LayoutValues } from "@/features/theming/themeEditing";
 import { Button, SegmentedControl } from "@/shared/ui/kit";
 import { Slider } from "@/shared/ui/kit/Slider";
-import { PanelIssues, ResetValue, panelHint, type PanelProps } from "./BuilderPanelFields";
+import {
+  PairWideNote,
+  PanelIssues,
+  ResetValue,
+  panelHint,
+  type PanelProps,
+} from "./BuilderPanelFields";
 import { panelIssues } from "./panelModel";
 
 const DENSITIES: readonly { value: ThemeDensity; label: string }[] = [
@@ -44,7 +50,8 @@ function stepped(value: number, min: number, max: number, step: number): number 
 
 /**
  * Density, UI scale, corner radius, border width and focus width. Unset
- * values come from the parent theme.
+ * values come from the parent theme. A linked pair takes each change on
+ * both sides.
  */
 export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) {
   const own = theme.layout ?? {};
@@ -67,6 +74,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
   return (
     <div className="space-y-4">
       <PanelIssues issues={panelIssues(issues, "layout")} />
+      <PairWideNote />
       <Row
         labelId={densityId}
         label="Density"

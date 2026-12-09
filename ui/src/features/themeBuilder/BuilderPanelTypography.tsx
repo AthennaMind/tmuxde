@@ -20,7 +20,13 @@ import { Disclosure } from "@/shared/ui/kit/Disclosure";
 import { Slider } from "@/shared/ui/kit/Slider";
 import { FontPicker } from "@/features/fonts/FontPicker";
 import { leadFamily } from "@/features/fonts/fontChoices";
-import { PanelIssues, ResetValue, panelHint, type PanelProps } from "./BuilderPanelFields";
+import {
+  PairWideNote,
+  PanelIssues,
+  ResetValue,
+  panelHint,
+  type PanelProps,
+} from "./BuilderPanelFields";
 import {
   FEATURE_LIMIT,
   capFeatures,
@@ -87,13 +93,15 @@ const CUSTOM_WINS = "Your own Text setting wins on this device.";
  * Typography per surface: the font, its weight, size, line height,
  * letter spacing, ligatures and OpenType features. Unset values come from
  * the parent theme, else today's look. Picking a font writes its features
- * too, so another face's defaults never leak.
+ * too, so another face's defaults never leak. A linked pair takes each
+ * change on both sides.
  */
 export function BuilderPanelTypography(props: PanelProps) {
   const [open, setOpen] = useState<ReadonlySet<FontSurface>>(() => new Set(["chrome"]));
   return (
     <div className="space-y-2">
       <PanelIssues issues={panelIssues(props.issues, "typography")} />
+      <PairWideNote />
       <div className="-mx-2">
         {SURFACES.map((entry) => (
           <Disclosure

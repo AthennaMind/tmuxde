@@ -79,9 +79,10 @@ function CountBadge({ count, noun }: { count: number; noun: string }) {
  * scheme switch and a reload of the view. A section header counts the
  * issues in it, and Contrast counts failing pairs.
  *
- * Every edit goes through the store, so Undo covers it. A reveal from the
- * inspector or the Contrast panel scrolls to its section, or to a token's
- * row, and focuses it.
+ * Every edit goes through the store, so Undo covers it. Typography and
+ * Layout edit both sides of a linked pair. A reveal from the inspector or
+ * the Contrast panel scrolls to its section, or to a token's row, and
+ * focuses it.
  *
  * Start comes first for a new theme. For a saved one it moves to the end,
  * as a way to begin another theme.
@@ -146,6 +147,11 @@ export function BuilderPanels({
     edit: (change, coalesceKey) =>
       useThemeBuilderStore.getState().edit(scheme, change, coalesceKey),
   };
+  // Type and layout are shared by both sides of a linked pair.
+  const shared: PanelProps = {
+    ...props,
+    edit: (change, coalesceKey) => useThemeBuilderStore.getState().editShared(change, coalesceKey),
+  };
 
   const body = (panel: BuilderPanelId): ReactNode => {
     switch (panel) {
@@ -158,9 +164,9 @@ export function BuilderPanels({
       case "contrast":
         return <BuilderPanelContrast {...props} report={report} />;
       case "typography":
-        return <BuilderPanelTypography {...props} />;
+        return <BuilderPanelTypography {...shared} />;
       case "layout":
-        return <BuilderPanelLayout {...props} />;
+        return <BuilderPanelLayout {...shared} />;
       case "shadows":
         return <BuilderPanelShadows {...props} />;
       case "terminal":

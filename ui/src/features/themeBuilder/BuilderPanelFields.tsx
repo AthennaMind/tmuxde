@@ -12,6 +12,7 @@ import { Swatch } from "@/shared/ui/kit/Swatch";
 import type { BuilderLayout } from "./builderTypes";
 import { inkOn, normalizeColorText, orderedPaletteKeys } from "./paletteEditing";
 import { readRoleValue, roleLabel } from "./panelModel";
+import { useThemeBuilderStore } from "./themeBuilderStore";
 
 /** What every panel gets from the column. */
 export interface PanelProps {
@@ -43,6 +44,13 @@ export function PanelHeading({ children }: { children: ReactNode }) {
 export function PanelIssues({ issues }: { issues: readonly DocumentIssue[] }) {
   if (issues.length === 0) return null;
   return <IssueList issues={issues} />;
+}
+
+/** Says that a panel changes both themes of a linked pair. Nothing shows for one theme. */
+export function PairWideNote() {
+  const linked = useThemeBuilderStore((s) => s.linked);
+  if (!linked) return null;
+  return <p className={panelHint}>Changes here apply to both the dark and the light theme.</p>;
 }
 
 /** A small Reset for a value the theme sets itself. */

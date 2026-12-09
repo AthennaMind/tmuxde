@@ -3,6 +3,7 @@ import type { ThemeEntry, ThemesDocument } from "@/protocol";
 import { openThemeBuilder, resetSettingsViewForTests } from "@/features/settings/settingsViewStore";
 import { TMUXDE_DARK_ID, TMUXDE_LIGHT_ID } from "@/features/theming/builtinThemes";
 import { THEME_DRAFT_KEY, cleanTheme, storedDraftText } from "@/features/theming/themeDraft";
+import { withFont, withLayout } from "@/features/theming/themeEditing";
 import {
   applyThemesDocument,
   resetThemingForTests,
@@ -260,6 +261,45 @@ describe("pairs", () => {
     await expect(store().remove()).resolves.toBe("deleted");
     const written = documents.writes[0]!({ themes: [dusk, dawn] }).themes!;
     expect(written).toEqual([{ id: "dawn", name: "Dawn", scheme: "light" }]);
+  });
+});
+
+describe("pair wide edits", () => {
+  const codeSize = (size: number) => (theme: ThemeEntry) => withFont(theme, "code", "size", size);
+
+  it("applies type and layout to both sides of a linked pair, each edit one step", () => {
+    applyThemesDocument({ themes: [ocean] });
+    store().open({ kind: "theme", themeId: "ocean" });
+    store().makePair();
+    const steps = store().past.length;
+    store().editShared(codeSize(14), "font:code:size");
+    vi.advanceTimersByTime(COALESCE_MS - 100);
+    store().editShared(codeSize(15), "font:code:size");
+    expect(draft("dark")!.theme.fonts?.code?.size).toBe(15);
+    expect(draft("light")!.theme.fonts?.code?.size).toBe(15);
+    expect(store().past).toHaveLength(steps + 1);
+
+    store().setActiveScheme("light");
+    store().editShared((theme) => withLayout(theme, "radius", 0));
+    expect(draft("dark")!.theme.layout?.radius).toBe(0);
+    expect(draft("light")!.theme.layout?.radius).toBe(0);
+    expect(store().past).toHaveLength(steps + 2);
+    store().undo();
+    expect(draft("dark")!.theme.layout?.radius).toBeUndefined();
+    expect(draft("light")!.theme.layout?.radius).toBeUndefined();
+    // Colors stay per scheme.
+    store().edit("light", setAccent("#224488"));
+    expect(draft("dark")!.theme.seeds?.accent).toBeUndefined();
+  });
+
+  it("changes only the active draft without a linked pair", () => {
+    applyThemesDocument({ themes: [ocean] });
+    store().open({ kind: "theme", themeId: "ocean" });
+    store().makePair();
+    store().unlinkPair();
+    store().editShared(codeSize(16));
+    expect(draft("dark")!.theme.fonts?.code?.size).toBe(16);
+    expect(draft("light")).toBeUndefined();
   });
 });
 
