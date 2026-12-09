@@ -2,8 +2,12 @@ import { useEffect } from "react";
 import { isMacLike } from "@/features/keybindings/platform";
 import { useThemeBuilderStore } from "./themeBuilderStore";
 
-/** True for a field that takes typed text, where the field's own undo applies. */
-function isTextTarget(target: EventTarget | null): boolean {
+/** Overlays that keep Ctrl Z and Escape for themselves: dialogs, confirm dialogs, menus and lists. */
+export const OVERLAY_SELECTOR =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+
+/** True for a field that takes typed text, where the field's own undo and Escape apply. */
+export function isTextTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
@@ -15,7 +19,8 @@ function isTextTarget(target: EventTarget | null): boolean {
 
 /**
  * Ctrl or Cmd with Z undoes a builder step, with Shift it redoes. Ctrl Y
- * redoes too, off Apple devices. Text fields and dialogs keep the keys.
+ * redoes too, off Apple devices. Text fields, dialogs, confirm dialogs,
+ * menus and lists keep the keys.
  */
 export function useBuilderKeys(): void {
   useEffect(() => {
@@ -29,7 +34,7 @@ export function useBuilderKeys(): void {
       const undo = key === "z" && !event.shiftKey;
       if (!undo && !redo) return;
       if (isTextTarget(event.target)) return;
-      if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return;
+      if (event.target instanceof Element && event.target.closest(OVERLAY_SELECTOR)) return;
       event.preventDefault();
       const store = useThemeBuilderStore.getState();
       if (redo) store.redo();

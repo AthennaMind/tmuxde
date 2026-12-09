@@ -154,8 +154,14 @@ describe("the rendered scene", () => {
       token: "brand",
     });
     expect(markup).toMatch(
-      /data-scene-part="buttonPrimary"[^>]*data-inspect="picked" role="button" tabindex="0" aria-label="Primary button" aria-pressed="true"/,
+      /data-scene-part="buttonPrimary"[^>]*data-inspect="picked" role="button" tabindex="-1" aria-label="Primary button" aria-pressed="true"/,
     );
+    // The scene is one tab stop, its root. Arrow keys reach the other parts.
+    const stops = [...markup.matchAll(/<[^>]*role="button"[^>]*>/g)]
+      .map((m) => m[0])
+      .filter((tag) => tag.includes('tabindex="0"'));
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toContain('data-scene-root=""');
     expect(markup).toMatch(/data-scene-part="link"[^>]*data-inspect="shared"/);
     expect(markup).toMatch(/data-scene-part="cursor"[^>]*data-inspect="shared"/);
     // Parts the token does not paint get no outline.
@@ -163,7 +169,7 @@ describe("the rendered scene", () => {
     // A repeated element takes no focus of its own.
     const keywords = [...markup.matchAll(/data-scene-part="keyword"[^>]*>/g)].map((m) => m[0]);
     expect(keywords.length).toBeGreaterThan(1);
-    expect(keywords.filter((tag) => tag.includes('tabindex="0"'))).toHaveLength(1);
+    expect(keywords.filter((tag) => tag.includes('role="button"'))).toHaveLength(1);
   });
 
   it("outlines but never focuses parts of the base side", () => {

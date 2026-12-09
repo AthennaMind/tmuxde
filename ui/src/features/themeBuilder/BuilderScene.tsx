@@ -4,10 +4,12 @@ import { savedVersion } from "@/features/theming/themeDraft";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { Button, cx } from "@/shared/ui/kit";
 import { BuilderInspector } from "./BuilderInspector";
+import { leaveInspect } from "./inspectFocus";
 import { SceneView } from "./BuilderSceneView";
 import type { BuilderLayout, CompareMode, InspectedElement } from "./builderTypes";
 import { SCENE_PARTS, compareLabels, partByLabel, type ScenePartId } from "./sceneTokens";
 import { useThemeBuilderStore } from "./themeBuilderStore";
+import { OVERLAY_SELECTOR, isTextTarget } from "./useBuilderKeys";
 import { useBuilderTheme } from "./useBuilderTheme";
 
 export interface BuilderSceneProps {
@@ -30,8 +32,10 @@ export interface BuilderSceneProps {
 
 /**
  * Escape leaves inspect mode, from the builder or the page body. An open
- * dialog, sheet, menu or list keeps Escape for itself. Focus on a part
- * goes back to its scene, since the part stops taking focus.
+ * dialog, sheet, menu or list keeps Escape for itself, and so does a text
+ * field. Focus on a part goes back to its scene, since the part stops
+ * taking focus. Focus in the inspector goes to the Inspect toggle, since
+ * the inspector closes.
  */
 function useInspectEscape(inspecting: boolean): void {
   useEffect(() => {
@@ -39,12 +43,9 @@ function useInspectEscape(inspecting: boolean): void {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
-        return;
+      if (target?.closest(OVERLAY_SELECTOR) || isTextTarget(target)) return;
       if (target && target !== document.body && !target.closest("[data-theme-builder]")) return;
-      useThemeBuilderStore.getState().setInspect(false);
-      const root = target?.closest<HTMLElement>("[data-scene-root]");
-      if (root && root !== target) root.focus();
+      leaveInspect(target);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

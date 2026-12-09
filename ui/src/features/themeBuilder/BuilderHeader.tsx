@@ -196,6 +196,7 @@ export function BuilderHeader({
         icon={Crosshair}
         label="Inspect"
         title="Inspect: pick a part of the preview to see its colors"
+        data-builder-inspect-toggle=""
         pressed={inspecting}
         onClick={() => store().setInspect(!inspecting)}
       />

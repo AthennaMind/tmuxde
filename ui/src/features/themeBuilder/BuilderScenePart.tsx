@@ -13,6 +13,11 @@ export interface SceneInspectState {
   hovered: ScenePartId | null;
   /** The token the inspector is on. Other parts it paints get an outline. */
   token: string | null;
+  /**
+   * The one part Tab reaches, so the scene is one tab stop. Arrow keys
+   * move between parts. Focus on a part makes it the tab stop.
+   */
+  tabStop: ScenePartId;
 }
 
 const IDLE: SceneInspectState = {
@@ -21,6 +26,7 @@ const IDLE: SceneInspectState = {
   picked: null,
   hovered: null,
   token: null,
+  tabStop: "page",
 };
 
 const SceneInspectContext = createContext<SceneInspectState>(IDLE);
@@ -94,7 +100,8 @@ export interface PartProps extends Omit<
  * One element of the scene that paints with tokens. It carries its part's
  * `data-theme-tokens` and `data-theme-label`. In inspect mode it shows its
  * outline, and on a scene that takes focus it is a button that Enter or
- * Space picks. The scene root handles those keys and the clicks.
+ * Space picks. Only the scene's tab stop is in the Tab order; arrow keys
+ * reach the others. The scene root handles those keys and the clicks.
  */
 export function Part({
   part,
@@ -119,7 +126,7 @@ export function Part({
       ref={ref as Ref<HTMLSpanElement>}
       data-inspect={mark}
       role={focusable ? "button" : role}
-      tabIndex={focusable ? 0 : tabIndex}
+      tabIndex={focusable ? (state.tabStop === part ? 0 : -1) : tabIndex}
       aria-label={focusable ? SCENE_PARTS[part].label : rest["aria-label"]}
       aria-pressed={focusable ? mark === "picked" : undefined}
       className={cx(className, state.inspecting && INSPECTABLE)}

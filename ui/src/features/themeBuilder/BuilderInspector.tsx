@@ -36,6 +36,7 @@ import {
   type ColorSource,
   type TokenTarget,
 } from "./sceneTokens";
+import { leaveInspect } from "./inspectFocus";
 import { useThemeBuilderStore } from "./themeBuilderStore";
 import { useBuilderTheme } from "./useBuilderTheme";
 
@@ -485,7 +486,11 @@ export function BuilderInspector({
   }
 
   return (
-    <section aria-label="Inspector" className={cx("flex min-h-0 flex-col", className)}>
+    <section
+      aria-label="Inspector"
+      data-builder-inspector=""
+      className={cx("flex min-h-0 flex-col", className)}
+    >
       <div className="flex min-h-bar shrink-0 items-center gap-2 border-b border-line ps-3 pe-1.5">
         <Crosshair aria-hidden className="size-4 shrink-0 text-text-muted" />
         <h2 className="min-w-0 flex-1 truncate text-ui-md">{inspected?.label ?? "Inspect"}</h2>
@@ -494,14 +499,14 @@ export function BuilderInspector({
           icon={X}
           label="Leave inspect mode"
           title="Leave inspect mode (Escape)"
-          onClick={() => store().setInspect(false)}
+          onClick={(event) => leaveInspect(event.currentTarget)}
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
         {body ?? (
           <p className="text-ui-sm leading-5 text-pretty text-text-muted">
-            Click a part of the preview to see the colors that paint it. Tab moves between parts and
-            Enter picks one. Escape leaves inspect mode.
+            Click a part of the preview to see the colors that paint it. Arrow keys move between
+            parts, Enter picks one and Tab comes here. Escape leaves inspect mode.
           </p>
         )}
       </div>

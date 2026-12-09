@@ -3,6 +3,7 @@ import {
   useMemo,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -126,6 +127,22 @@ const SceneContent = memo(function SceneContent({
   );
 });
 
+/** Keys that move focus between the parts of a scene in inspect mode. */
+const PART_MOVES: Readonly<Record<string, "next" | "previous" | "first" | "last">> = {
+  ArrowDown: "next",
+  ArrowRight: "next",
+  ArrowUp: "previous",
+  ArrowLeft: "previous",
+  Home: "first",
+  End: "last",
+};
+
+/** The parts of a scene that take focus and show, in page order, the root first. */
+function focusableParts(root: HTMLElement): HTMLElement[] {
+  const parts = root.querySelectorAll<HTMLElement>('[data-scene-part][role="button"]');
+  return [root, ...parts].filter((part) => part.getClientRects().length > 0);
+}
+
 /** The part under an event target, from its `data-scene-part`. */
 function partAt(target: EventTarget | null): ScenePartId | null {
   if (!(target instanceof Element)) return null;
@@ -161,7 +178,8 @@ export interface SceneViewProps {
  *
  * In inspect mode a click or a tap picks the part under it instead of
  * acting, the pointer outlines the part under it, and Enter or Space picks
- * the part that has focus.
+ * the part that has focus. The scene is one tab stop: arrow keys, Home and
+ * End move between parts, and Tab goes on to the inspector.
  */
 export function SceneView({
   compiled,
@@ -177,6 +195,7 @@ export function SceneView({
   className,
 }: SceneViewProps) {
   const [hovered, setHovered] = useState<ScenePartId | null>(null);
+  const [tabStop, setTabStop] = useState<ScenePartId>("page");
   const state = useMemo<SceneInspectState>(
     () => ({
       inspecting,
@@ -184,8 +203,9 @@ export function SceneView({
       picked,
       hovered: inspecting ? hovered : null,
       token,
+      tabStop,
     }),
-    [inspecting, focusable, picked, hovered, token],
+    [inspecting, focusable, picked, hovered, token, tabStop],
   );
   const style = useMemo(
     () => ({ ...compiled.vars, ...BODY_TEXT, colorScheme: compiled.scheme }) as CSSProperties,
@@ -199,12 +219,35 @@ export function SceneView({
     onPick(partAt(event.target));
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (!inspecting || !focusable || (event.key !== "Enter" && event.key !== " ")) return;
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!inspecting || !focusable) return;
+    const move = PART_MOVES[event.key];
+    if (move) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const parts = focusableParts(event.currentTarget);
+      const at = event.target instanceof HTMLElement ? parts.indexOf(event.target) : -1;
+      const index =
+        move === "first"
+          ? 0
+          : move === "last"
+            ? parts.length - 1
+            : Math.min(parts.length - 1, Math.max(0, at + (move === "next" ? 1 : -1)));
+      event.preventDefault();
+      parts[index]?.focus();
+      return;
+    }
+    if (event.key !== "Enter" && event.key !== " ") return;
     const id = event.target instanceof HTMLElement ? event.target.dataset.scenePart : undefined;
     if (!id || !isScenePart(id)) return;
     event.preventDefault();
     onPick(id);
+  };
+
+  // The part with focus is the scene's tab stop, so Tab comes back to it.
+  const onFocus = (event: FocusEvent) => {
+    if (!inspecting || !focusable) return;
+    const id = event.target instanceof HTMLElement ? event.target.dataset.scenePart : undefined;
+    if (id && isScenePart(id) && id !== tabStop) setTabStop(id);
   };
 
   const onPointerOver = (event: PointerEvent) => {
@@ -226,6 +269,7 @@ export function SceneView({
         style={style}
         onClickCapture={onClickCapture}
         onKeyDown={onKeyDown}
+        onFocus={onFocus}
         onPointerOver={onPointerOver}
         onPointerLeave={() => setHovered(null)}
         onScroll={onScroll && ((event: UIEvent<HTMLElement>) => onScroll(event.currentTarget))}
