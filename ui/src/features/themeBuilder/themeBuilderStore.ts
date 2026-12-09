@@ -527,7 +527,15 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
   setInspect: (on) => set(on ? { inspecting: true } : { inspecting: false, inspected: null }),
 
   inspect: (element) =>
-    set({ inspected: element ? { label: element.label, tokens: [...element.tokens] } : null }),
+    set({
+      inspected: element
+        ? {
+            label: element.label,
+            tokens: [...element.tokens],
+            ...(element.nearby ? { nearby: [...element.nearby] } : {}),
+          }
+        : null,
+    }),
 
   setPanelOpen: (panel, open) =>
     set((state) => {

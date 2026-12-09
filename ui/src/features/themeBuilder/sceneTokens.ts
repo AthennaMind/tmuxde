@@ -328,6 +328,52 @@ export function remapToken(theme: ThemeEntry, key: string, value: string): Theme
   return withColor(theme, target.kind === "color" ? "colors" : "terminal", target.key, value);
 }
 
+// Touch.
+
+/** Half the side of a touch target, in CSS px. A finger covers about 44px. */
+export const TOUCH_REACH = 22;
+
+/** Where one part's element sits, as `getBoundingClientRect` gives it. */
+export interface PartBox {
+  part: ScenePartId;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Parts within `reach` of a point in both directions, for a tap that may
+ * have missed a small part such as a menu separator or a Git lane. Parts
+ * under the point come first, the smallest first, then the others by
+ * distance. Each part once, without the page, at most `limit`.
+ */
+export function partsNear(
+  boxes: readonly PartBox[],
+  x: number,
+  y: number,
+  reach = TOUCH_REACH,
+  limit = 8,
+): ScenePartId[] {
+  const best = new Map<ScenePartId, { distance: number; area: number }>();
+  for (const box of boxes) {
+    if (box.part === "page") continue;
+    const dx = Math.max(box.left - x, 0, x - box.right);
+    const dy = Math.max(box.top - y, 0, y - box.bottom);
+    const distance = Math.max(dx, dy);
+    if (distance > reach) continue;
+    const area = Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
+    const known = best.get(box.part);
+    if (!known || distance < known.distance || (distance === known.distance && area < known.area)) {
+      best.set(box.part, { distance, area });
+    }
+  }
+  return [...best.entries()]
+    .sort(([, a], [, b]) => a.distance - b.distance || a.area - b.area)
+    .slice(0, limit)
+    .map(([part]) => part);
+}
+
 // Compare.
 
 export interface CompareLabels {

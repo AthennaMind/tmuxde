@@ -16,6 +16,7 @@ import {
   compareLabels,
   isScenePart,
   partByLabel,
+  partsNear,
   partsUsing,
   remapToken,
   terminalToken,
@@ -226,6 +227,45 @@ describe("token targets", () => {
   it("name tokens for people", () => {
     expect(tokenLabel("surface.panel")).toBe("Panel");
     expect(tokenLabel("terminal.brightRed")).toBe("Bright red, terminal");
+  });
+});
+
+describe("parts near a tap", () => {
+  const box = (part: ScenePartId, left: number, top: number, right: number, bottom: number) => ({
+    part,
+    left,
+    top,
+    right,
+    bottom,
+  });
+  // A menu with a 1px separator between two rows, and lanes 14px wide side by side.
+  const boxes = [
+    box("page", 0, 0, 800, 600),
+    box("menu", 100, 100, 308, 240),
+    box("menuHighlight", 104, 132, 304, 160),
+    box("menuSeparator", 104, 192, 304, 201),
+    box("menuDanger", 104, 201, 304, 229),
+    box("lane1", 400, 100, 414, 300),
+    box("lane2", 414, 100, 428, 300),
+    box("lane3", 428, 100, 442, 300),
+    box("lane4", 442, 100, 456, 300),
+    box("graph", 390, 90, 700, 310),
+  ];
+
+  it("lists the parts under a finger, the smallest first, without the page", () => {
+    expect(partsNear(boxes, 200, 205)).toEqual(["menuDanger", "menu", "menuSeparator"]);
+    expect(partsNear(boxes, 420, 200)).toEqual(["lane2", "graph", "lane1", "lane3", "lane4"]);
+  });
+
+  it("leaves out parts beyond reach and keeps to the limit", () => {
+    expect(partsNear(boxes, 200, 115)).toEqual(["menu", "menuHighlight"]);
+    expect(partsNear(boxes, 420, 200, 22, 2)).toEqual(["lane2", "graph"]);
+    expect(partsNear(boxes, 600, 500)).toEqual([]);
+  });
+
+  it("counts a part with two elements once, at its nearest", () => {
+    const twice = [...boxes, box("menuSeparator", 104, 204, 304, 206)];
+    expect(partsNear(twice, 200, 205)).toEqual(["menuSeparator", "menuDanger", "menu"]);
   });
 });
 

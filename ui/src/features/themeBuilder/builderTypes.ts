@@ -34,6 +34,11 @@ export type BuilderLayout = "desktop" | "phone";
 export interface InspectedElement {
   label: string;
   tokens: string[];
+  /**
+   * Labels of the parts within reach of the tap that picked it, nearest
+   * first, this one included. Only a tap on a coarse pointer sets it.
+   */
+  nearby?: string[];
 }
 
 export const BUILDER_PANELS = [

@@ -182,6 +182,20 @@ describe("inspect", () => {
     expect(markup).toContain('aria-label="Go to Red, terminal in Terminal"');
   });
 
+  it("lists the parts near a tap, so a small part is easy to pick", () => {
+    store().open({ kind: "new" });
+    const nearby = ["Menu", "Menu separator", "Danger menu item"];
+    store().inspect({ ...inspectedPart("menu"), nearby });
+    expect(store().inspected?.nearby).toEqual(nearby);
+    const markup = render({ inspecting: true, inspected: store().inspected });
+    expect(markup).toContain('aria-label="Parts near your tap"');
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Menu<\/button>/);
+    expect(markup).toMatch(/aria-pressed="false"[^>]*>Menu separator<\/button>/);
+    // A click or a key picks one part, with no list.
+    const one = render({ inspecting: true, inspected: inspectedPart("menu") });
+    expect(one).not.toContain("Parts near your tap");
+  });
+
   it("keeps the phone scene full width and opens no column", () => {
     store().open({ kind: "new" });
     const markup = render({ layout: "phone", inspecting: true });

@@ -22,6 +22,7 @@ import type { BuilderTheme } from "./builderTheme";
 import type { BuilderLayout, BuilderPanelId, InspectedElement } from "./builderTypes";
 import { readRoleValue, type RoleValue } from "./panelModel";
 import {
+  SCENE_PARTS,
   ownColorText,
   partByLabel,
   partsUsing,
@@ -329,27 +330,65 @@ function InspectorTokens({
   const inheritedOf = useInherited(view, inspected.tokens);
   const picked = partByLabel(inspected.label);
   return (
-    <ul aria-label={`Colors of ${inspected.label}`} className="space-y-2">
-      {inspected.tokens.map((key) => {
-        const target = tokenTarget(key);
-        if (!target) return null;
-        const row: RowProps = {
-          tokenKey: key,
-          view,
-          layout,
-          others: partsUsing(key).filter((part) => part !== picked).length,
-          active: key === activeToken,
-          onActive: onActiveToken,
-        };
-        // Keyed by part too, so a new pick starts each row afresh.
-        const id = `${inspected.label}:${key}`;
-        return target.kind === "shadow" ? (
-          <ShadowRow key={id} {...row} />
-        ) : (
-          <ColorRow key={id} {...row} target={target} inherited={inheritedOf(target)} />
-        );
-      })}
-    </ul>
+    <div className="space-y-3">
+      <NearbyParts inspected={inspected} />
+      <ul aria-label={`Colors of ${inspected.label}`} className="space-y-2">
+        {inspected.tokens.map((key) => {
+          const target = tokenTarget(key);
+          if (!target) return null;
+          const row: RowProps = {
+            tokenKey: key,
+            view,
+            layout,
+            others: partsUsing(key).filter((part) => part !== picked).length,
+            active: key === activeToken,
+            onActive: onActiveToken,
+          };
+          // Keyed by part too, so a new pick starts each row afresh.
+          const id = `${inspected.label}:${key}`;
+          return target.kind === "shadow" ? (
+            <ShadowRow key={id} {...row} />
+          ) : (
+            <ColorRow key={id} {...row} target={target} inherited={inheritedOf(target)} />
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The parts near a tap, as buttons that pick one. A finger covers more
+ * than a menu separator, a scrollbar thumb, a Git lane or an ANSI cell, so
+ * a tap on a coarse pointer lists every part within reach. Nothing shows
+ * for a click, a key or a tap with one part in reach.
+ */
+function NearbyParts({ inspected }: { inspected: InspectedElement }) {
+  const nearby = inspected.nearby ?? [];
+  if (nearby.length < 2) return null;
+  return (
+    <div role="group" aria-label="Parts near your tap" className="space-y-1.5">
+      <p className="text-ui-sm text-text-muted">Parts near your tap. Pick the one you meant.</p>
+      <div className="flex flex-wrap gap-1.5">
+        {nearby.map((label) => {
+          const part = partByLabel(label);
+          if (!part) return null;
+          return (
+            <Button
+              key={label}
+              size="sm"
+              variant="secondary"
+              aria-pressed={label === inspected.label}
+              onClick={() =>
+                store().inspect({ label, tokens: [...SCENE_PARTS[part].tokens], nearby })
+              }
+            >
+              {label}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -361,7 +400,8 @@ function InspectorTokens({
  * and moment.
  *
  * Desktop draws it as a column beside the scene while inspect mode is on.
- * A phone opens it as a sheet once a part is tapped.
+ * A phone opens it as a sheet once a part is tapped. A tap also lists the
+ * other parts within a finger's reach, so small parts are easy to pick.
  */
 export function BuilderInspector({
   layout,

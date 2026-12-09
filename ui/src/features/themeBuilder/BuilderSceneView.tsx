@@ -1,6 +1,7 @@
 import {
   memo,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type FocusEvent,
@@ -33,7 +34,7 @@ import {
   SceneToast,
 } from "./BuilderSceneKit";
 import type { BuilderLayout } from "./builderTypes";
-import { isScenePart, type ScenePartId } from "./sceneTokens";
+import { isScenePart, partsNear, type PartBox, type ScenePartId } from "./sceneTokens";
 
 /**
  * Body text of the sans surface, as `body` in `app/globals.css` sets it.
@@ -150,6 +151,19 @@ function partAt(target: EventTarget | null): ScenePartId | null {
   return id && isScenePart(id) ? id : null;
 }
 
+/** The boxes of every part a scene shows. Parts that take no room are left out. */
+function partBoxes(root: HTMLElement): PartBox[] {
+  const boxes: PartBox[] = [];
+  for (const element of root.querySelectorAll<HTMLElement>("[data-scene-part]")) {
+    const id = element.dataset.scenePart;
+    if (!id || !isScenePart(id)) continue;
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+    if (width === 0 && height === 0) continue;
+    boxes.push({ part: id, left, top, right, bottom });
+  }
+  return boxes;
+}
+
 export interface SceneViewProps {
   /** The theme to draw. Only its compiled variables reach the scene. */
   compiled: CompiledScheme;
@@ -162,8 +176,11 @@ export interface SceneViewProps {
   picked: ScenePartId | null;
   /** The token the inspector is on. */
   token: string | null;
-  /** A click, a tap, or Enter on a part in inspect mode. Null for none. */
-  onPick: (part: ScenePartId | null) => void;
+  /**
+   * A click, a tap, or Enter on a part in inspect mode. Null for none. A
+   * tap on a coarse pointer also passes the parts within a finger's reach.
+   */
+  onPick: (part: ScenePartId | null, nearby?: ScenePartId[]) => void;
   onScroll?: (element: HTMLElement) => void;
   ref?: Ref<HTMLElement>;
   /** Layout only. */
@@ -196,6 +213,8 @@ export function SceneView({
 }: SceneViewProps) {
   const [hovered, setHovered] = useState<ScenePartId | null>(null);
   const [tabStop, setTabStop] = useState<ScenePartId>("page");
+  /** The kind of the last pointer down, so a click knows whether a finger made it. */
+  const pointer = useRef<string | null>(null);
   const state = useMemo<SceneInspectState>(
     () => ({
       inspecting,
@@ -212,11 +231,18 @@ export function SceneView({
     [compiled],
   );
 
-  const onClickCapture = (event: MouseEvent) => {
+  const onClickCapture = (event: MouseEvent<HTMLElement>) => {
     if (!inspecting) return;
     event.preventDefault();
     event.stopPropagation();
-    onPick(partAt(event.target));
+    const part = partAt(event.target);
+    // A finger covers small parts. The inspector then lists every part in reach.
+    const touch = pointer.current === "touch" || pointer.current === "pen";
+    const nearby =
+      touch && part !== null
+        ? partsNear(partBoxes(event.currentTarget), event.clientX, event.clientY)
+        : undefined;
+    onPick(part, nearby);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -267,6 +293,9 @@ export function SceneView({
         tabIndex={0}
         data-scene-root=""
         style={style}
+        onPointerDownCapture={(event: PointerEvent) => {
+          pointer.current = event.pointerType;
+        }}
         onClickCapture={onClickCapture}
         onKeyDown={onKeyDown}
         onFocus={onFocus}

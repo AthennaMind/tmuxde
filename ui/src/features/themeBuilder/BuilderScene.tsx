@@ -116,11 +116,17 @@ export function BuilderScene({
         : (inspected.tokens[0] ?? null)
       : null;
 
-  const pick = (part: ScenePartId | null) =>
+  const pick = (part: ScenePartId | null, nearby?: ScenePartId[]) =>
     onInspect(
       part === null
         ? null
-        : { label: SCENE_PARTS[part].label, tokens: [...SCENE_PARTS[part].tokens] },
+        : {
+            label: SCENE_PARTS[part].label,
+            tokens: [...SCENE_PARTS[part].tokens],
+            ...(nearby && nearby.length > 1
+              ? { nearby: nearby.map((id) => SCENE_PARTS[id].label) }
+              : {}),
+          },
     );
 
   const sync = (from: HTMLElement) => {
