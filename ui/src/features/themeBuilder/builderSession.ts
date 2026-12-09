@@ -26,11 +26,13 @@ import {
   takenThemeIds,
   themeIdFromName,
   uniqueThemeName,
+  type PaletteKeyEdit,
   type ThemeDraft,
 } from "@/features/theming/themeDraft";
 import { parentThemeId, removeTheme, upsertTheme } from "@/features/theming/themeEditing";
 import { THEME_TOKENS } from "@/features/theming/tokenRegistry";
 import type { BuilderTarget } from "./builderTypes";
+import { applyPaletteKeyEdit, followPaletteKeyEdits } from "./paletteEditing";
 
 /**
  * Builder sessions without React or storage: what a target opens, pairs,
@@ -231,6 +233,46 @@ export function renameActive(
   const renamed = renameDraft(draft, name, other ? [...themes, other.theme] : themes);
   const drafts = { ...session.drafts, [session.active]: renamed };
   return { ...session, drafts: session.linked ? linkDrafts(drafts) : drafts };
+}
+
+/**
+ * Rename or delete a palette key on the draft of `scheme`, or on both. A
+ * draft that owns the key changes. A saved one keeps the edit, so saved
+ * themes based on it follow it on save, in the same write.
+ */
+export function editPaletteKey(
+  session: BuilderSession,
+  scheme: ThemeScheme | "both",
+  edit: PaletteKeyEdit,
+): BuilderSession {
+  let drafts = session.drafts;
+  for (const each of scheme === "both" ? SCHEMES : [scheme]) {
+    const draft = drafts[each];
+    if (!draft) continue;
+    const theme = applyPaletteKeyEdit(draft.theme, edit);
+    if (theme === draft.theme) continue;
+    const next: ThemeDraft = { ...draft, theme };
+    if (draft.savedId !== null) next.paletteEdits = [...(draft.paletteEdits ?? []), edit];
+    drafts = { ...drafts, [each]: next };
+  }
+  if (drafts === session.drafts) return session;
+  return { ...session, drafts: session.linked ? linkDrafts(drafts) : drafts };
+}
+
+/**
+ * Saved themes as Save leaves them: themes based on a draft follow its
+ * palette key edits. The same array when no draft has any.
+ */
+export function followDraftEdits(
+  themes: readonly ThemeEntry[],
+  drafts: BuilderDrafts,
+): readonly ThemeEntry[] {
+  let out = themes;
+  for (const draft of draftList(drafts)) {
+    if (draft.savedId === null || !draft.paletteEdits?.length) continue;
+    out = followPaletteKeyEdits(out, draft.savedId, draft.paletteEdits);
+  }
+  return out;
 }
 
 /** The drafts back at their saved state, or at how they opened. */
@@ -517,17 +559,25 @@ export interface SaveItem {
   savedId: string | null;
   /** The stored version the change builds on, see `upsertTheme`. */
   expected?: ThemeEntry;
+  /** Palette key renames and deletes that saved themes based on it follow. */
+  paletteEdits?: readonly PaletteKeyEdit[];
 }
 
-/** One themes mutation that writes every item, so a pair lands in one write. */
+/**
+ * One themes mutation that writes every item, so a pair lands in one
+ * write. Saved themes based on an item follow its palette key edits in
+ * the same write, as the document holds them then.
+ */
 export function saveMutation(
   items: readonly SaveItem[],
 ): (document: ThemesDocument) => ThemesDocument {
   return (document) =>
-    items.reduce(
-      (current, item) => upsertTheme(current, item.entry, item.savedId, item.expected),
-      document,
-    );
+    items.reduce((current, item) => {
+      const next = upsertTheme(current, item.entry, item.savedId, item.expected);
+      if (item.savedId === null || !item.paletteEdits?.length) return next;
+      const themes = followPaletteKeyEdits(next.themes ?? [], item.savedId, item.paletteEdits);
+      return themes === next.themes ? next : { ...next, themes: [...themes] };
+    }, document);
 }
 
 /**

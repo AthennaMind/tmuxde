@@ -14,6 +14,7 @@ import {
   followSavedTheme,
   getStoredDraft,
   savedVersion,
+  type PaletteKeyEdit,
 } from "@/features/theming/themeDraft";
 import {
   selectionAfterDelete,
@@ -33,6 +34,7 @@ import {
   THEME_BUILDER_KEY,
   draftList,
   duplicateSession,
+  editPaletteKey,
   emptySession,
   hasUnsavedWork,
   linkDrafts,
@@ -158,6 +160,11 @@ export interface ThemeBuilderState extends BuilderSession {
    * active one. One history step, coalesced as `edit` does.
    */
   editShared: (change: (theme: ThemeEntry) => ThemeEntry, coalesceKey?: string) => void;
+  /**
+   * Rename or delete a palette key of one draft, or both. Saved themes
+   * based on a draft follow it on save, in the same write. One history step.
+   */
+  editPaletteKey: (scheme: ThemeScheme | "both", edit: PaletteKeyEdit) => void;
   /** Rename the active draft. A new draft's id follows the name. */
   rename: (name: string) => void;
   setActiveScheme: (scheme: ThemeScheme) => void;
@@ -347,6 +354,7 @@ type Actions = Pick<
   | "start"
   | "edit"
   | "editShared"
+  | "editPaletteKey"
   | "rename"
   | "setActiveScheme"
   | "makePair"
@@ -437,6 +445,12 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
     const state = get();
     state.edit(state.linked ? "both" : state.active, change, coalesceKey);
   },
+
+  editPaletteKey: (scheme, edit) =>
+    set((state) => {
+      const next = editPaletteKey(sessionOf(state), scheme, edit);
+      return next.drafts === state.drafts ? state : step(state, next);
+    }),
 
   rename: (name) =>
     set((state) => {
@@ -562,7 +576,13 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
       if (draft.savedId === null) return { entry, savedId: null };
       // The version the user agreed to replace, else the one the draft opened from.
       const expected = options.overwrite ? savedVersion(draft, themes) : draft.origin;
-      return { entry, savedId: draft.savedId, ...(expected ? { expected } : {}) };
+      const edits = draft.paletteEdits;
+      return {
+        entry,
+        savedId: draft.savedId,
+        ...(expected ? { expected } : {}),
+        ...(edits && edits.length > 0 ? { paletteEdits: edits } : {}),
+      };
     });
     set({ busy: "save" });
     let outcome: SaveOutcome = "unchanged";
@@ -580,14 +600,16 @@ export const useThemeBuilderStore = create<ThemeBuilderState>()((set, get) => ({
     for (const draft of list) selectFor(draft.theme);
     set((current) => {
       let drafts: BuilderDrafts = { ...current.drafts };
-      for (const { entry } of items) {
+      for (const { entry, paletteEdits } of items) {
         const draft = drafts[entry.scheme];
         if (!draft) continue;
         // Edits made while the write ran stay, as changes on top of it.
+        const later = draft.paletteEdits?.filter((edit) => !paletteEdits?.includes(edit)) ?? [];
         drafts[entry.scheme] = {
           theme: { ...draft.theme, id: entry.id },
           savedId: entry.id,
           origin: entry,
+          ...(later.length > 0 ? { paletteEdits: later } : {}),
         };
       }
       // A side left unpaired was kept only to be written. It goes now.

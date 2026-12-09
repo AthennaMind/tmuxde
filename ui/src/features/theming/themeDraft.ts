@@ -1,6 +1,7 @@
 import {
   THEME_ID_PATTERN,
   THEME_NAME_MAX_LENGTH,
+  THEME_PALETTE_KEY_PATTERN,
   THEME_TERMINAL_KEYS,
   type ThemeEntry,
   type ThemeMonacoRule,
@@ -35,6 +36,21 @@ const DRAFT_VERSION = 1;
 /** Longest theme id the id pattern allows. */
 const ID_MAX_LENGTH = 48;
 
+/**
+ * A rename or a delete of one of a theme's own palette keys. Saved themes
+ * based on that theme follow it when it is saved, in the same write.
+ */
+export type PaletteKeyEdit =
+  | { kind: "rename"; from: string; to: string }
+  /**
+   * `to` points the uses at another key. `color` writes the color they
+   * showed, as hex. With neither, the uses stay and inherit.
+   */
+  | { kind: "remove"; key: string; to?: string; color?: string };
+
+/** Most palette key edits a draft keeps, as many as undo steps. */
+export const PALETTE_EDITS_MAX = 100;
+
 export interface ThemeDraft {
   /** The theme as edited. Empty strings mean unset. */
   theme: ThemeEntry;
@@ -42,6 +58,11 @@ export interface ThemeDraft {
   savedId: string | null;
   /** The theme as it opened. Changes are measured against it until it is saved. */
   origin: ThemeEntry;
+  /**
+   * Renames and deletes of the saved theme's palette keys since it opened,
+   * oldest first. Saved themes based on it follow them on save.
+   */
+  paletteEdits?: readonly PaletteKeyEdit[];
 }
 
 export interface StoredDraft {
@@ -359,9 +380,17 @@ export function isDraftDirty(draft: ThemeDraft, themes: readonly ThemeEntry[]): 
  */
 export function revertDraft(draft: ThemeDraft, themes: readonly ThemeEntry[]): ThemeDraft {
   const saved = savedVersion(draft, themes);
-  if (!saved) return { ...draft, theme: cleanTheme(draft.origin) };
+  const kept = withoutPaletteEdits(draft);
+  if (!saved) return { ...kept, theme: cleanTheme(draft.origin) };
   const theme = cleanTheme(saved);
-  return { ...draft, theme, origin: theme };
+  return { ...kept, theme, origin: theme };
+}
+
+/** The draft without palette key edits, which only its own changes need. */
+function withoutPaletteEdits(draft: ThemeDraft): ThemeDraft {
+  if (draft.paletteEdits === undefined) return draft;
+  const { paletteEdits: _edits, ...rest } = draft;
+  return rest;
 }
 
 /** The stored version of the theme a draft edits. Undefined for a new or deleted theme. */
@@ -382,11 +411,14 @@ export function savedVersion(
 export function followSavedTheme(draft: ThemeDraft, themes: readonly ThemeEntry[]): ThemeDraft {
   const saved = savedVersion(draft, themes);
   if (!saved || sameTheme(saved, draft.origin)) return draft;
+  // Without changes of its own, no palette key edit is left to save.
   if (sameTheme(draft.theme, draft.origin)) {
     const theme = cleanTheme(saved);
-    return { ...draft, theme, origin: theme };
+    return { ...withoutPaletteEdits(draft), theme, origin: theme };
   }
-  if (sameTheme(draft.theme, saved)) return { ...draft, origin: cleanTheme(saved) };
+  if (sameTheme(draft.theme, saved)) {
+    return { ...withoutPaletteEdits(draft), origin: cleanTheme(saved) };
+  }
   return draft;
 }
 
@@ -512,6 +544,45 @@ function readDraftTheme(value: unknown): ThemeEntry | null {
   return theme;
 }
 
+/** Hex as palette key edits keep a color. */
+const EDIT_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/;
+
+function isPaletteKey(value: unknown): value is string {
+  return typeof value === "string" && THEME_PALETTE_KEY_PATTERN.test(value);
+}
+
+function readPaletteEdit(value: unknown): PaletteKeyEdit | null {
+  if (!isRecord(value)) return null;
+  if (value.kind === "rename") {
+    return isPaletteKey(value.from) && isPaletteKey(value.to)
+      ? { kind: "rename", from: value.from, to: value.to }
+      : null;
+  }
+  if (value.kind !== "remove" || !isPaletteKey(value.key)) return null;
+  const edit: PaletteKeyEdit = { kind: "remove", key: value.key };
+  if (value.to !== undefined) {
+    if (!isPaletteKey(value.to)) return null;
+    edit.to = value.to;
+  }
+  if (value.color !== undefined) {
+    if (typeof value.color !== "string" || !EDIT_COLOR.test(value.color)) return null;
+    edit.color = value.color;
+  }
+  return edit;
+}
+
+/**
+ * Stored palette key edits. A list with one bad entry is dropped whole,
+ * since each edit builds on the one before.
+ */
+function readPaletteEdits(value: unknown): PaletteKeyEdit[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > PALETTE_EDITS_MAX) {
+    return undefined;
+  }
+  const edits = value.map(readPaletteEdit);
+  return edits.every((edit) => edit !== null) ? (edits as PaletteKeyEdit[]) : undefined;
+}
+
 /** The stored text of a draft. */
 export function storedDraftText(draft: ThemeDraft, updatedAt: string, page = PAGE): string {
   return JSON.stringify({
@@ -519,6 +590,9 @@ export function storedDraftText(draft: ThemeDraft, updatedAt: string, page = PAG
     savedId: draft.savedId,
     theme: draft.theme,
     origin: draft.origin,
+    ...(draft.paletteEdits && draft.paletteEdits.length > 0
+      ? { paletteEdits: draft.paletteEdits }
+      : {}),
     updatedAt,
     page,
   });
@@ -544,8 +618,10 @@ export function parseStoredDraft(text: string | null): StoredDraft | null {
         ? data.savedId
         : undefined;
   if (savedId === undefined) return null;
+  // Only a saved theme has themes based on it.
+  const paletteEdits = savedId === null ? undefined : readPaletteEdits(data.paletteEdits);
   return {
-    draft: { theme, savedId, origin },
+    draft: { theme, savedId, origin, ...(paletteEdits ? { paletteEdits } : {}) },
     updatedAt:
       typeof data.updatedAt === "string" && data.updatedAt.length <= 40 ? data.updatedAt : "",
     page: typeof data.page === "string" ? data.page : "",

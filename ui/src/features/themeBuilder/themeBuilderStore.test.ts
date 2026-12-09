@@ -331,6 +331,71 @@ describe("pair wide edits", () => {
   });
 });
 
+describe("palette keys across child themes", () => {
+  const base: ThemeEntry = {
+    id: "base",
+    name: "Base",
+    scheme: "dark",
+    palette: { bg: "#0b1320", brand2: "#3366ff", line: "#333333" },
+    colors: { brand: "$brand2" },
+  };
+  const kid: ThemeEntry = {
+    id: "kid",
+    name: "Kid",
+    scheme: "dark",
+    extends: "base",
+    colors: { "focus.ring": "$brand2/50" },
+  };
+  const grand: ThemeEntry = {
+    id: "grand",
+    name: "Grand",
+    scheme: "dark",
+    extends: "kid",
+    terminal: { blue: "$brand2" },
+  };
+
+  it("renames a key here and in saved themes based on it, in the save's one write", async () => {
+    applyThemesDocument({ themes: [base, kid, grand] });
+    store().open({ kind: "theme", themeId: "base" });
+    store().editPaletteKey("dark", { kind: "rename", from: "brand2", to: "brand" });
+    expect(draft()!.theme.colors).toEqual({ brand: "$brand" });
+    expect(draft()!.paletteEdits).toHaveLength(1);
+    store().undo();
+    expect(draft()!.paletteEdits).toBeUndefined();
+    store().redo();
+
+    await expect(store().save()).resolves.toBe("saved");
+    expect(documents.writes).toHaveLength(1);
+    const written = documents.writes[0]!({ themes: [base, kid, grand] }).themes!;
+    expect(written[0]!.palette).toEqual({ bg: "#0b1320", brand: "#3366ff", line: "#333333" });
+    expect(written[1]!.colors).toEqual({ "focus.ring": "$brand/50" });
+    expect(written[2]!.terminal).toEqual({ blue: "$brand" });
+    // Saved: the edit is done.
+    expect(draft()!.paletteEdits).toBeUndefined();
+  });
+
+  it("deletes a key and points the children's uses as chosen", async () => {
+    applyThemesDocument({ themes: [base, kid, grand] });
+    store().open({ kind: "theme", themeId: "base" });
+    store().editPaletteKey("dark", { kind: "remove", key: "brand2", to: "line" });
+    expect(draft()!.theme.palette).toEqual({ bg: "#0b1320", line: "#333333" });
+    expect(draft()!.theme.colors).toEqual({ brand: "$line" });
+    await expect(store().save()).resolves.toBe("saved");
+    const written = documents.writes[0]!({ themes: [base, kid, grand] }).themes!;
+    expect(written[1]!.colors).toEqual({ "focus.ring": "$line/50" });
+    expect(written[2]!.terminal).toEqual({ blue: "$line" });
+  });
+
+  it("drops the edits on discard, so the children stay", () => {
+    applyThemesDocument({ themes: [base, kid] });
+    store().open({ kind: "theme", themeId: "base" });
+    store().editPaletteKey("dark", { kind: "rename", from: "brand2", to: "brand" });
+    store().discard();
+    expect(draft()!.theme).toEqual(cleanTheme(base));
+    expect(draft()!.paletteEdits).toBeUndefined();
+  });
+});
+
 describe("save", () => {
   it("writes a pair in one write and uses it on this device", async () => {
     applyThemesDocument({ themes: [ocean] });

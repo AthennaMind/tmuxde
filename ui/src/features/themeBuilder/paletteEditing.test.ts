@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { THEME_PALETTE_MAX, type ThemeEntry } from "@/protocol";
 import { maxChroma, parseColor, toHex } from "@/shared/color";
 import {
+  applyPaletteKeyEdit,
+  childNames,
   childPaletteUses,
+  childUsesOf,
   colorTextLike,
+  deleteUsersText,
+  followPaletteKeyEdits,
+  followersText,
   harmonySlots,
   normalizeColorText,
   mapThemeColors,
@@ -12,7 +18,11 @@ import {
   orderedPaletteKeys,
   paletteKeyProblem,
   paletteUses,
+  removalEdit,
   removePaletteKey,
+  renameClashText,
+  renameClashes,
+  renameClashesOf,
   renamePaletteKey,
 } from "./paletteEditing";
 
@@ -215,6 +225,123 @@ describe("child themes", () => {
     // A loop ends the walk.
     const loop: ThemeEntry = { id: "loop", name: "Loop", scheme: "dark", extends: "loop" };
     expect(childPaletteUses([base, loop], "base", "brand2")).toEqual([]);
+  });
+
+  const base: ThemeEntry = {
+    id: "base",
+    name: "Base",
+    scheme: "dark",
+    palette: { brand2: "#ff8800", line: "#333333" },
+  };
+  const kid: ThemeEntry = {
+    id: "kid",
+    name: "Kid",
+    scheme: "dark",
+    extends: "base",
+    colors: { brand: "$brand2/50" },
+    shadows: { float: [{ x: 0, y: 8, blur: 24, spread: 0, color: "$brand2" }] },
+  };
+  const grandkid: ThemeEntry = {
+    id: "grandkid",
+    name: "Grandkid",
+    scheme: "dark",
+    extends: "kid",
+    palette: { sea: "#0000ff" },
+    terminal: { yellow: "$brand2" },
+  };
+  const own: ThemeEntry = {
+    id: "own",
+    name: "Own",
+    scheme: "dark",
+    extends: "base",
+    palette: { brand2: "#00ff00" },
+    colors: { brand: "$brand2" },
+  };
+  const family = [base, kid, grandkid, own];
+
+  it("lets themes based on this one follow a rename at any depth", () => {
+    const after = followPaletteKeyEdits(family, "base", [
+      { kind: "rename", from: "brand2", to: "wave" },
+      { kind: "rename", from: "wave", to: "tide" },
+    ]);
+    expect(after[0]).toBe(base);
+    expect(after[1]!.colors).toEqual({ brand: "$tide/50" });
+    expect(after[1]!.shadows?.float?.[0]?.color).toBe("$tide");
+    expect(after[2]!.terminal).toEqual({ yellow: "$tide" });
+    expect(after[3]).toBe(own);
+    expect(followPaletteKeyEdits(family, "base", [])).toBe(family);
+    expect(followPaletteKeyEdits(family, "base", [{ kind: "rename", from: "x", to: "y" }])).toBe(
+      family,
+    );
+  });
+
+  it("lets them follow a delete as the theme's own values do", () => {
+    const remap = followPaletteKeyEdits(family, "base", [
+      removalEdit("brand2", { kind: "remap", key: "line" }),
+    ]);
+    expect(remap[1]!.colors).toEqual({ brand: "$line/50" });
+    expect(remap[2]!.terminal).toEqual({ yellow: "$line" });
+    const color = parseColor("#ff8800")!;
+    const inline = followPaletteKeyEdits(family, "base", [
+      removalEdit("brand2", { kind: "inline", color }),
+    ]);
+    const owner = removePaletteKey({ ...base, colors: { brand: "$brand2/50" } }, "brand2", {
+      kind: "inline",
+      color,
+    });
+    expect(inline[1]!.colors).toEqual(owner.colors);
+    expect(inline[2]!.terminal).toEqual({ yellow: "#ff8800" });
+    // Keep leaves every use as it was.
+    expect(followPaletteKeyEdits(family, "base", [removalEdit("brand2", { kind: "keep" })])).toBe(
+      family,
+    );
+  });
+
+  it("applies an edit to the owner as rename and delete do", () => {
+    const rename = { kind: "rename", from: "wave", to: "sea" } as const;
+    expect(applyPaletteKeyEdit(theme, rename)).toEqual(renamePaletteKey(theme, "wave", "sea"));
+    const removal = { kind: "remap", key: "accent" } as const;
+    expect(applyPaletteKeyEdit(theme, removalEdit("wave", removal))).toEqual(
+      removePaletteKey(theme, "wave", removal),
+    );
+    expect(removalEdit("wave", { kind: "inline", color: parseColor("#3a7bd580")! })).toEqual({
+      kind: "remove",
+      key: "wave",
+      color: "#3a7bd580",
+    });
+  });
+
+  it("finds children a rename would point at a color of their own", () => {
+    expect(renameClashes(family, "base", "brand2", "sea")).toEqual([
+      { id: "grandkid", name: "Grandkid", uses: 1 },
+    ]);
+    expect(renameClashes(family, "base", "brand2", "wave")).toEqual([]);
+    expect(renameClashesOf(family, ["base", null, "base"], "brand2", "sea")).toHaveLength(1);
+    expect(childUsesOf(family, ["base", null], "brand2").map((use) => use.id)).toEqual([
+      "kid",
+      "grandkid",
+    ]);
+  });
+
+  it("names the themes that change", () => {
+    const use = (name: string) => ({ id: name.toLowerCase(), name, uses: 1 });
+    expect(childNames([use("Kid")])).toBe("Kid");
+    expect(childNames([use("Kid"), use("Teen")])).toBe("Kid and Teen");
+    expect(childNames([use("Kid"), use("Teen"), use("Baby")])).toBe("Kid, Teen and Baby");
+    expect(childNames([use("A"), use("B"), use("C"), use("D")])).toBe("A, B and 2 more");
+    expect(followersText([use("Kid")])).toBe(
+      "Kid is based on this theme and uses it too. A rename or a delete changes that theme too when you save.",
+    );
+    expect(renameClashText([], "sea")).toBeNull();
+    expect(renameClashText([use("Kid")], "sea")).toBe("Kid already has a $sea. Pick another name.");
+    // Grandkid gets $sea from Kid, so "its own" would be wrong.
+    expect(renameClashText([use("Kid"), use("Grandkid")], "sea")).toBe(
+      "Kid and Grandkid already have a $sea. Pick another name.",
+    );
+    expect(deleteUsersText(2, [], "wave")).toBe("2 values use $wave.");
+    expect(deleteUsersText(0, [use("Kid"), use("Teen")], "wave")).toBe(
+      "Nothing in this theme uses $wave. Kid and Teen use it too and follow your choice when you save.",
+    );
   });
 });
 

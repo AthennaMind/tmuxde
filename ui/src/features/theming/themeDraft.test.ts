@@ -295,6 +295,21 @@ describe("clean entries and changes", () => {
     expect(changedElsewhere(edited, [newer])).toBe(false);
   });
 
+  it("drops palette key edits once no change of its own is left", () => {
+    const edits = [{ kind: "rename", from: "wave", to: "sea" }] as const;
+    const draft: ThemeDraft = {
+      theme: { ...deepSea, name: "Deeper" },
+      savedId: "deepSea",
+      origin: deepSea,
+      paletteEdits: edits,
+    };
+    expect(revertDraft(draft, [deepSea]).paletteEdits).toBeUndefined();
+    // Saved elsewhere as this draft is, so nothing is left to save.
+    expect(followSavedTheme(draft, [draft.theme]).paletteEdits).toBeUndefined();
+    // A version saved elsewhere does not touch a draft with changes.
+    expect(followSavedTheme(draft, [{ ...deepSea, name: "Other" }]).paletteEdits).toBe(edits);
+  });
+
   it("knows drafts of the same theme", () => {
     const copy = (parent: string): ThemeDraft => {
       const theme: ThemeEntry = { id: "a", name: "A", scheme: "dark", extends: parent };
@@ -319,6 +334,31 @@ describe("stored drafts", () => {
     const stored = parseStoredDraft(storedDraftText(draft, "2026-12-09T10:00:00.000Z", "page"));
     expect(stored).toEqual({ draft, updatedAt: "2026-12-09T10:00:00.000Z", page: "page" });
     expect(stored && isOwnDraft(stored)).toBe(false);
+  });
+
+  it("keeps palette key edits of a saved theme and drops a list with a bad entry", () => {
+    const edits = [
+      { kind: "rename", from: "wave", to: "sea" },
+      { kind: "remove", key: "sea", to: "accent" },
+      { kind: "remove", key: "bg", color: "#11223380" },
+      { kind: "remove", key: "fg" },
+    ] as const;
+    const edited: ThemeDraft = { ...draft, paletteEdits: edits };
+    expect(parseStoredDraft(storedDraftText(edited, "now", "page"))?.draft).toEqual(edited);
+    const text = JSON.parse(storedDraftText(edited, "now", "page")) as Record<string, unknown>;
+    const bad = [...edits, { kind: "rename", from: "Wave", to: "sea" }];
+    expect(
+      parseStoredDraft(JSON.stringify({ ...text, paletteEdits: bad }))?.draft.paletteEdits,
+    ).toBeUndefined();
+    const badColor = [{ kind: "remove", key: "bg", color: "red" }];
+    expect(
+      parseStoredDraft(JSON.stringify({ ...text, paletteEdits: badColor }))?.draft.paletteEdits,
+    ).toBeUndefined();
+    // A new theme has no themes based on it.
+    expect(
+      parseStoredDraft(JSON.stringify({ ...text, savedId: null }))?.draft.paletteEdits,
+    ).toBeUndefined();
+    expect(JSON.parse(storedDraftText(draft, "now", "page"))).not.toHaveProperty("paletteEdits");
   });
 
   it("refuses text that is not a draft", () => {

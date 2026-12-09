@@ -15,6 +15,7 @@ import {
   parseColorReference,
 } from "@/features/theming/palette";
 import { HUE_SLOTS, resolveRoleValue } from "@/features/theming/roleMap";
+import type { PaletteKeyEdit } from "@/features/theming/themeDraft";
 import { withColor } from "@/features/theming/themeEditing";
 
 /**
@@ -22,6 +23,8 @@ import { withColor } from "@/features/theming/themeEditing";
  * new theme, or the same object when nothing changed. References stay
  * whole: renaming a key rewrites every `$key` and `$key/NN` of the theme,
  * and a delete can point its uses at another key or write their colors.
+ * Saved themes based on the theme follow a rename or a delete the same
+ * way, see `followPaletteKeyEdits`.
  */
 
 /** Text of a color value. Our hex, or our `oklch()` when the old text was one. */
@@ -165,11 +168,39 @@ export interface ChildPaletteUse {
   uses: number;
 }
 
+function ownsKey(theme: ThemeEntry, key: string): boolean {
+  return !!theme.palette && Object.hasOwn(theme.palette, key);
+}
+
+/**
+ * The themes from `theme` up to `themeId`, that one left out, when `theme`
+ * is based on it at any depth and none of them owns `key`. Its references
+ * to `key` then resolve in `themeId`. Null otherwise.
+ */
+function pathToOwner(
+  byId: ReadonlyMap<string, ThemeEntry>,
+  theme: ThemeEntry,
+  themeId: string,
+  key: string,
+): ThemeEntry[] | null {
+  const path: ThemeEntry[] = [];
+  const seen = new Set<string>();
+  let at: ThemeEntry | undefined = theme;
+  while (at && !seen.has(at.id)) {
+    if (at.id === themeId) return path;
+    if (ownsKey(at, key)) return null;
+    seen.add(at.id);
+    path.push(at);
+    at = at.extends === undefined ? undefined : byId.get(at.extends);
+  }
+  return null;
+}
+
 /**
  * Saved themes based on `themeId`, at any depth, whose values refer to its
  * palette key `key`. A theme on the way that sets the key itself takes
  * those references, so they do not count. A rename or a delete of the key
- * here would leave such a child with an unknown palette color.
+ * changes these themes too, see `followPaletteKeyEdits`.
  */
 export function childPaletteUses(
   themes: readonly ThemeEntry[],
@@ -179,24 +210,106 @@ export function childPaletteUses(
   const byId = new Map(themes.map((theme) => [theme.id, theme]));
   const found: ChildPaletteUse[] = [];
   for (const theme of themes) {
-    if (theme.id === themeId) continue;
-    let at: ThemeEntry | undefined = theme;
-    let reaches = false;
-    const seen = new Set<string>();
-    while (at && !seen.has(at.id)) {
-      if (at.id === themeId) {
-        reaches = true;
-        break;
-      }
-      if (at.palette && Object.hasOwn(at.palette, key)) break;
-      seen.add(at.id);
-      at = at.extends === undefined ? undefined : byId.get(at.extends);
-    }
-    if (!reaches) continue;
+    if (theme.id === themeId || !pathToOwner(byId, theme, themeId, key)) continue;
     const uses = paletteUses(theme, key).length;
     if (uses > 0) found.push({ id: theme.id, name: theme.name, uses });
   }
   return found;
+}
+
+/**
+ * Saved themes based on `themeId` that use its key `from` and own `to`,
+ * themselves or through a theme on the way. Renaming `from` to `to` would
+ * point their uses at that other color.
+ */
+export function renameClashes(
+  themes: readonly ThemeEntry[],
+  themeId: string,
+  from: string,
+  to: string,
+): ChildPaletteUse[] {
+  const byId = new Map(themes.map((theme) => [theme.id, theme]));
+  const found: ChildPaletteUse[] = [];
+  for (const theme of themes) {
+    if (theme.id === themeId) continue;
+    const path = pathToOwner(byId, theme, themeId, from);
+    if (!path || !path.some((entry) => ownsKey(entry, to))) continue;
+    const uses = paletteUses(theme, from).length;
+    if (uses > 0) found.push({ id: theme.id, name: theme.name, uses });
+  }
+  return found;
+}
+
+/** What `find` gives for each id that is not null, each theme once. */
+function eachOnce(
+  ids: readonly (string | null)[],
+  find: (id: string) => ChildPaletteUse[],
+): ChildPaletteUse[] {
+  const found = new Map<string, ChildPaletteUse>();
+  for (const id of ids) {
+    if (id === null) continue;
+    for (const use of find(id)) found.set(use.id, use);
+  }
+  return [...found.values()];
+}
+
+/** Saved themes based on any of `ids` that use the key, each once. A linked pair passes both ids. */
+export function childUsesOf(
+  themes: readonly ThemeEntry[],
+  ids: readonly (string | null)[],
+  key: string,
+): ChildPaletteUse[] {
+  return eachOnce(ids, (id) => childPaletteUses(themes, id, key));
+}
+
+/** Saved themes based on any of `ids` that use `from` and own `to`, each once. */
+export function renameClashesOf(
+  themes: readonly ThemeEntry[],
+  ids: readonly (string | null)[],
+  from: string,
+  to: string,
+): ChildPaletteUse[] {
+  return eachOnce(ids, (id) => renameClashes(themes, id, from, to));
+}
+
+/** "Kid", "Kid and Teen", "Kid, Teen and Baby", or "Kid, Teen and 2 more". */
+export function childNames(children: readonly ChildPaletteUse[]): string {
+  const names = children.map((child) => child.name);
+  if (names.length <= 2) return names.join(" and ");
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`;
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
+/** The note that names themes based on this one that a rename or a delete changes too. */
+export function followersText(children: readonly ChildPaletteUse[]): string {
+  const one = children.length === 1;
+  return `${childNames(children)} ${one ? "is" : "are"} based on this theme and ${one ? "uses" : "use"} it too. A rename or a delete changes ${one ? "that theme" : "those themes"} too when you save.`;
+}
+
+/** Why a rename to `to` would change a color of a theme based on this one, or null. */
+export function renameClashText(clashes: readonly ChildPaletteUse[], to: string): string | null {
+  if (clashes.length === 0) return null;
+  // A theme may own the key, or get it from a theme on the way.
+  const have = clashes.length === 1 ? "already has" : "already have";
+  return `${childNames(clashes)} ${have} a $${to}. Pick another name.`;
+}
+
+/**
+ * Who uses a key about to go: "2 values use $wave.", then "Kid uses it
+ * too and follows your choice when you save." for themes based on this one.
+ */
+export function deleteUsersText(
+  uses: number,
+  children: readonly ChildPaletteUse[],
+  key: string,
+): string {
+  const own =
+    uses === 0
+      ? `Nothing in this theme uses $${key}.`
+      : `${uses === 1 ? "One value uses" : `${uses} values use`} $${key}.`;
+  if (children.length === 0) return own;
+  const one = children.length === 1;
+  return `${own} ${childNames(children)} ${one ? "uses" : "use"} it too and ${one ? "follows" : "follow"} your choice when you save.`;
 }
 
 /** Why a key cannot be a new palette key, or null when it can. */
@@ -257,24 +370,80 @@ export type PaletteRemoval =
   /** References become the color they showed, alpha applied. */
   | { kind: "inline"; color: Oklch };
 
+/** Point the uses of `key` as a delete asks. The palette stays. */
+function pointUses(theme: ThemeEntry, key: string, removal: PaletteRemoval): ThemeEntry {
+  if (removal.kind === "remap" && removal.key !== key) return retarget(theme, key, removal.key);
+  if (removal.kind !== "inline") return theme;
+  return mapThemeColors(theme, (value) => {
+    const ref = parseColorReference(value);
+    if (ref?.key !== key) return value;
+    const alpha = removal.color.alpha * ((ref.alpha ?? 100) / 100);
+    return toHex({ ...removal.color, alpha }, alpha < 1);
+  });
+}
+
 /** Delete one of the theme's own palette keys and deal with its uses. */
 export function removePaletteKey(
   theme: ThemeEntry,
   key: string,
   removal: PaletteRemoval = { kind: "keep" },
 ): ThemeEntry {
-  if (!theme.palette || !Object.hasOwn(theme.palette, key)) return theme;
-  let next = withColor(theme, "palette", key, "");
-  if (removal.kind === "remap" && removal.key !== key) next = retarget(next, key, removal.key);
+  if (!ownsKey(theme, key)) return theme;
+  return pointUses(withColor(theme, "palette", key, ""), key, removal);
+}
+
+/** A delete as a draft keeps it, for the themes based on it. */
+export function removalEdit(key: string, removal: PaletteRemoval): PaletteKeyEdit {
+  if (removal.kind === "remap") return { kind: "remove", key, to: removal.key };
   if (removal.kind === "inline") {
-    next = mapThemeColors(next, (value) => {
-      const ref = parseColorReference(value);
-      if (ref?.key !== key) return value;
-      const alpha = removal.color.alpha * ((ref.alpha ?? 100) / 100);
-      return toHex({ ...removal.color, alpha }, alpha < 1);
-    });
+    return { kind: "remove", key, color: toHex(removal.color, removal.color.alpha < 1) };
   }
-  return next;
+  return { kind: "remove", key };
+}
+
+function removalOf(edit: Extract<PaletteKeyEdit, { kind: "remove" }>): PaletteRemoval {
+  if (edit.to !== undefined) return { kind: "remap", key: edit.to };
+  const color = edit.color === undefined ? null : parseColor(edit.color);
+  return color ? { kind: "inline", color } : { kind: "keep" };
+}
+
+/** A rename or a delete on the theme that owns the key. */
+export function applyPaletteKeyEdit(theme: ThemeEntry, edit: PaletteKeyEdit): ThemeEntry {
+  return edit.kind === "rename"
+    ? renamePaletteKey(theme, edit.from, edit.to)
+    : removePaletteKey(theme, edit.key, removalOf(edit));
+}
+
+/**
+ * Saved themes after palette key edits of `themeId`, oldest first. Every
+ * theme based on it, at any depth, points its uses as the owner's own
+ * values did: a rename follows the new name, a delete remaps, writes the
+ * color or leaves them. A theme on the way that owns the key keeps its
+ * uses. The same array when nothing changes.
+ */
+export function followPaletteKeyEdits(
+  themes: readonly ThemeEntry[],
+  themeId: string,
+  edits: readonly PaletteKeyEdit[],
+): readonly ThemeEntry[] {
+  let out = themes;
+  for (const edit of edits) {
+    const key = edit.kind === "rename" ? edit.from : edit.key;
+    const byId = new Map(out.map((theme) => [theme.id, theme]));
+    let next: ThemeEntry[] | null = null;
+    for (const [index, theme] of out.entries()) {
+      if (theme.id === themeId || !pathToOwner(byId, theme, themeId, key)) continue;
+      const followed =
+        edit.kind === "rename"
+          ? retarget(theme, edit.from, edit.to)
+          : pointUses(theme, key, removalOf(edit));
+      if (followed === theme) continue;
+      next ??= [...out];
+      next[index] = followed;
+    }
+    if (next) out = next;
+  }
+  return out;
 }
 
 /**

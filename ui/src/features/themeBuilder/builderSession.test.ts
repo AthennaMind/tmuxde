@@ -5,6 +5,8 @@ import { savedThemeLibrary } from "@/features/theming/themeChoices";
 import { cleanTheme, storedDraftText, type ThemeDraft } from "@/features/theming/themeDraft";
 import {
   duplicateSession,
+  editPaletteKey,
+  followDraftEdits,
   hasUnsavedWork,
   isLinked,
   linkDrafts,
@@ -244,6 +246,55 @@ describe("writes", () => {
     expect(() => mutate({ themes: [{ ...ocean, name: "Changed" }] })).toThrow(/another browser/);
   });
 
+  it("rewrites saved themes based on the saved one in the same write", () => {
+    const base: ThemeEntry = {
+      id: "base",
+      name: "Base",
+      scheme: "dark",
+      palette: { brand2: "#3366ff" },
+    };
+    const kid: ThemeEntry = {
+      id: "kid",
+      name: "Kid",
+      scheme: "dark",
+      extends: "base",
+      colors: { brand: "$brand2/40" },
+    };
+    const grand: ThemeEntry = {
+      id: "grand",
+      name: "Grand",
+      scheme: "dark",
+      extends: "kid",
+      terminal: { blue: "$brand2" },
+    };
+    const own: ThemeEntry = {
+      id: "own",
+      name: "Own",
+      scheme: "dark",
+      extends: "base",
+      palette: { brand2: "#00ff00" },
+      colors: { brand: "$brand2" },
+    };
+    const renamed: ThemeEntry = { ...base, palette: { brand: "#3366ff" } };
+    const mutate = saveMutation([
+      {
+        entry: renamed,
+        savedId: "base",
+        expected: base,
+        paletteEdits: [{ kind: "rename", from: "brand2", to: "brand" }],
+      },
+    ]);
+    const themes = mutate({ themes: [base, kid, grand, own] }).themes!;
+    expect(themes[0]).toEqual(renamed);
+    expect(themes[1]!.colors).toEqual({ brand: "$brand/40" });
+    expect(themes[2]!.terminal).toEqual({ blue: "$brand" });
+    // A theme that owns the key keeps its uses.
+    expect(themes[3]).toBe(own);
+    // The children follow as the document holds them at write time.
+    const later = mutate({ themes: [base, { ...kid, colors: { text: "$brand2" } }] }).themes!;
+    expect(later[1]!.colors).toEqual({ text: "$brand" });
+  });
+
   it("deletes a theme and drops every pair that names it in the same write", () => {
     const next = removeMutation("duskDark")({ themes: [pairDark, pairLight] });
     expect(next.themes).toEqual([{ id: "duskLight", name: "Dusk Light", scheme: "light" }]);
@@ -265,6 +316,45 @@ describe("session changes", () => {
     expect(copy.drafts.light?.theme).toMatchObject({ id: "duskLightCopy", pair: "duskDarkCopy" });
     expect(copy.drafts.dark?.savedId).toBeNull();
     expect(copy.linked).toBe(true);
+  });
+
+  it("renames a palette key on both sides of a pair and keeps the edit on saved sides", () => {
+    const dark: ThemeEntry = { ...pairDark, palette: { wave: "#3a7bd5" } };
+    const light: ThemeEntry = { ...pairLight, palette: { wave: "#2050a0" } };
+    const session = openSession({ kind: "theme", themeId: "duskDark" }, context([dark, light]));
+    const edit = { kind: "rename", from: "wave", to: "sea" } as const;
+    const next = editPaletteKey(session, "both", edit);
+    expect(next.drafts.dark?.theme.palette).toEqual({ sea: "#3a7bd5" });
+    expect(next.drafts.light?.theme.palette).toEqual({ sea: "#2050a0" });
+    expect(next.drafts.dark?.paletteEdits).toEqual([edit]);
+    expect(next.drafts.light?.paletteEdits).toEqual([edit]);
+    expect(next.linked).toBe(true);
+    // Nothing owns the key any more, so a second rename changes nothing.
+    expect(editPaletteKey(next, "dark", edit)).toBe(next);
+    // A new theme has no themes based on it, so it keeps no edit.
+    const fresh = startSession({ ...dark, id: "x", name: "Sea" }, []);
+    expect(editPaletteKey(fresh, "dark", edit).drafts.dark?.paletteEdits).toBeUndefined();
+  });
+
+  it("shows saved themes as Save leaves them, edits of each draft applied", () => {
+    const base: ThemeEntry = { ...ocean, palette: { wave: "#3a7bd5" } };
+    const kid: ThemeEntry = {
+      id: "kid",
+      name: "Kid",
+      scheme: "dark",
+      extends: "ocean",
+      colors: { brand: "$wave" },
+    };
+    const draft: ThemeDraft = {
+      ...saved(base),
+      paletteEdits: [
+        { kind: "rename", from: "wave", to: "sea" },
+        { kind: "rename", from: "sea", to: "tide" },
+      ],
+    };
+    const themes = [base, kid];
+    expect(followDraftEdits(themes, { dark: draft })[1]!.colors).toEqual({ brand: "$tide" });
+    expect(followDraftEdits(themes, { dark: saved(base) })).toBe(themes);
   });
 
   it("starts from a start point and reverts to the opened session", () => {
@@ -289,6 +379,15 @@ describe("stored session", () => {
     );
     const parsed = parseStoredSession(storedSessionText(session, "2026-12-09T10:00:00.000Z"));
     expect(parsed).toEqual({ ...session, updatedAt: "2026-12-09T10:00:00.000Z" });
+    // Palette key edits come back too, so Save after a reload still changes the children.
+    const edited = editPaletteKey(
+      openSession({ kind: "theme", themeId: "ocean" }, context([ocean])),
+      "dark",
+      { kind: "remove", key: "accent", to: "text" },
+    );
+    expect(parseStoredSession(storedSessionText(edited, ""))?.drafts.dark?.paletteEdits).toEqual([
+      { kind: "remove", key: "accent", to: "text" },
+    ]);
   });
 
   it("drops what does not parse and drafts in the wrong slot", () => {
