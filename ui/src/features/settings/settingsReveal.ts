@@ -1,5 +1,6 @@
+import { scrollWithin } from "@/shared/scrollWithin";
 import { SETTINGS, type SettingKey, type SettingSection } from "./settingsSchema";
-import { showSettingsTab, type SettingsTabId } from "./settingsViewStore";
+import { closeThemeBuilderView, showSettingsTab, type SettingsTabId } from "./settingsViewStore";
 
 /**
  * Scroll to a settings section or a setting's row from elsewhere, such as
@@ -8,7 +9,9 @@ import { showSettingsTab, type SettingsTabId } from "./settingsViewStore";
  * Sections and rows carry a data attribute rather than an id: a phone can
  * hold two settings pages at once, one of them hidden. A row's target is
  * its setting key. Each target belongs to a Settings tab, and only the open
- * tab is mounted, so the reveal switches to that tab first.
+ * tab is mounted, so the reveal switches to that tab first. On a phone it
+ * also leaves the theme builder view, which covers the page. The builder
+ * keeps its drafts.
  */
 
 export const SECTION_ATTRIBUTE = "data-settings-section";
@@ -71,6 +74,9 @@ export const REVEAL_ROW_KEYS = [
   "terminal.boldIsBright",
 ] as const satisfies readonly SettingKey[];
 
+/** A setting whose row a reveal can land on. */
+export type RevealRowKey = (typeof REVEAL_ROW_KEYS)[number];
+
 const ROW_KEYS = new Set<string>(REVEAL_ROW_KEYS);
 
 /** The tab that holds a section or a row, or undefined for a target not listed. */
@@ -82,7 +88,7 @@ export function settingsSectionTab(section: string): SettingsTabId | undefined {
 
 /** One setting a search can list. Running it reveals the row. */
 export interface SettingSearchEntry {
-  key: SettingKey;
+  key: RevealRowKey;
   /** The row's name, as Settings shows it. */
   label: string;
   description: string;
@@ -99,7 +105,7 @@ export function settingSearchEntries(): SettingSearchEntry[] {
 }
 
 /** Show the row of one setting: its tab, then the row, focused. */
-export function revealSetting(key: (typeof REVEAL_ROW_KEYS)[number]): void {
+export function revealSetting(key: RevealRowKey): void {
   revealSettingsSection(key);
 }
 
@@ -120,6 +126,7 @@ let pending = 0;
 export function revealSettingsSection(section: string): void {
   const tab = settingsSectionTab(section);
   if (tab) showSettingsTab(tab);
+  closeThemeBuilderView();
   const reveal = ++pending;
   const deadline = performance.now() + REVEAL_WAIT_MS;
   const look = () => {
@@ -130,7 +137,9 @@ export function revealSettingsSection(section: string): void {
       if (performance.now() < deadline) requestAnimationFrame(look);
       return;
     }
-    target.scrollIntoView({ block: "start" });
+    // Only the page's own scroller moves. On a phone the page sits in a
+    // host that clips, which scrollIntoView would move too.
+    scrollWithin(target, "start");
     target.focus({ preventScroll: true });
   };
   requestAnimationFrame(() => requestAnimationFrame(look));

@@ -24,10 +24,33 @@ function runFrames(count: number): void {
   }
 }
 
+/** A box with a computed overflow and a top edge, for scrollWithin. */
+function box(overflowY: string, top: number, parentElement: unknown = null) {
+  return {
+    overflowY,
+    scrollMarginTop: "0px",
+    scrollTop: 0,
+    clientHeight: 600,
+    parentElement,
+    scrollIntoView: vi.fn(),
+    scrollTo: vi.fn(),
+    getBoundingClientRect: () => ({ top }),
+  };
+}
+
+/**
+ * The phone's layout: a host that clips, the page that scrolls, then the
+ * section with the scroll margin a row has.
+ */
+let host = box("hidden", 0);
+let page = box("auto", 0, host);
+
 function section(visible = true) {
   return {
+    ...box("visible", 900, page),
+    scrollMarginTop: "24px",
+    offsetHeight: 40,
     getClientRects: () => (visible ? [{}] : []),
-    scrollIntoView: vi.fn(),
     focus: vi.fn(),
   };
 }
@@ -38,7 +61,10 @@ beforeEach(() => {
   frames = [];
   now = 0;
   found = [];
+  host = box("hidden", 0);
+  page = box("auto", 0, host);
   vi.stubGlobal("localStorage", undefined);
+  vi.stubGlobal("getComputedStyle", (element: ReturnType<typeof box>) => element);
   vi.stubGlobal("requestAnimationFrame", (frame: () => void) => frames.push(frame));
   vi.stubGlobal("performance", { now: () => now });
   vi.stubGlobal("document", { querySelectorAll: () => found });
@@ -61,10 +87,28 @@ describe("revealSettingsSection", () => {
     const shown = section();
     found = [hidden, shown];
     runFrames(1);
-    expect(shown.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    // The page scrolls the section to its top, less its scroll margin.
+    expect(page.scrollTo).toHaveBeenCalledWith({ top: 876, behavior: "auto" });
     expect(shown.focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(hidden.focus).not.toHaveBeenCalled();
     expect(frames).toEqual([]);
+  });
+
+  it("scrolls only the page, never the phone's host that clips", () => {
+    revealSettingsSection(KEYBOARD_SHORTCUTS_SECTION);
+    const target = section();
+    found = [target];
+    runFrames(2);
+    expect(page.scrollTo).toHaveBeenCalledTimes(1);
+    expect(host.scrollTo).not.toHaveBeenCalled();
+    expect(host.scrollIntoView).not.toHaveBeenCalled();
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("leaves the phone's builder view, which covers the page", () => {
+    useSettingsViewStore.setState({ builder: true });
+    revealSettingsSection(THEMING_SECTION);
+    expect(useSettingsViewStore.getState()).toMatchObject({ tab: "theming", builder: false });
   });
 
   it("gives up after a few seconds", () => {

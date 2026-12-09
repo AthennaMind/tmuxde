@@ -3,6 +3,7 @@
  * `scrollIntoView` moves every ancestor, a box that clips with
  * `overflow: hidden` too, and such a box cannot be scrolled back by touch
  * or wheel. `block` puts the target at the top or the middle of the box.
+ * At the top it keeps the target's scroll margin, as `scrollIntoView` does.
  */
 export function scrollWithin(
   target: HTMLElement,
@@ -14,6 +15,9 @@ export function scrollWithin(
   if (!box) return;
   const offset =
     target.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-  const room = block === "center" ? (box.clientHeight - target.offsetHeight) / 2 : 0;
+  const room =
+    block === "center"
+      ? (box.clientHeight - target.offsetHeight) / 2
+      : Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
   box.scrollTo({ top: Math.max(0, offset - room), behavior });
 }

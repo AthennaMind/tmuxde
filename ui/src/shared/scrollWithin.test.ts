@@ -46,4 +46,24 @@ describe("scrollWithin", () => {
     expect(column.scrollTo).toHaveBeenLastCalledWith({ top: 470, behavior: "smooth" });
     expect(host.scrollTo).not.toHaveBeenCalled();
   });
+
+  it("keeps the target's scroll margin at the top, as scrollIntoView does", () => {
+    vi.stubGlobal("getComputedStyle", (element: { overflowY?: string; margin?: string }) => ({
+      overflowY: element.overflowY,
+      scrollMarginTop: element.margin,
+    }));
+    const page = box("auto", 0, null);
+    const target = {
+      parentElement: page,
+      margin: "24px",
+      offsetHeight: 40,
+      getBoundingClientRect: () => ({ top: 500 }),
+    } as unknown as HTMLElement;
+
+    scrollWithin(target, "start");
+    expect(page.scrollTo).toHaveBeenCalledWith({ top: 476, behavior: "auto" });
+    // Centered, the margin plays no part.
+    scrollWithin(target, "center");
+    expect(page.scrollTo).toHaveBeenLastCalledWith({ top: 320, behavior: "auto" });
+  });
 });
