@@ -17,7 +17,7 @@ The palette commands are `theme.selectColorTheme`, `theme.customize`, `theme.new
 
 While you type, the command palette also lists **Settings** entries. They cover every row this page describes under [Text](#text), [UI scale and density](#ui-scale-and-density) and [Editor and terminal settings](#editor-and-terminal-settings). Each word you type must match the row's name, its section, its key, such as `editor.minimap`, or one word of its description. Letters spread over a whole sentence do not match.
 
-An entry opens Settings on the row's tab, scrolls to the row and focuses it. On a phone it first leaves the theme builder view. The builder keeps its drafts.
+An entry opens Settings on the row's tab, scrolls to the row and focuses it. The row shows a tint for about 1.5 seconds, which then fades, or under reduced motion ends without a fade. On a phone it first leaves the theme builder view. The builder keeps its drafts.
 
 Typing "open settings" finds the **Settings** command, and "open theming settings" finds **Theming settings**.
 
