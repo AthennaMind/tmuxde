@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { ThemeEntry } from "@/protocol";
+import { applyFontZoom } from "@/features/terminal/fontZoom";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
 import {
   applyThemesDocument,
@@ -471,6 +472,23 @@ describe("settings bridge, theme fonts", () => {
     followThemeSetting("terminal.fontSize");
     expect(useTerminalStore.getState().fontSize).toBe(16);
     expect(getThemeSettingSources()["terminal.fontSize"]).toBe("theme");
+  });
+
+  it("resets a zoomed terminal to the theme's size, not to a pinned default", () => {
+    withThemes(roomy);
+    const document = { "appearance.darkTheme": "roomy" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    applyFontZoom("terminal", 1);
+    expect(useTerminalStore.getState().fontSize).toBe(17);
+    expect(readDeviceSettings()).toEqual({ "terminal.fontSize": 17 });
+    // Ctrl+0 and Reset text size.
+    applyFontZoom("terminal", 0);
+    expect(useTerminalStore.getState().fontSize).toBe(16);
+    expect(readDeviceSettings()).toEqual({});
+    expect(getThemeSettingSources()["terminal.fontSize"]).toBe("theme");
+    // Another theme's size applies, since nothing is pinned.
+    setThemeSelection({ darkTheme: "tmuxdeDark" });
+    expect(useTerminalStore.getState().fontSize).not.toBe(16);
   });
 
   it("makes a size picked here custom", () => {

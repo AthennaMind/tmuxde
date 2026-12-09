@@ -624,3 +624,22 @@ export function stopSettingsBridge(): void {
   applying = false;
   publishSources(THEME_SOURCES);
 }
+
+/*
+ * Dev only. A hot update runs this module again as a new copy, while the
+ * old copy keeps its store subscriptions. Its own `applying` flag never
+ * sees the new copy apply a theme, so it wrote theme values back as picks.
+ * Vite runs `dispose` only for the module that accepts the update, so the
+ * old copy hands its stop over in `hot.data`. The new copy stops it, and
+ * starts itself when the old one ran.
+ */
+if (import.meta.hot) {
+  const data = import.meta.hot.data as { stopBridge?: () => boolean };
+  const stopOld = data.stopBridge;
+  data.stopBridge = () => {
+    const running = stops.length > 0;
+    stopSettingsBridge();
+    return running;
+  };
+  if (stopOld?.()) startSettingsBridge();
+}

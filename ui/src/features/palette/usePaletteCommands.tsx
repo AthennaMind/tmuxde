@@ -93,11 +93,8 @@ import { usePaneStore } from "@/features/panes/paneStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
-import {
-  clampFontSize,
-  getDefaultFontSize,
-  useTerminalStore,
-} from "@/features/terminal/terminalStore";
+import { resetTerminalFontSize } from "@/features/terminal/fontZoom";
+import { clampFontSize, useTerminalStore } from "@/features/terminal/terminalStore";
 import { useUiStore, type SidebarView } from "@/features/workspace/uiStore";
 import type { PaletteItem } from "./PalettePrimitives";
 import { usePalette } from "./paletteContext";
@@ -1048,7 +1045,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       icon: <ZoomOut />,
       shortcut: hint("terminal.zoomReset"),
       run: () => {
-        useTerminalStore.getState().setFontSize(getDefaultFontSize());
+        resetTerminalFontSize();
         finish("terminal");
       },
     },
