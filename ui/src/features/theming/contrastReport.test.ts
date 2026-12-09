@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThemeEntry } from "@/protocol";
-import { parseColor } from "@/shared/color";
+import { contrastRatio, parseColor } from "@/shared/color";
 import { TMUXDE_DARK_ID, TMUXDE_LIGHT_ID } from "./builtinThemes";
 import { compileScheme, createThemeLibrary } from "./compileTheme";
 import { contrastReport, formatRatio, pairRatio } from "./contrastReport";
@@ -55,6 +55,40 @@ describe("contrast report", () => {
     expect(report.rows[0]?.pass).toBe(true);
     expect(report.rows[0]?.ratio).toBeCloseTo(21, 4);
     expect(formatRatio(report.rows[0]!.ratio)).toBe("21.00:1");
+  });
+});
+
+describe("translucent colors", () => {
+  const page = parseColor("#101010")!;
+  const white = parseColor("#ffffff")!;
+
+  it("measures a faint foreground as it shows over its background", () => {
+    const faint = { ...white, alpha: 0.2 };
+    const pairs = [{ foreground: "text.faint", background: "surface.base", minimum: 3 }];
+    const report = contrastReport({ "text.faint": faint, "surface.base": page }, pairs);
+    // Alpha alone would read 18:1. Painted at 20% over the page it is far less.
+    expect(report.rows[0]!.ratio).toBeLessThan(3);
+    expect(report.rows[0]!.pass).toBe(false);
+    expect(report.failing).toBe(1);
+  });
+
+  it("puts a translucent background over the page first", () => {
+    const tint = { ...parseColor("#ff0000")!, alpha: 0.1 };
+    const colors = { text: white, "surface.base": page, "signal.failed.surface": tint };
+    const shown = pairRatio(colors, "text", "signal.failed.surface")!;
+    const opaqueTint = pairRatio(
+      { ...colors, "signal.failed.surface": { ...tint, alpha: 1 } },
+      "text",
+      "signal.failed.surface",
+    )!;
+    // A light tint over a dark page stays dark, so white reads far better than on solid red.
+    expect(shown).toBeGreaterThan(opaqueTint);
+    expect(shown).toBeGreaterThan(12);
+  });
+
+  it("measures opaque colors as before", () => {
+    const colors = { text: white, "surface.base": page };
+    expect(pairRatio(colors, "text", "surface.base")).toBeCloseTo(contrastRatio(white, page), 6);
   });
 });
 
