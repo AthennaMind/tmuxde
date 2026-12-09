@@ -195,40 +195,46 @@ export function UpdatesSection() {
           const item = state.job?.items.find((entry) => entry.component.id === component.id);
           return (
             <div key={component.id} className="flex items-center gap-3 px-4 py-3">
-              <input
-                type="checkbox"
-                aria-label={`Select ${component.name}`}
-                className="size-4 accent-brand"
-                checked={selected.includes(component.id)}
-                disabled={!component.eligible || active || busy}
-                onChange={(event) =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selected, component.id]
-                      : selected.filter((id) => id !== component.id),
-                  )
-                }
-              />
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate font-chrome text-ui-md font-medium">{component.name}</p>
-                <p className="text-ui-sm text-text-muted">
-                  {component.version || "Version unknown"}
-                  {component.eligible && ` → ${component.available}`}
-                  {component.os && ` · ${component.os} ${component.arch}`}
-                </p>
-                <p className="text-ui-sm text-text-muted">
-                  {component.reason ||
-                    (component.eligible
-                      ? `${(component.size / 1048576).toFixed(1)} MB download`
-                      : "Check for updates to see available version")}
-                </p>
-                {item && (
-                  <p className="text-ui-sm">
-                    {phaseLabels[item.result.phase]}
-                    {item.result.message && `: ${item.result.message}`}
-                  </p>
-                )}
-              </div>
+              {/* The whole name block is the target, so a finger need not hit 16px. */}
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 has-disabled:cursor-default pointer-coarse:min-h-touch">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${component.name}`}
+                  className="size-4 shrink-0 accent-brand"
+                  checked={selected.includes(component.id)}
+                  disabled={!component.eligible || active || busy}
+                  onChange={(event) =>
+                    setSelected(
+                      event.target.checked
+                        ? [...selected, component.id]
+                        : selected.filter((id) => id !== component.id),
+                    )
+                  }
+                />
+                {/* Phrasing content only inside a label, so spans, not p. */}
+                <span className="block min-w-0 flex-1 space-y-1">
+                  <span className="block truncate font-chrome text-ui-md font-medium">
+                    {component.name}
+                  </span>
+                  <span className="block text-ui-sm text-text-muted">
+                    {component.version || "Version unknown"}
+                    {component.eligible && ` → ${component.available}`}
+                    {component.os && ` · ${component.os} ${component.arch}`}
+                  </span>
+                  <span className="block text-ui-sm text-text-muted">
+                    {component.reason ||
+                      (component.eligible
+                        ? `${(component.size / 1048576).toFixed(1)} MB download`
+                        : "Check for updates to see available version")}
+                  </span>
+                  {item && (
+                    <span className="block text-ui-sm">
+                      {phaseLabels[item.result.phase]}
+                      {item.result.message && `: ${item.result.message}`}
+                    </span>
+                  )}
+                </span>
+              </label>
               {component.eligible && (
                 <Button
                   size="sm"
