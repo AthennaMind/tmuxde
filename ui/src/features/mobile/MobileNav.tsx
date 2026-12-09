@@ -40,7 +40,7 @@ export function MobileNav({ activeTab, onTabChange, className }: MobileNavProps)
               aria-current={active ? "page" : undefined}
               className={cx(
                 "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-1 py-1 text-ui-xs landscape:min-h-touch landscape:flex-row landscape:gap-2",
-                "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                "focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
                 "motion-safe:transition-[background-color,color] motion-safe:duration-150",
                 active
                   ? "bg-brand-subtle font-semibold text-brand"

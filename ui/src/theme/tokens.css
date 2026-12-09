@@ -410,8 +410,13 @@
   --default-border-width: var(--ui-border-width, 1px);
 
   /* Focus outline. `outline-focus` is the width of every focus outline the
-     kit draws. The base rule in app/globals.css reads the same variable. */
+     kit draws. The base rule in app/globals.css reads the same variable.
+     Rows that draw focus as a ring use `ring-focus` at the same width, or
+     `ring-focus-thin` at half of it and never under 1px. So the default
+     focus width of 2px keeps the old 2px and 1px rings. */
   --outline-width-focus: var(--ui-focus-width, 2px);
+  --ring-width-focus: var(--ui-focus-width, 2px);
+  --ring-width-focus-thin: max(1px, calc(var(--ui-focus-width, 2px) / 2));
 
   /* Elevation. A theme's shadows replace the values in Layer 1. */
   --shadow-ambient: var(--shadow-ambient);

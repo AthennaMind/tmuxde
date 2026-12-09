@@ -124,6 +124,9 @@ describe("tokens.css and the engine", () => {
       "--radius: 0.625rem;",
       `--default-border-width: var(${LAYOUT_VARS.borderWidth}, 1px)`,
       `--outline-width-focus: var(${LAYOUT_VARS.focusWidth}, 2px)`,
+      `--ring-width-focus: var(${LAYOUT_VARS.focusWidth}, 2px)`,
+      // Half the focus width, so the default keeps the old 1px rings.
+      `--ring-width-focus-thin: max(1px, calc(var(${LAYOUT_VARS.focusWidth}, 2px) / 2))`,
       `--text-ui-md: calc(0.8125rem * var(${LAYOUT_VARS.uiScale}, 1))`,
       `--font-sans: var(${fontVars("sans").family},`,
       `--font-mono: var(${fontVars("code").family},`,

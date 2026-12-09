@@ -205,7 +205,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
                 // 80px. Two sessions called `tmuxde-web-1` and `tmuxde-web-2`
                 // are otherwise the same tab twice.
                 title={entry.label}
-                className="group flex h-touch shrink-0 items-center rounded-control disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring"
+                className="group flex h-touch shrink-0 items-center rounded-control disabled:opacity-50 focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
                 disabled={!connected}
                 onClick={() => selectStripEntry(entry.key)}
                 {...(strip.kind === "window" ? longPress(entry.key) : {})}
@@ -253,7 +253,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
 
       {showStrip && strip.kind === "window" && (
         <button
-          className="flex size-touch shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-hover transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring"
+          className="flex size-touch shrink-0 items-center justify-center rounded-control text-text-muted hover:bg-surface-hover transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
           onClick={handleCreateWindow}
           disabled={!connected}
           aria-label="Create window"
@@ -266,7 +266,7 @@ export function WindowTabs({ className }: WindowTabsProps) {
       {/* Pane indicator. Phones open the pane sheet. Desktop has the panes
           in the sidebar session tree. */}
       <button
-        className="flex h-touch shrink-0 items-center gap-1 rounded-control px-2 font-chrome text-ui-sm text-text-muted hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring"
+        className="flex h-touch shrink-0 items-center gap-1 rounded-control px-2 font-chrome text-ui-sm text-text-muted hover:bg-surface-hover transition-colors focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
         onClick={() =>
           isMobileViewport()
             ? setPaneListOpen(true)

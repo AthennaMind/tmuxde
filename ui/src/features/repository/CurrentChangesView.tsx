@@ -158,7 +158,7 @@ export function CurrentChangesView({
     debounceMs: 1_000,
   });
   const button = cx(
-    "flex shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring",
+    "flex shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
     touch ? "h-11 w-11" : "h-8 w-8",
   );
   return (

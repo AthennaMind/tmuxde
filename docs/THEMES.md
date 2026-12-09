@@ -385,7 +385,7 @@ Your own terminal font, terminal font size and weights in Settings > Theming > T
 | `density` | `compact`, `default`, `comfortable` | Height of rows, controls and header bars. Compact 24, 28 and 40px. Default 28, 32 and 44px. Comfortable 32, 36 and 48px |
 | `radius` | 0 to 2, default 1 | Scales the radius of rows, controls and panels. 0 is square. 1 is 6px on controls and 8px on panels. 1.6 is round |
 | `borderWidth` | 1 or 2, default 1 | Width of lines and borders, in px |
-| `focusWidth` | 1 to 4, default 2 | Width of the keyboard focus outline, in whole px |
+| `focusWidth` | 1 to 4, default 2 | Width of the keyboard focus outline, in whole px. Thin focus rings in dense rows take half of it, at least 1px |
 | `uiScale` | 0.85 to 1.3, default 1 | Size of interface text |
 
 Compact density applies only with a mouse or trackpad. Touch targets stay 44px in every density. Under any UI scale, fields on a phone keep 16px text, so iOS does not zoom into them. The terminal and the code editor keep their own font sizes.

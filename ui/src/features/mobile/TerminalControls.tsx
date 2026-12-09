@@ -58,7 +58,7 @@ interface TerminalControlsProps {
 const tileBase =
   "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-control border px-1 " +
   "py-2 font-chrome text-ui-sm font-medium active:bg-surface-hover disabled:opacity-40 " +
-  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring";
+  "focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring";
 
 export function TerminalControls({
   open,

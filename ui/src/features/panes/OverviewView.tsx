@@ -297,7 +297,7 @@ function PaneCard({ view, onOpen }: { view: OverviewPane; onOpen: () => void }) 
       title={name}
       onClick={onOpen}
       disabled={!machine.connected}
-      className="group block w-full min-w-0 rounded-panel text-start disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
+      className="group block w-full min-w-0 rounded-panel text-start disabled:cursor-wait focus-visible:outline-focus focus-visible:outline-offset-4 focus-visible:outline-focus-ring"
     >
       <div className="rounded-panel">
         <LivePreview

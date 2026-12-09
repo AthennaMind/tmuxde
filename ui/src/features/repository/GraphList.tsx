@@ -101,7 +101,7 @@ const GraphRowItem = memo(function GraphRowItem({
         onFocus={() => onFocus(commit.hash)}
         onClick={() => onOpen(commit)}
         className={cx(
-          "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-ui-md outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-focus-ring",
+          "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-ui-md outline-none focus-visible:ring-focus-thin focus-visible:ring-inset focus-visible:ring-focus-ring",
           // A bar marks the open commit. The fill alone is too faint.
           selected
             ? "border-brand bg-surface-hover text-text-strong"

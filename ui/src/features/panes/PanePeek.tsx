@@ -152,7 +152,7 @@ export function PanePeek({
           tabIndex={0}
           aria-label={`Terminal preview of pane ${peek?.pane.index ?? ""}`}
           aria-busy={supported && connected && !frame}
-          className="relative w-full overflow-hidden bg-surface-base focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+          className="relative w-full overflow-hidden bg-surface-base focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
           style={{
             aspectRatio: aspect,
             maxHeight: "min(65dvh, calc(var(--available-height) - 3.5rem))",

@@ -30,7 +30,7 @@ export function MarkdownCodeBlock({ language, source }: { language?: string; sou
             });
           }}
           aria-label={copied ? "Copied code" : "Copy code"}
-          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring pointer-coarse:h-10"
+          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring pointer-coarse:h-10"
         >
           {copied ? (
             <Check className="h-3.5 w-3.5" aria-hidden="true" />

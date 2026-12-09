@@ -173,7 +173,7 @@ export function TreeRow({
       className={cx(
         "group/row relative flex items-center gap-0.5 rounded-control pe-0.5 text-ui-md",
         row.description ? "min-h-11 py-1" : "h-row",
-        "has-[[data-tree-row]:focus-visible]:ring-2 has-[[data-tree-row]:focus-visible]:ring-focus-ring",
+        "has-[[data-tree-row]:focus-visible]:ring-focus has-[[data-tree-row]:focus-visible]:ring-focus-ring",
         row.selected || row.selection ? "bg-surface-hover" : "hover:bg-surface-hover/50",
         row.muted && !row.selected
           ? "text-text-muted"
@@ -467,7 +467,7 @@ function RenameInput({
         }
       }}
       onBlur={() => finish(value)}
-      className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 text-ui-md outline-none focus-visible:ring-1 focus-visible:ring-focus-ring"
+      className="h-6 min-w-0 flex-1 rounded border border-line bg-surface-base px-1.5 text-ui-md outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
     />
   );
 }

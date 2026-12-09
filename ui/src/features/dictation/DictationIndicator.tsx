@@ -75,7 +75,7 @@ export function DictationIndicator() {
             onPointerDown={(event) => event.preventDefault()}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void stopDictation()}
-            className="h-8 rounded-full bg-signal-failed px-3 text-xs font-medium text-text-inverse hover:bg-signal-failed/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring"
+            className="h-8 rounded-full bg-signal-failed px-3 text-xs font-medium text-text-inverse hover:bg-signal-failed/90 focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
           >
             Stop
           </button>
@@ -87,7 +87,7 @@ export function DictationIndicator() {
           onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
           onClick={cancelDictation}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
         >
           <X aria-hidden className="h-4 w-4" />
         </button>

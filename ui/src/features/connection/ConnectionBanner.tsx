@@ -66,7 +66,7 @@ function BannerButton({ onClick, children }: { onClick: () => void; children: Re
     <button
       type="button"
       onClick={onClick}
-      className="group flex min-h-11 shrink-0 items-center rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-current"
+      className="group flex min-h-11 shrink-0 items-center rounded focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-current"
     >
       <span className="rounded bg-text/10 px-2 py-1 text-ui-xs transition-colors group-hover:bg-text/20">
         {children}

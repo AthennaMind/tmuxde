@@ -324,7 +324,7 @@ function Tab({
         title={title ?? label}
         onClick={onSelect}
         className={cx(
-          "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
+          "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-focus-ring",
           onClose ? "ps-3 pe-1" : "px-3",
         )}
       >
@@ -341,7 +341,7 @@ function Tab({
           title="Close"
           onClick={onClose}
           className={cx(
-            "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+            "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-focus-ring",
             !active && "opacity-0 group-hover:opacity-100",
           )}
         >

@@ -622,7 +622,7 @@ export function PaneGrid({
               onKeyDown={(event) => onKeyDown(event, pane)}
               className={cx(
                 "absolute inset-0 flex min-w-0 touch-manipulation overflow-hidden rounded-[4px] text-start [-webkit-touch-callout:none]",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                "focus-visible:outline-focus focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                 tier === "icon" ? "items-center justify-center" : "items-start",
                 dragging === pane.id && "cursor-grabbing",
               )}

@@ -20,6 +20,24 @@ const BRAND_VAR = /var\(\s*--(?:color-)?brand\b/;
 /** A color utility in any brand color, with an optional opacity. */
 const BRAND_UTILITY = /^!?[a-z][a-z-]*-brand(-[a-z]+)?(\/\S+)?!?$/;
 
+/**
+ * An outline or ring width in pixels, such as `outline-2`, `ring-1` or
+ * `ring-[3px]`. Focus marks take `outline-focus`, `ring-focus` or
+ * `ring-focus-thin` instead, which follow the theme's focus width.
+ */
+const FIXED_WIDTH = /^!?(?:outline|ring|inset-ring)-(?:\d+|\[(?:length:)?[\d.]+(?:px|r?em)\])!?$/;
+
+/**
+ * Fixed widths under a focus variant that are no focus mark. The builder
+ * scene draws a band in the base color inside the outline, so the mark
+ * still shows on a fill as bright as the ring. The outline itself follows
+ * the draft's focus width.
+ */
+const NOT_A_FOCUS_WIDTH = new Set([
+  // Built from parts, so this file never matches its own scan.
+  `${path.join("features", "themeBuilder", "BuilderScenePart.tsx")}: focus-visible:ring-${4}`,
+]);
+
 /** The variants and the utility of a class. A colon in brackets belongs to a variant. */
 function splitClass(name: string): { variants: string; utility: string } {
   let depth = 0;
@@ -40,6 +58,17 @@ function brandFocusClasses(text: string): string[] {
     const name = raw.replace(/[;,)]+$/, "");
     const { variants, utility } = splitClass(name);
     if (variants.includes("focus") && BRAND_UTILITY.test(utility)) found.push(name);
+  }
+  return found;
+}
+
+/** Classes in `text` that draw a focus state at a fixed width. */
+function fixedFocusWidths(text: string): string[] {
+  const found: string[] = [];
+  for (const raw of text.split(/[\s"'`]+/)) {
+    const name = raw.replace(/[;,)]+$/, "");
+    const { variants, utility } = splitClass(name);
+    if (variants.includes("focus") && FIXED_WIDTH.test(utility)) found.push(name);
   }
   return found;
 }
@@ -90,6 +119,7 @@ function sourceFiles(dir: string): string[] {
 describe("focus indicators", () => {
   // Built from parts, so this file never matches its own scan.
   const brand = "brand";
+  const width = "2";
 
   it.each([
     `focus-visible:ring-${brand}`,
@@ -144,6 +174,47 @@ describe("focus indicators", () => {
       const text = readFileSync(path.join(SRC, file), "utf8");
       const rules = file.endsWith(".css") ? brandFocusRules(text) : [];
       return [...brandFocusClasses(text), ...rules].map((name) => `${file}: ${name}`);
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it.each([
+    `focus-visible:outline-${width}`,
+    `focus-visible:ring-${width}`,
+    `focus-within:ring-${width}`,
+    `focus:ring-${width}`,
+    `has-[[data-tree-row]:focus-visible]:ring-${width}`,
+    `has-focus-visible:outline-${width}`,
+    `group-focus-visible:inset-ring-${width}`,
+    `focus-visible:ring-[${width}px]`,
+  ])("finds the fixed width %s", (name) => {
+    expect(fixedFocusWidths(`className="flex ${name} px-2"`)).toEqual([name]);
+  });
+
+  it.each([
+    "focus-visible:outline-focus",
+    "focus-visible:ring-focus",
+    "focus-within:ring-focus-thin",
+    "focus-visible:-outline-offset-2",
+    "focus-visible:outline-offset-4",
+    "focus-visible:ring-offset-2",
+    "focus-visible:outline-none",
+    "focus-visible:outline-[Highlight]",
+    "data-active:ring-1",
+    "outline-2",
+  ])("leaves the width %s alone", (name) => {
+    expect(fixedFocusWidths(name)).toEqual([]);
+  });
+
+  it("draw every focus mark at the theme's focus width", () => {
+    const files = sourceFiles(SRC)
+      .map((file) => path.relative(SRC, file))
+      .filter((file) => !file.endsWith(".css"));
+    const offenders = files.flatMap((file) => {
+      const text = readFileSync(path.join(SRC, file), "utf8");
+      return fixedFocusWidths(text)
+        .map((name) => `${file}: ${name}`)
+        .filter((line) => !NOT_A_FOCUS_WIDTH.has(line));
     });
     expect(offenders).toEqual([]);
   });
