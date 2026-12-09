@@ -111,6 +111,11 @@ export function SettingsRow({
         // A reveal focuses the row. The outline stays inside the card.
         reveal &&
           "scroll-mt-6 focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+        // A reveal also tints the row for a moment, since a tap or click
+        // shows no focus ring. The tint comes at once and fades. The card's
+        // radius keeps it inside the card's corners.
+        reveal &&
+          "rounded-panel transition-[background-color] duration-700 ease-out data-revealed:bg-brand-subtle data-revealed:duration-0 motion-reduce:transition-none",
       )}
     >
       <div className={cx("min-w-0 space-y-0.5", !stacked && "flex-1 basis-56")}>

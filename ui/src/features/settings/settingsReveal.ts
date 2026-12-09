@@ -119,9 +119,34 @@ const REVEAL_WAIT_MS = 3000;
 let pending = 0;
 
 /**
+ * Set on a target for a moment once a reveal lands on it. A tap or click
+ * focuses the row with no focus ring, so a row draws a short tint while it
+ * holds this mark. A keyboard reveal keeps its focus ring too.
+ */
+export const REVEALED_ATTRIBUTE = "data-revealed";
+
+/** How long a target keeps the mark. */
+export const REVEALED_MS = 1500;
+
+/** Clears the newest mark early, when another reveal lands. */
+let unmark: (() => void) | null = null;
+
+function markRevealed(target: HTMLElement): void {
+  unmark?.();
+  target.setAttribute(REVEALED_ATTRIBUTE, "");
+  const clear = () => {
+    clearTimeout(timer);
+    target.removeAttribute(REVEALED_ATTRIBUTE);
+    if (unmark === clear) unmark = null;
+  };
+  const timer = setTimeout(clear, REVEALED_MS);
+  unmark = clear;
+}
+
+/**
  * Shows the section's tab, waits for the settings page to render the
- * section, then scrolls and focuses. It looks once a frame, from the
- * second frame on, and gives up after a few seconds.
+ * section, then scrolls, focuses and marks it. It looks once a frame,
+ * from the second frame on, and gives up after a few seconds.
  */
 export function revealSettingsSection(section: string): void {
   const tab = settingsSectionTab(section);
@@ -141,6 +166,7 @@ export function revealSettingsSection(section: string): void {
     // host that clips, which scrollIntoView would move too.
     scrollWithin(target, "start");
     target.focus({ preventScroll: true });
+    markRevealed(target);
   };
   requestAnimationFrame(() => requestAnimationFrame(look));
 }

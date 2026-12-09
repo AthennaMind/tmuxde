@@ -42,6 +42,15 @@ describe("GeneralSettings", () => {
     expect(markup).toMatch(/<output[^>]*>2<\/output>/);
   });
 
+  it("tints a revealed row for a moment, with no fade under reduced motion", () => {
+    const row = render().match(/<div data-settings-section="editor.minimap"[^>]*>/)?.[0];
+    expect(row).toBeDefined();
+    expect(row).toContain("data-revealed:bg-brand-subtle");
+    expect(row).toContain("motion-reduce:transition-none");
+    // The focus ring stays for a keyboard reveal.
+    expect(row).toContain("focus-visible:outline-focus");
+  });
+
   it("adds the unfocused cursor, minimum contrast and bold colors to Terminal", () => {
     const markup = render();
     expect(markup).toContain(">Cursor when unfocused</span>");

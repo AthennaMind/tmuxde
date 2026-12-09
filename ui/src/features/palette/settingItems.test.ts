@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { REVEAL_ROW_KEYS, settingSearchEntries } from "@/features/settings/settingsReveal";
+import {
+  REVEALED_ATTRIBUTE,
+  REVEAL_ROW_KEYS,
+  settingSearchEntries,
+} from "@/features/settings/settingsReveal";
 import { SETTINGS } from "@/features/settings/settingsSchema";
 import {
   resetSettingsViewForTests,
@@ -101,6 +105,8 @@ describe("settingItems", () => {
       getClientRects: () => [{}],
       getBoundingClientRect: () => ({ top: 0 }),
       focus: vi.fn(),
+      setAttribute: vi.fn(),
+      removeAttribute: vi.fn(),
     };
     const asked: string[] = [];
     vi.stubGlobal("document", {
@@ -118,5 +124,7 @@ describe("settingItems", () => {
     runFrames(2);
     expect(asked).toEqual(['[data-settings-section="editor.minimap"]']);
     expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
+    // A tap shows no focus ring, so the row is marked for a moment too.
+    expect(row.setAttribute).toHaveBeenCalledWith(REVEALED_ATTRIBUTE, "");
   });
 });

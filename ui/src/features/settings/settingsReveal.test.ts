@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KEYBOARD_SHORTCUTS_SECTION,
+  REVEALED_ATTRIBUTE,
+  REVEALED_MS,
   REVEAL_ROW_KEYS,
   THEMING_SECTION,
   revealSetting,
@@ -46,12 +48,16 @@ let host = box("hidden", 0);
 let page = box("auto", 0, host);
 
 function section(visible = true) {
+  const attributes = new Set<string>();
   return {
     ...box("visible", 900, page),
     scrollMarginTop: "24px",
     offsetHeight: 40,
     getClientRects: () => (visible ? [{}] : []),
     focus: vi.fn(),
+    attributes,
+    setAttribute: (name: string) => void attributes.add(name),
+    removeAttribute: (name: string) => void attributes.delete(name),
   };
 }
 
@@ -68,10 +74,13 @@ beforeEach(() => {
   vi.stubGlobal("requestAnimationFrame", (frame: () => void) => frames.push(frame));
   vi.stubGlobal("performance", { now: () => now });
   vi.stubGlobal("document", { querySelectorAll: () => found });
+  // A reveal's mark clears on a timer.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   resetSettingsViewForTests();
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   resetSettingsViewForTests();
 });
@@ -119,6 +128,26 @@ describe("revealSettingsSection", () => {
     found = [late];
     runFrames(1);
     expect(late.focus).not.toHaveBeenCalled();
+  });
+
+  it("marks the target for a moment, so a tap shows where it landed", () => {
+    revealSetting("editor.tabSize");
+    const first = section();
+    found = [first];
+    runFrames(2);
+    expect(first.attributes.has(REVEALED_ATTRIBUTE)).toBe(true);
+    vi.advanceTimersByTime(REVEALED_MS - 1);
+    expect(first.attributes.has(REVEALED_ATTRIBUTE)).toBe(true);
+    // A newer reveal takes the mark at once.
+    revealSetting("editor.minimap");
+    const second = section();
+    found = [second];
+    runFrames(2);
+    expect(first.attributes.has(REVEALED_ATTRIBUTE)).toBe(false);
+    expect(second.attributes.has(REVEALED_ATTRIBUTE)).toBe(true);
+    vi.advanceTimersByTime(REVEALED_MS);
+    expect(second.attributes.has(REVEALED_ATTRIBUTE)).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("lets a newer reveal replace one still waiting", () => {
