@@ -10,7 +10,7 @@ import {
   terminalThemes,
   type TerminalTheme,
 } from "@/features/terminal/terminalThemes";
-import { contrastRatio, parseColor, toHex } from "@/shared/color";
+import { parseColor, toHex } from "@/shared/color";
 import { DEFAULT_THEME_IDS, isBuiltinThemeId } from "./builtinThemes";
 import {
   compileScheme,
@@ -19,7 +19,7 @@ import {
   type CompiledScheme,
   type ThemeLibrary,
 } from "./compileTheme";
-import { CONTRAST_PAIRS } from "./tokenRegistry";
+import { contrastReport } from "./contrastReport";
 
 /**
  * What the Theming tab and the theme picker show, without React.
@@ -87,17 +87,12 @@ export interface ThemeWarnings {
   contrast: number;
 }
 
-/** Pairs of the registry that fall under their floor in a compiled theme. */
+/**
+ * Pairs of the registry that fall under their floor in a compiled theme,
+ * measured as they show, as the builder's Contrast panel counts them.
+ */
 export function contrastFailures(compiled: CompiledScheme): number {
-  let count = 0;
-  for (const pair of CONTRAST_PAIRS) {
-    const foreground = compiled.colors[pair.foreground];
-    const background = compiled.colors[pair.background];
-    if (foreground && background && contrastRatio(foreground, background) < pair.minimum) {
-      count += 1;
-    }
-  }
-  return count;
+  return contrastReport(compiled.colors).failing;
 }
 
 /**

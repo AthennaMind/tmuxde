@@ -25,6 +25,7 @@ import {
   type NeutralKey,
   type Palette,
 } from "./roleMap";
+import { PAGE_TOKEN, shownRatio } from "./contrastReport";
 import { CONTRAST_PAIRS, type ContrastPair } from "./tokenRegistry";
 
 /**
@@ -91,6 +92,11 @@ export function formatPalette(
 interface Target {
   color: Oklch;
   minimum: number;
+  /**
+   * The ratio a candidate reaches against this target as the two show,
+   * for a fix where alpha counts. Without it, plain contrast with `color`.
+   */
+  measure?: (candidate: Oklch) => number;
 }
 
 /** Fixes aim this far past the floor, so hex rounding never drops a pair under it. */
@@ -100,7 +106,8 @@ const MARGIN = 1.01;
 function score(color: Oklch, targets: readonly Target[], margin = 1): number {
   let worst = Infinity;
   for (const target of targets) {
-    worst = Math.min(worst, contrastRatio(color, target.color) / (target.minimum * margin));
+    const ratio = target.measure ? target.measure(color) : contrastRatio(color, target.color);
+    worst = Math.min(worst, ratio / (target.minimum * margin));
   }
   return worst;
 }
@@ -184,6 +191,21 @@ const MAX_PASSES = 8;
 interface Binding {
   variable: string | null;
   constant: Oklch;
+  /** Share of the color's alpha the token shows, from a `$key/NN` reference. 1 when unset. */
+  alpha?: number;
+}
+
+/** `color` with its alpha scaled by `share`. */
+function scaled(color: Oklch, share: number | undefined): Oklch {
+  return share === undefined || share === 1 ? color : { ...color, alpha: color.alpha * share };
+}
+
+/** One pair a variable moves for: the other side, its floor, and which side the variable is. */
+interface Constraint {
+  mover: Binding;
+  other: Binding;
+  minimum: number;
+  side: "foreground" | "background";
 }
 
 /**
@@ -191,37 +213,62 @@ interface Binding {
  * or its background's when the foreground is locked or fixed. Each pass
  * fixes every variable against all its pairs at once, so a fix for one pair
  * keeps the others. Returns the pairs still failing.
+ *
+ * Pairs measure as they show, as `contrastReport` does: a translucent
+ * background over `page`, a translucent foreground over that. So a pair
+ * that fails only through alpha moves too.
  */
 function solvePairs(
   values: Map<string, Oklch>,
   bindings: ReadonlyMap<string, Binding>,
   pairs: readonly ContrastPair[],
   locked: ReadonlySet<string>,
+  page: Binding | undefined,
 ): ContrastPair[] {
   const colorOf = (binding: Binding) =>
-    binding.variable === null ? binding.constant : values.get(binding.variable)!;
+    scaled(
+      binding.variable === null ? binding.constant : values.get(binding.variable)!,
+      binding.alpha,
+    );
   const movable = (binding: Binding) => binding.variable !== null && !locked.has(binding.variable);
-  const constraints = new Map<string, { other: Binding; minimum: number }[]>();
+  const constraints = new Map<string, Constraint[]>();
   for (const pair of pairs) {
     const foreground = bindings.get(pair.foreground);
     const background = bindings.get(pair.background);
     if (!foreground || !background) continue;
-    const [mover, other] = movable(foreground)
-      ? [foreground, background]
+    const constraint: Constraint | null = movable(foreground)
+      ? { mover: foreground, other: background, minimum: pair.minimum, side: "foreground" }
       : movable(background)
-        ? [background, foreground]
-        : [null, null];
+        ? { mover: background, other: foreground, minimum: pair.minimum, side: "background" }
+        : null;
     // A color cannot be moved away from itself.
-    if (!mover || !other || mover.variable === other.variable) continue;
-    const list = constraints.get(mover.variable!) ?? [];
-    list.push({ other, minimum: pair.minimum });
-    constraints.set(mover.variable!, list);
+    if (!constraint || constraint.mover.variable === constraint.other.variable) continue;
+    const variable = constraint.mover.variable!;
+    const list = constraints.get(variable) ?? [];
+    list.push(constraint);
+    constraints.set(variable, list);
   }
   for (let pass = 0; pass < MAX_PASSES; pass += 1) {
     let moved = false;
     for (const [variable, list] of constraints) {
       const current = values.get(variable)!;
-      const targets = list.map(({ other, minimum }) => ({ color: colorOf(other), minimum }));
+      const targets = list.map(({ mover, other, minimum, side }): Target => ({
+        color: colorOf(other),
+        minimum,
+        measure: (candidate) => {
+          const shown = scaled(candidate, mover.alpha);
+          const ground =
+            page === undefined
+              ? undefined
+              : page.variable === variable
+                ? scaled(candidate, page.alpha)
+                : colorOf(page);
+          const against = colorOf(other);
+          return side === "foreground"
+            ? shownRatio(shown, against, ground)
+            : shownRatio(against, shown, ground);
+        },
+      }));
       const next = fixAgainst(current, targets);
       if (next !== current) {
         values.set(variable, next);
@@ -234,7 +281,8 @@ function solvePairs(
     const foreground = bindings.get(pair.foreground);
     const background = bindings.get(pair.background);
     if (!foreground || !background) return false;
-    return contrastRatio(colorOf(foreground), colorOf(background)) < pair.minimum;
+    const ground = page === undefined ? undefined : colorOf(page);
+    return shownRatio(colorOf(foreground), colorOf(background), ground) < pair.minimum;
   });
 }
 
@@ -261,7 +309,7 @@ export function fixPairs(
     [...values].map(([key, color]) => [key, { variable: key, constant: color }]),
   );
   const locked = new Set(options.locked ?? DEFAULT_LOCKED_TOKENS);
-  const unresolved = solvePairs(values, bindings, pairs, locked);
+  const unresolved = solvePairs(values, bindings, pairs, locked, bindings.get(PAGE_TOKEN));
   const changes: ContrastChange[] = [];
   for (const [key, after] of values) {
     const before = colors[key]!;
@@ -297,6 +345,8 @@ const MAX_ALIAS_HOPS = 8;
  * palette moves its palette entry, so every token on that entry moves with
  * it. A token with a raw color moves that color. A token without a role
  * follows its `tokens.css` alias, else stays fixed at its base color.
+ * Pairs measure as they show: a `$key/NN` reference keeps its alpha, and
+ * translucent colors sit over `surface.base`.
  */
 export function fixPaletteContrast(input: PaletteFixInput): PaletteFixResult {
   const { palette, scheme } = input;
@@ -310,7 +360,8 @@ export function fixPaletteContrast(input: PaletteFixInput): PaletteFixResult {
     const ref = parseColorReference(roles[token]);
     if (ref) {
       const variable = `palette.${ref.key}`;
-      return values.has(variable) ? { variable, constant: values.get(variable)! } : null;
+      if (!values.has(variable)) return null;
+      return { variable, constant: values.get(variable)!, alpha: (ref.alpha ?? 100) / 100 };
     }
     const color = parseColor(roles[token]);
     if (!color) return null;
@@ -331,7 +382,8 @@ export function fixPaletteContrast(input: PaletteFixInput): PaletteFixResult {
     return color ? { variable: null, constant: color } : null;
   };
 
-  const tokens = new Set<string>();
+  // The page too: translucent colors show over it.
+  const tokens = new Set<string>([PAGE_TOKEN]);
   const pairs = input.pairs ?? CONTRAST_PAIRS;
   for (const pair of pairs) tokens.add(pair.foreground).add(pair.background);
   const bindings = new Map<string, Binding>();
@@ -345,7 +397,7 @@ export function fixPaletteContrast(input: PaletteFixInput): PaletteFixResult {
     const variable = bindings.get(token)?.variable;
     if (variable) locked.add(variable);
   }
-  const unresolved = solvePairs(values, bindings, pairs, locked);
+  const unresolved = solvePairs(values, bindings, pairs, locked, bindings.get(PAGE_TOKEN));
 
   const changes: ContrastChange[] = [];
   const outPalette: Record<string, Oklch> = { ...palette };

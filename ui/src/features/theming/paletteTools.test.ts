@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThemeScheme } from "@/protocol";
 import {
+  blendOver,
   contrastRatio,
   deltaEOk,
   fitGamut,
@@ -263,6 +264,27 @@ describe("fixPaletteContrast", () => {
     expect(result.colors["syntax.keyword"]).toMatch(/^#[0-9a-f]{6}$/);
     expect(result.colors["syntax.keyword"]).not.toBe("#3a2a55");
     expect(failures(resolveTokenColors(result.palette, result.colors, "dark"))).toEqual([]);
+  });
+
+  it("measures a reference with alpha as it shows over the page", () => {
+    const pairs: ContrastPair[] = [
+      { foreground: "text.muted", background: "surface.base", minimum: 4.5 },
+    ];
+    const input = {
+      palette: { bg: parse("#101010"), faint: parse("#a0a0a0") },
+      scheme: "dark" as const,
+      colors: { "surface.base": "$bg", "text.muted": "$faint/50" },
+      pairs,
+    };
+    // Opaque, faint reads at about 7:1. At half alpha it does not.
+    expect(contrastRatio(input.palette.faint, input.palette.bg)).toBeGreaterThan(4.5);
+    const result = fixPaletteContrast(input);
+    expect(result.unresolved).toEqual([]);
+    expect(result.changes.map((change) => change.key)).toEqual(["palette.faint"]);
+    const faint = result.palette.faint!;
+    const shown = blendOver({ ...faint, alpha: 0.5 }, input.palette.bg);
+    expect(contrastRatio({ ...shown, alpha: 1 }, input.palette.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(result.colors["text.muted"]).toBe("$faint/50");
   });
 
   it("leaves the surfaces where they are", () => {

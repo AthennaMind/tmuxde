@@ -1,6 +1,7 @@
 import type { ThemeEntry } from "@/protocol";
 import { parseColor } from "@/shared/color";
 import type { CompiledScheme } from "@/features/theming/compileTheme";
+import { PAGE_TOKEN } from "@/features/theming/contrastReport";
 import { parseColorReference } from "@/features/theming/palette";
 import { fixPaletteContrast } from "@/features/theming/paletteTools";
 import { withColor } from "@/features/theming/themeEditing";
@@ -37,18 +38,20 @@ export function fixThemeContrast(
   pairs: readonly ContrastPair[],
 ): ContrastFix {
   const roles: Record<string, string> = {};
-  for (const pair of pairs) {
-    for (const token of [pair.foreground, pair.background]) {
-      if (Object.hasOwn(roles, token)) continue;
-      const own = theme.colors?.[token]?.trim();
-      const usable =
-        own &&
-        (parseColorReference(own)
-          ? Object.hasOwn(compiled.palette, parseColorReference(own)!.key)
-          : parseColor(own) !== null);
-      if (usable) roles[token] = own;
-      else if (compiled.hex[token]) roles[token] = compiled.hex[token];
-    }
+  // The page too, since translucent colors show over it.
+  const tokens = new Set([
+    PAGE_TOKEN,
+    ...pairs.flatMap((pair) => [pair.foreground, pair.background]),
+  ]);
+  for (const token of tokens) {
+    const own = theme.colors?.[token]?.trim();
+    const usable =
+      own &&
+      (parseColorReference(own)
+        ? Object.hasOwn(compiled.palette, parseColorReference(own)!.key)
+        : parseColor(own) !== null);
+    if (usable) roles[token] = own;
+    else if (compiled.hex[token]) roles[token] = compiled.hex[token];
   }
   const result = fixPaletteContrast({
     palette: compiled.palette,

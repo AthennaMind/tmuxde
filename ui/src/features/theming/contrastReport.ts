@@ -13,7 +13,7 @@ import { CONTRAST_PAIRS, tokenByKey, type ContrastPair } from "./tokenRegistry";
  */
 
 /** The page every translucent color sits on. */
-const PAGE = "surface.base";
+export const PAGE_TOKEN = "surface.base";
 
 function opaque(color: Oklch): Oklch {
   return color.alpha >= 1 ? color : { ...color, alpha: 1 };
@@ -23,7 +23,7 @@ function opaque(color: Oklch): Oklch {
  * The ratio of a foreground on a background as they show over the page.
  * Opaque colors measure as they are.
  */
-function shownRatio(foreground: Oklch, background: Oklch, page: Oklch | undefined): number {
+export function shownRatio(foreground: Oklch, background: Oklch, page: Oklch | undefined): number {
   const ground = opaque(page ?? background);
   const back = background.alpha >= 1 ? background : opaque(blendOver(background, ground));
   const front = foreground.alpha >= 1 ? foreground : opaque(blendOver(foreground, back));
@@ -58,7 +58,7 @@ export function contrastReport(
     const foreground = colors[pair.foreground];
     const background = colors[pair.background];
     if (!foreground || !background) continue;
-    const ratio = shownRatio(foreground, background, colors[PAGE]);
+    const ratio = shownRatio(foreground, background, colors[PAGE_TOKEN]);
     rows.push({
       ...pair,
       ratio,
@@ -97,5 +97,5 @@ export function pairRatio(
 ): number | null {
   const a = colors[foreground];
   const b = colors[background];
-  return a && b ? shownRatio(a, b, colors[PAGE]) : null;
+  return a && b ? shownRatio(a, b, colors[PAGE_TOKEN]) : null;
 }

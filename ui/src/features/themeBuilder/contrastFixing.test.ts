@@ -31,6 +31,26 @@ describe("contrast fixes", () => {
     expect(after.rows.filter((row) => row.foreground === "text.muted" && !row.pass)).toEqual([]);
   });
 
+  it("moves a pair that fails only through alpha, as the report shows it", () => {
+    const theme: ThemeEntry = {
+      id: "faint",
+      name: "Faint",
+      scheme: "dark",
+      palette: { bg: "#101010", faint: "#a0a0a0" },
+      colors: { "surface.base": "$bg", "text.muted": "$faint/50" },
+    };
+    const compiled = compile(theme);
+    const pair = CONTRAST_PAIRS.find(
+      (entry) => entry.foreground === "text.muted" && entry.background === "surface.base",
+    )!;
+    expect(contrastReport(compiled.colors, [pair]).failing).toBe(1);
+    const fixed = fixThemeContrast(theme, compiled, [pair]);
+    expect(fixed.moved).toEqual(["palette.faint"]);
+    expect(fixed.unresolved).toEqual([]);
+    expect(fixed.theme.colors!["text.muted"]).toBe("$faint/50");
+    expect(contrastReport(compile(fixed.theme).colors, [pair]).failing).toBe(0);
+  });
+
   it("moves a token's own color, and gives an unset token one", () => {
     const theme: ThemeEntry = {
       id: "raw",

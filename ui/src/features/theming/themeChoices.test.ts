@@ -17,6 +17,7 @@ import {
   warningsText,
   pairOffer,
 } from "./themeChoices";
+import { contrastReport } from "./contrastReport";
 
 const deepSea: ThemeEntry = {
   id: "deepSea",
@@ -77,6 +78,19 @@ describe("theme warnings", () => {
       const theme = BUILTIN_THEMES.find((entry) => entry.id === id)!;
       expect(contrastFailures(compiledTheme(library, id, theme.scheme)), id).toBe(0);
     }
+  });
+
+  it("measures translucent colors as they show, as the Contrast panel does", () => {
+    const faint: ThemeEntry = {
+      id: "faint",
+      name: "Faint",
+      scheme: "dark",
+      extends: TMUXDE_DARK_ID,
+      colors: { text: "#ffffff1a" },
+    };
+    const compiled = compiledTheme(savedThemeLibrary([faint]), "faint", "dark");
+    expect(contrastFailures(compiled)).toBeGreaterThan(0);
+    expect(contrastFailures(compiled)).toBe(contrastReport(compiled.colors).failing);
   });
 
   it("counts issues and failing contrast pairs of a user theme", () => {
