@@ -12,6 +12,7 @@ import {
 import { fontByFamily, type FontSurface } from "@/shared/fontCatalog";
 import type { ThemeSettingKey } from "@/features/settings/settingsBridge";
 import { useThemeSettingSources } from "@/features/settings/useThemeSettingSources";
+import { useTerminalStore } from "@/features/terminal/terminalStore";
 import { DEFAULT_FONT_STACKS } from "@/features/theming/compileTheme";
 import { issueAt, withFont, type ThemeFontFields } from "@/features/theming/themeEditing";
 import { FONT_SURFACE_FIELDS, type CompiledFont } from "@/features/theming/typography";
@@ -133,6 +134,7 @@ export function SurfaceFonts({
   hint,
 }: PanelProps & { surface: FontSurface; font: string; hint: string }) {
   const sources = useThemeSettingSources();
+  const codeZoom = useTerminalStore((s) => s.codeZoom);
   const ligaturesId = useId();
   const ligaturesNoteId = useId();
   const familyNoteId = useId();
@@ -153,8 +155,13 @@ export function SurfaceFonts({
     const key = SETTINGS[surface][field];
     return key !== undefined && sources[key] === "custom";
   };
-  const note = (field: keyof CompiledFont, text?: string) =>
-    [custom(field) ? CUSTOM_WINS : null, text].filter(Boolean).join(" ") || undefined;
+  const note = (field: keyof CompiledFont, ...texts: (string | undefined)[]) =>
+    [custom(field) ? CUSTOM_WINS : null, ...texts].filter(Boolean).join(" ") || undefined;
+  // File and diff text size scales code text on this device, and the scene shows it so.
+  const zoomNote =
+    surface === "code" && codeZoom !== 1
+      ? `File and diff text size draws it at ${String(Math.round(codeZoom * 100))}% on this device.`
+      : undefined;
   // The list in effect now. Chrome falls back to the code face, as the compile does.
   const shownFamily =
     compiled.fonts[surface].family ??
@@ -229,6 +236,7 @@ export function SurfaceFonts({
               : own.size === undefined && surface === "terminal" && from.size === undefined
                 ? "Unset. Each device keeps its own size."
                 : undefined,
+            zoomNote,
           )}
           onChange={(value) => set("size", value, true)}
           onReset={() => set("size", undefined)}

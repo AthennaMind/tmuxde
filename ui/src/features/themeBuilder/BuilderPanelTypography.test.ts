@@ -27,7 +27,17 @@ vi.mock("@/features/connection/userDocumentsApi", () => ({
   putUserDocument: vi.fn(),
 }));
 
+/* A server render reads a store's first state. This hook reads it as the test set it. */
+vi.mock("@/features/terminal/terminalStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/terminal/terminalStore")>();
+  const api = actual.useTerminalStore;
+  type State = ReturnType<typeof api.getState>;
+  const hook = (selector: (state: State) => unknown) => selector(api.getState());
+  return { ...actual, useTerminalStore: Object.assign(hook, api) };
+});
+
 afterEach(() => {
+  useTerminalStore.setState(useTerminalStore.getInitialState());
   vi.unstubAllGlobals();
 });
 
@@ -168,6 +178,16 @@ describe("Typography panel", () => {
     // A first move starts from the shown value.
     expect(markup).toMatch(new RegExp(`aria-valuetext="${size}px"[^>]*value="${size}"`));
     expect(markup).toMatch(/aria-valuetext="1.15"[^>]*value="1.15"/);
+  });
+
+  it("says when File and diff text size scales code text on this device", () => {
+    expect(renderSurface("code")).not.toContain("File and diff text size");
+    useTerminalStore.setState({ codeZoom: 1.2 });
+    expect(renderSurface("code")).toContain(
+      "Unset. Each view keeps its own size. File and diff text size draws it at 120% on this device.",
+    );
+    // Terminal text has its own size setting.
+    expect(renderSurface("terminal")).not.toContain("File and diff text size");
   });
 
   it("says each interface element keeps its own weight", () => {
