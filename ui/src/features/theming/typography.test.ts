@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FONT_CATALOG, fontStack, type CatalogFeature } from "@/shared/fontCatalog";
 import {
   FONT_SURFACES,
   FONT_SURFACE_FIELDS,
@@ -9,7 +10,31 @@ import {
   normalizeFontFeatures,
   parseFontFeature,
   terminalLetterSpacing,
+  type FontFeature,
+  type FontSurface,
 } from "./typography";
+
+describe("names shared with the font catalog", () => {
+  it("reads every feature a catalog font offers as a feature a theme sets", () => {
+    for (const font of FONT_CATALOG) {
+      for (const offered of font.features as readonly CatalogFeature[]) {
+        const on: FontFeature | null = parseFontFeature(offered.tag);
+        expect(on, `${font.id} ${offered.tag}`).toEqual({ tag: offered.tag, value: 1 });
+        if (offered.max !== undefined) {
+          expect(parseFontFeature(`${offered.tag}=${offered.max}`)).toEqual({
+            tag: offered.tag,
+            value: offered.max,
+          });
+        }
+      }
+    }
+  });
+
+  it("builds a catalog stack for every theme surface", () => {
+    const surfaces: readonly FontSurface[] = FONT_SURFACES;
+    for (const surface of surfaces) expect(fontStack("Inter", surface)).toContain('"Inter"');
+  });
+});
 
 describe("font features", () => {
   it.each([

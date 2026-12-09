@@ -1,9 +1,5 @@
-import {
-  THEME_FONT_FEATURE_PATTERN,
-  THEME_FONT_WEIGHTS,
-  type ThemeFontSurface,
-  type ThemeFontWeight,
-} from "@/protocol";
+import { THEME_FONT_FEATURE_PATTERN, THEME_FONT_WEIGHTS, type ThemeFontWeight } from "@/protocol";
+import type { FontSurface } from "@/shared/fontCatalog";
 
 /**
  * Per surface typography of a compiled theme, and the CSS variables and
@@ -15,8 +11,14 @@ import {
  * and Monaco options are built from these values only.
  */
 
-export const FONT_SURFACES = ["chrome", "sans", "code", "terminal"] as const;
-export type FontSurface = ThemeFontSurface;
+export const FONT_SURFACES = [
+  "chrome",
+  "sans",
+  "code",
+  "terminal",
+] as const satisfies readonly FontSurface[];
+/** Defined once in the font catalog, see there. */
+export type { FontSurface };
 
 /** One surface's font as the compile resolved it. Unset fields keep today's look. */
 export interface CompiledFont {
@@ -78,6 +80,10 @@ export function isFontWeight(value: unknown): value is ThemeFontWeight {
   return typeof value === "number" && WEIGHTS.has(value);
 }
 
+/**
+ * A feature a theme sets: a tag and its value. A feature a font offers,
+ * with a label for a picker, is `CatalogFeature` in `shared/fontCatalog.ts`.
+ */
 export interface FontFeature {
   /** Four lower case letters or digits. */
   tag: string;

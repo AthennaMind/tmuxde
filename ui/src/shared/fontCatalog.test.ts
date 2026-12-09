@@ -8,7 +8,9 @@ import {
   fontByFamily,
   fontById,
   fontStack,
+  type CatalogFeature,
   type CatalogFont,
+  type FontSurface,
 } from "./fontCatalog";
 
 /**
@@ -114,7 +116,8 @@ describe("font catalog", () => {
 
   it("uses theme feature tags with short labels", () => {
     for (const entry of FONT_CATALOG) {
-      const tags = entry.features.map((feature) => feature.tag);
+      const offered: readonly CatalogFeature[] = entry.features;
+      const tags = offered.map((feature) => feature.tag);
       expect(new Set(tags).size, entry.id).toBe(tags.length);
       for (const feature of entry.features) {
         expect(feature.tag).toMatch(/^[a-z0-9]{4}$/);
@@ -172,7 +175,8 @@ describe("fontStack", () => {
 
   it("builds a list for every catalog family", () => {
     for (const entry of FONT_CATALOG) {
-      for (const surface of ["chrome", "sans", "code", "terminal"] as const) {
+      const surfaces: readonly FontSurface[] = ["chrome", "sans", "code", "terminal"];
+      for (const surface of surfaces) {
         const stack = fontStack(entry.family, surface);
         expect(stack, `${entry.id} ${surface}`).not.toBeNull();
         expect(stack!.startsWith(`"${entry.family}"`)).toBe(true);

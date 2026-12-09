@@ -1,3 +1,5 @@
+import type { ThemeFontSurface } from "@/protocol";
+
 /**
  * Bundled font families.
  *
@@ -9,6 +11,11 @@
  * Feature labels come from upstream docs or from the names the font gives
  * its own stylistic sets. Tags are OpenType feature tags, the same form a
  * theme stores in `features`, such as `ss01` or `cv01=2`.
+ *
+ * Names: a `CatalogFeature` is a feature a font offers, with a label for a
+ * picker. `FontFeature` in `features/theming/typography.ts` is a feature a
+ * theme sets, a tag and a value. `FontSurface` is defined here once, as the
+ * protocol's surfaces, and typography uses it.
  */
 
 export type FontKind = "mono" | "sans";
@@ -16,7 +23,8 @@ export type FontKind = "mono" | "sans";
 /** SPDX ids of the licenses in `public/fonts`. */
 export type FontLicense = "OFL-1.1" | "MIT AND Bitstream-Vera";
 
-export interface FontFeature {
+/** A feature a font offers, for a picker. */
+export interface CatalogFeature {
   /** OpenType tag, four lowercase letters or digits. */
   tag: string;
   /** Short label for a picker. */
@@ -41,7 +49,7 @@ export interface CatalogFont {
   italic: boolean;
   /** Draws coding ligatures such as `->` and `!=` by default. */
   ligatures: boolean;
-  features: readonly FontFeature[];
+  features: readonly CatalogFeature[];
   license: FontLicense;
   /** License file name in `public/fonts`. */
   licenseFile: string;
@@ -79,7 +87,7 @@ function font(input: FontInput): CatalogFont {
 }
 
 /** Features that take a list of tags and labels. */
-function features(pairs: Record<string, string>): FontFeature[] {
+function features(pairs: Record<string, string>): CatalogFeature[] {
   return Object.entries(pairs).map(([tag, label]) => ({ tag, label }));
 }
 
@@ -102,7 +110,7 @@ const MONASPACE_SETS = features({
  * Monaspace features. Variants that only some members have are passed in.
  * cv01 takes 1 plain, 2 slash, 3 reverse slash, 4 cut out slash.
  */
-function monaspaceFeatures(extra: Record<string, string>): FontFeature[] {
+function monaspaceFeatures(extra: Record<string, string>): CatalogFeature[] {
   return [
     ...MONASPACE_SETS,
     { tag: "cv01", label: "Alternate zero", max: 4 },
@@ -792,8 +800,11 @@ export function fontByFamily(family: string): CatalogFont | undefined {
   return BY_FAMILY.get(family.trim().toLowerCase());
 }
 
-/** Where a font list is used. Chrome is the sidebar, tab strip and names. */
-export type FontSurface = "chrome" | "sans" | "code" | "terminal";
+/**
+ * Where a font list is used: `chrome` (sidebar, tab strip and names),
+ * `sans` (body text), `code` (files, diffs and the editor) or `terminal`.
+ */
+export type FontSurface = ThemeFontSurface;
 
 /** The same rule `parseFontFamily` in features/theming applies to one name. */
 const FAMILY_NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._+&-]*$/u;
