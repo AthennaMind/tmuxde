@@ -39,7 +39,7 @@ import { isReadOnly, useConnectionStore } from "@/features/connection/connection
 import { useSessionStore } from "@/features/session/sessionStore";
 import { searchTerminals, useTerminalSearchStore } from "./terminalSearchStore";
 import { PaletteFooter } from "./PalettePrimitives";
-import { PaletteContext } from "./paletteContext";
+import { PaletteContext, type PaletteFocus } from "./paletteContext";
 import { ColorThemePicker } from "./ColorThemePicker";
 import { CommandsMode } from "./CommandsMode";
 import { CodeMode } from "./CodeMode";
@@ -152,7 +152,7 @@ function PaletteDialog() {
   const [opener] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
-  const after = useRef<"terminal" | "editor" | null>(null);
+  const after = useRef<PaletteFocus | null>(null);
   const keymap = useKeybindingsStore((s) => s.keymap);
   const [seenMode, setSeenMode] = useState(mode);
   const [seenPrompt, setSeenPrompt] = useState(prompt);
@@ -191,7 +191,7 @@ function PaletteDialog() {
   const Icon = current.icon;
   const setMode = (next: PaletteMode) =>
     usePaletteStore.setState({ mode: next, prompt: null, picker: null });
-  const finish = (focus?: "terminal" | "editor") => {
+  const finish = (focus?: PaletteFocus) => {
     after.current = focus ?? null;
     closePalette();
   };
@@ -242,7 +242,7 @@ function PaletteDialog() {
         finalFocus={() => {
           if (after.current === "terminal") {
             if (!isMobileViewport()) getTerminalHandle()?.focus();
-          } else if (after.current !== "editor" && opener?.isConnected) {
+          } else if (after.current === null && opener?.isConnected) {
             opener.focus();
           }
           return false;

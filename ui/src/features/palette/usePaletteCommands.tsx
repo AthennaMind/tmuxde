@@ -98,6 +98,7 @@ import { clampFontSize, useTerminalStore } from "@/features/terminal/terminalSto
 import { useUiStore, type SidebarView } from "@/features/workspace/uiStore";
 import type { PaletteItem } from "./PalettePrimitives";
 import { usePalette } from "./paletteContext";
+import { settingItems } from "./settingItems";
 
 export interface PaletteGroup {
   id: string;
@@ -1065,6 +1066,10 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       },
     })),
   );
+
+  // Settings rows, by name, description, section or key. Only while the
+  // user types, so the list stays short.
+  if (query.trim()) add("settings", "Settings", settingItems(finish));
 
   // Sign out.
   add("connection", "Connection", [
