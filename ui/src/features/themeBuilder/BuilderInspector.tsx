@@ -1,39 +1,33 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Crosshair, RotateCcw, X } from "lucide-react";
 import type { ThemeEntry, ThemeScheme } from "@/protocol";
 import type { CompiledScheme } from "@/features/theming/compileTheme";
+import { formatColorReference } from "@/features/theming/palette";
 import { compileWithout, issueAt } from "@/features/theming/themeEditing";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { tokenByKey } from "@/features/theming/tokenRegistry";
-import { toHex } from "@/shared/color";
+import { parseColor, toHex } from "@/shared/color";
 import {
   Button,
-  ColorField,
   DialogDescription,
   DialogHeader,
   DialogTitle,
   IconButton,
-  SegmentedControl,
-  Select,
   Sheet,
-  Stepper,
   cx,
 } from "@/shared/ui/kit";
 import { Swatch } from "@/shared/ui/kit/Swatch";
+import { ColorRoleEditor } from "./BuilderPanelFields";
 import type { BuilderTheme } from "./builderTheme";
 import type { BuilderLayout, BuilderPanelId, InspectedElement } from "./builderTypes";
+import { readRoleValue, type RoleValue } from "./panelModel";
 import {
-  colorInput,
-  colorSource,
   ownColorText,
-  paletteKeys,
-  paletteReference,
   partByLabel,
   partsUsing,
   remapToken,
   tokenLabel,
   tokenTarget,
-  type ColorSource,
   type TokenTarget,
 } from "./sceneTokens";
 import { leaveInspect } from "./inspectFocus";
@@ -58,18 +52,14 @@ const PANEL_NAMES: Partial<Record<BuilderPanelId, string>> = {
   shadows: "Shadows",
 };
 
-type SourceMode = "palette" | "color";
-
-const SOURCE_OPTIONS: { value: SourceMode; label: string }[] = [
-  { value: "palette", label: "Palette" },
-  { value: "color", label: "Color" },
-];
-
 function store() {
   return useThemeBuilderStore.getState();
 }
 
-/** Set one token of the active draft. Edits of one token within a moment undo as one step. */
+/**
+ * Set one token of the active draft. Edits of one token within a moment
+ * undo as one step, a drag of its alpha included.
+ */
 function writeToken(scheme: ThemeScheme, key: string, value: string): void {
   store().edit(scheme, (theme) => remapToken(theme, key, value), `inspect:${key}`);
 }
@@ -127,33 +117,32 @@ function paletteHex(compiled: CompiledScheme, key: string): string | null {
   return color ? toHex(color, color.alpha < 1) : null;
 }
 
-/** The token's own value: a palette chip, a raw color or the word Inherited. */
+/** The token's own value: a palette chip, a custom color or the word Inherited. */
 function ValueChip({
-  source,
+  role,
   compiled,
   shown,
 }: {
-  source: ColorSource;
+  role: RoleValue;
   compiled: CompiledScheme;
   shown: string | null;
 }) {
-  if (source.kind === "unset") return <span className="text-text-muted">Inherited</span>;
-  if (source.kind === "reference") {
+  if (role.kind === "unset") return <span className="text-text-muted">Inherited</span>;
+  if (role.kind === "palette") {
     return (
       <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-control border border-line bg-surface-sunken py-0.5 ps-1 pe-2">
-        <Swatch
-          size="sm"
-          color={paletteHex(compiled, source.reference.key)}
-          label={source.reference.key}
-        />
-        <code className="truncate font-mono text-text">{source.text}</code>
+        <Swatch size="sm" color={paletteHex(compiled, role.key)} label={role.key} />
+        <code className="truncate font-mono text-text">
+          {formatColorReference(role.key, role.alpha)}
+        </code>
       </span>
     );
   }
+  // Text that does not parse shows no color.
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-      <Swatch size="sm" color={source.kind === "raw" ? shown : null} label={source.text} />
-      <code className="truncate font-mono text-text">{source.text}</code>
+      <Swatch size="sm" color={parseColor(role.text) ? shown : null} label={role.text} />
+      <code className="truncate font-mono text-text">{role.text}</code>
     </span>
   );
 }
@@ -219,12 +208,9 @@ function ColorRow({
   active,
   onActive,
 }: RowProps & { target: TokenTarget; inherited: string | undefined }) {
-  const [mode, setMode] = useState<SourceMode | null>(null);
-  const [text, setText] = useState<string | null>(null);
-  const alphaId = useId();
   const label = tokenLabel(tokenKey);
-  const source = colorSource(ownColorText(view.draft.theme, target));
-  const keys = paletteKeys(view.compiled.palette);
+  const own = ownColorText(view.draft.theme, target);
+  const role = readRoleValue(own);
   const shown =
     (target.kind === "terminal"
       ? view.compiled.terminal[target.key]
@@ -233,13 +219,7 @@ function ColorRow({
     view.issues,
     `${target.kind === "terminal" ? "terminal" : "colors"}.${target.key}`,
   );
-  const current: SourceMode =
-    mode ??
-    (source.kind === "raw" || source.kind === "invalid" || keys.length === 0 ? "color" : "palette");
-  const reference = source.kind === "reference" ? source.reference : null;
-  const alpha = reference?.alpha ?? 100;
   const write = (value: string) => writeToken(view.scheme, tokenKey, value);
-  const typed = text !== null ? colorInput(text) : "";
 
   return (
     <li
@@ -257,7 +237,7 @@ function ColorRow({
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-ui-sm">
         <dt className="text-text-muted">Value</dt>
         <dd className="min-w-0">
-          <ValueChip source={source} compiled={view.compiled} shown={shown} />
+          <ValueChip role={role} compiled={view.compiled} shown={shown} />
         </dd>
         <dt className="text-text-muted">Inherits</dt>
         <dd className="flex min-w-0 items-center gap-1.5">
@@ -267,30 +247,25 @@ function ColorRow({
       </dl>
       <p className="text-ui-sm text-text-muted">{usesText(others)}</p>
       {issue && <p className="text-ui-sm text-signal-failed">{issue}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
-          aria-label={`Source of ${label}`}
-          value={current}
-          options={SOURCE_OPTIONS}
-          onChange={setMode}
-        />
-        {source.kind !== "unset" && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon={RotateCcw}
-            aria-label={`Inherit ${label}`}
-            onClick={() => {
-              setText(null);
-              write("");
-            }}
-          >
-            Inherit
-          </Button>
-        )}
-      </div>
-      {current === "palette" ? (
-        keys.length === 0 ? (
+      {role.kind !== "unset" && (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={RotateCcw}
+          aria-label={`Inherit ${label}`}
+          onClick={() => write("")}
+        >
+          Inherit
+        </Button>
+      )}
+      <ColorRoleEditor
+        label={label}
+        token={tokenKey}
+        value={own}
+        inherited={(role.kind === "palette" ? shown : inherited) ?? undefined}
+        palette={view.compiled.palette}
+        onChange={write}
+        emptyPalette={
           <div className="flex flex-wrap items-center gap-2">
             <p className="min-w-0 flex-1 basis-40 text-ui-sm text-text-muted">
               This theme has no palette yet. Add colors in the Palette panel, or pick a color.
@@ -299,67 +274,8 @@ function ColorRow({
               Open Palette
             </Button>
           </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              size="sm"
-              aria-label={`Palette color of ${label}`}
-              value={reference && keys.includes(reference.key) ? reference.key : ""}
-              options={[
-                { value: "", label: "Choose a color" },
-                ...keys.map((key) => ({
-                  value: key,
-                  label: (
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Swatch size="sm" color={paletteHex(view.compiled, key)} label={key} />
-                      <span className="truncate font-mono">{key}</span>
-                    </span>
-                  ),
-                })),
-              ]}
-              onValueChange={(key) => {
-                if (key) write(paletteReference(key, alpha));
-              }}
-              className="min-w-0 flex-1 basis-36"
-            />
-            {reference && (
-              <>
-                <span id={alphaId} className="sr-only">
-                  Alpha of {label}
-                </span>
-                <Stepper
-                  aria-labelledby={alphaId}
-                  value={alpha}
-                  display={`${String(alpha)}%`}
-                  min={0}
-                  max={100}
-                  step={5}
-                  noun={`alpha of ${label}`}
-                  onChange={(next) =>
-                    write(paletteReference(reference.key, Math.min(100, Math.max(0, next))))
-                  }
-                />
-              </>
-            )}
-          </div>
-        )
-      ) : (
-        <ColorField
-          label={`Color of ${label}`}
-          hideLabel
-          size="sm"
-          value={text ?? (source.kind === "raw" || source.kind === "invalid" ? source.text : "")}
-          inherited={(source.kind === "reference" ? shown : inherited) ?? undefined}
-          pickerLabel="picker"
-          error={typed === null ? "Not a color yet. Try #rrggbb or oklch(0.7 0.1 140)." : undefined}
-          onChange={(next) => {
-            setText(next);
-            const value = colorInput(next);
-            if (value !== null) write(value);
-          }}
-          onBlur={() => setText(null)}
-        />
-      )}
+        }
+      />
     </li>
   );
 }
@@ -440,8 +356,9 @@ function InspectorTokens({
 /**
  * The inspector: the tokens that paint the picked part of the preview.
  * Each shows its color, its palette chip or raw value, what it inherits,
- * and how many other parts it paints. Palette and Color remap it, through
- * the builder store, as one undo step per token and moment.
+ * and how many other parts it paints. The same `ColorRoleEditor` as the
+ * panels remaps it, through the builder store, as one undo step per token
+ * and moment.
  *
  * Desktop draws it as a column beside the scene while inspect mode is on.
  * A phone opens it as a sheet once a part is tapped.

@@ -5,7 +5,7 @@ import { THEME_TERMINAL_KEYS, type ThemeEntry } from "@/protocol";
 import { TMUXDE_DARK_ID, TMUXDE_LIGHT_ID } from "@/features/theming/builtinThemes";
 import { compileScheme, createThemeLibrary } from "@/features/theming/compileTheme";
 import { THEME_TOKENS } from "@/features/theming/tokenRegistry";
-import { formatOklch, parseColor } from "@/shared/color";
+import { formatColorReference } from "@/features/theming/palette";
 import { SceneView, type SceneViewProps } from "./BuilderSceneView";
 import type { BuilderLayout } from "./builderTypes";
 import {
@@ -13,12 +13,8 @@ import {
   SCENE_PART_IDS,
   SCENE_SKIPPED_TOKENS,
   TERMINAL_PREFIX,
-  colorInput,
-  colorSource,
   compareLabels,
   isScenePart,
-  paletteKeys,
-  paletteReference,
   partByLabel,
   partsUsing,
   remapToken,
@@ -181,18 +177,18 @@ describe("the rendered scene", () => {
 
 describe("remapping a token", () => {
   it("writes a palette reference with its alpha", () => {
-    const next = remapToken(theme, "surface.panel", paletteReference("accent", 40));
+    const next = remapToken(theme, "surface.panel", formatColorReference("accent", 40));
     expect(next.colors).toEqual({ "surface.panel": "$accent/40" });
-    expect(remapToken(next, "surface.panel", paletteReference("accent")).colors).toEqual({
+    expect(remapToken(next, "surface.panel", formatColorReference("accent")).colors).toEqual({
       "surface.panel": "$accent",
     });
-    expect(remapToken(next, "surface.panel", paletteReference("bg", 100)).colors).toEqual({
+    expect(remapToken(next, "surface.panel", formatColorReference("bg", 100)).colors).toEqual({
       "surface.panel": "$bg",
     });
   });
 
   it("writes terminal colors into the terminal block", () => {
-    const next = remapToken(theme, terminalToken("brightRed"), paletteReference("red", 80));
+    const next = remapToken(theme, terminalToken("brightRed"), formatColorReference("red", 80));
     expect(next.terminal).toEqual({ brightRed: "$red/80" });
     expect(next.colors).toBeUndefined();
   });
@@ -230,46 +226,6 @@ describe("token targets", () => {
   it("name tokens for people", () => {
     expect(tokenLabel("surface.panel")).toBe("Panel");
     expect(tokenLabel("terminal.brightRed")).toBe("Bright red, terminal");
-  });
-});
-
-describe("color text", () => {
-  it("normalizes what a field may write, and refuses text that is no color yet", () => {
-    expect(colorInput("")).toBe("");
-    expect(colorInput("  ")).toBe("");
-    expect(colorInput("#FF8800")).toBe("#ff8800");
-    expect(colorInput("#ff880080")).toBe("#ff880080");
-    expect(colorInput(" $accent/40 ")).toBe("$accent/40");
-    expect(colorInput("$accent/100")).toBe("$accent");
-    expect(colorInput("$accent/250")).toBeNull();
-    expect(colorInput("$")).toBeNull();
-    expect(colorInput("#ff8")).toBe("#ffff88");
-    expect(colorInput("rgb(255 0 0)")).toBe(formatOklch(parseColor("rgb(255 0 0)")!));
-    expect(colorInput("nope")).toBeNull();
-    expect(colorInput("#ff88")).not.toBeNull();
-    expect(colorInput("#ff88z")).toBeNull();
-  });
-
-  it("tells unset, reference, raw and broken values apart", () => {
-    expect(colorSource("")).toEqual({ kind: "unset" });
-    expect(colorSource("$accent/40")).toEqual({
-      kind: "reference",
-      reference: { key: "accent", alpha: 40 },
-      text: "$accent/40",
-    });
-    expect(colorSource("#123456")).toEqual({ kind: "raw", text: "#123456" });
-    expect(colorSource("$bad key")).toEqual({ kind: "invalid", text: "$bad key" });
-    expect(colorSource("nope")).toEqual({ kind: "invalid", text: "nope" });
-  });
-
-  it("lists palette keys in the standard order, then the theme's own", () => {
-    expect(paletteKeys({ zeta: 1, accent: 1, bg: 1, alpha: 1, text: 1 })).toEqual([
-      "bg",
-      "text",
-      "accent",
-      "alpha",
-      "zeta",
-    ]);
   });
 });
 

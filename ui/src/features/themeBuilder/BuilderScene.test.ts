@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThemeEntry } from "@/protocol";
+import { formatColorReference } from "@/features/theming/palette";
 import {
   applyThemesDocument,
   resetThemingForTests,
@@ -10,7 +11,7 @@ import {
 import { BuilderScene } from "./BuilderScene";
 import { builderTheme } from "./builderTheme";
 import type { BuilderLayout, CompareMode, InspectedElement } from "./builderTypes";
-import { SCENE_PARTS, paletteReference, remapToken, type ScenePartId } from "./sceneTokens";
+import { SCENE_PARTS, remapToken, type ScenePartId } from "./sceneTokens";
 import { COALESCE_MS, resetThemeBuilderForTests, useThemeBuilderStore } from "./themeBuilderStore";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({
@@ -195,7 +196,7 @@ describe("inspect", () => {
     const remap = (alpha: number) =>
       store().edit(
         scheme,
-        (theme) => remapToken(theme, "surface.panel", paletteReference("accent", alpha)),
+        (theme) => remapToken(theme, "surface.panel", formatColorReference("accent", alpha)),
         "inspect:surface.panel",
       );
     remap(40);
@@ -205,7 +206,7 @@ describe("inspect", () => {
     expect(store().past).toHaveLength(1);
     store().edit(
       scheme,
-      (theme) => remapToken(theme, "terminal.red", paletteReference("red")),
+      (theme) => remapToken(theme, "terminal.red", formatColorReference("red")),
       "inspect:terminal.red",
     );
     expect(store().drafts[scheme]?.theme.terminal?.red).toBe("$red");

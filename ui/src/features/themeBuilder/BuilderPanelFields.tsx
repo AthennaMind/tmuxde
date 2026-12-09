@@ -124,11 +124,111 @@ export interface ColorRoleRowProps {
   issue?: string;
 }
 
+export interface ColorRoleEditorProps {
+  /** Visible name of the value, for the labels of its controls. */
+  label: string;
+  /** Key of the value, such as `surface.panel`. Drags of one key make one undo step. */
+  token: string;
+  /** The value as stored. Empty or undefined is unset. */
+  value: string | undefined;
+  /** Hex the custom field shows while it is empty. */
+  inherited: string | undefined;
+  /** The palette merged over the parents. */
+  palette: Readonly<Record<string, Oklch>>;
+  /** Normalized text, or empty to unset. The key groups drags into one undo step. */
+  onChange: (text: string, coalesceKey?: string) => void;
+  /** A value that cannot be unset, such as a shadow color. */
+  required?: boolean;
+  /** Shown in place of the tiles while the palette is empty. */
+  emptyPalette?: ReactNode;
+}
+
+/**
+ * The remap of one color role: the palette as tiles, an alpha slider for a
+ * palette color, and a field for a custom color. A panel row opens it, and
+ * the inspector shows it under each token of the picked part.
+ */
+export function ColorRoleEditor({
+  label,
+  token,
+  value,
+  inherited,
+  palette,
+  onChange,
+  required = false,
+  emptyPalette,
+}: ColorRoleEditorProps) {
+  const role = readRoleValue(value);
+  const keys = orderedPaletteKeys(palette);
+  const alpha = role.kind === "palette" ? role.alpha : 100;
+  return (
+    <div className="space-y-3">
+      {keys.length > 0 ? (
+        <div
+          role="group"
+          aria-label={`Palette color of ${label}`}
+          className="grid grid-cols-4 gap-1.5"
+        >
+          {keys.map((key) => (
+            <Swatch
+              key={key}
+              size="tile"
+              color={toHex(palette[key]!, palette[key]!.alpha < 1)}
+              textColor={inkOn(palette[key]!)}
+              label={`$${key}`}
+              selected={role.kind === "palette" && role.key === key}
+              onClick={() => onChange(formatColorReference(key, alpha))}
+              className="w-full"
+            >
+              {key}
+            </Swatch>
+          ))}
+        </div>
+      ) : (
+        (emptyPalette ?? (
+          <p className={panelHint}>The palette is empty. Add colors in the Palette panel.</p>
+        ))
+      )}
+      {role.kind === "palette" && (
+        <Slider
+          label={
+            <>
+              Alpha of ${role.key}
+              <span className="sr-only">, {label}</span>
+            </>
+          }
+          value={role.alpha}
+          min={0}
+          max={100}
+          step={1}
+          format={(percent) => `${Math.round(percent)}%`}
+          onValueChange={(percent) =>
+            onChange(formatColorReference(role.key, percent), `role:${token}:alpha`)
+          }
+        />
+      )}
+      <ColorText
+        label={
+          <>
+            Custom color<span className="sr-only"> of {label}</span>
+          </>
+        }
+        value={role.kind === "custom" ? role.text : ""}
+        inherited={inherited}
+        pickerLabel={`${label} picker`}
+        onChange={(text) => {
+          if (text === "" && required) return;
+          onChange(text, `role:${token}:custom`);
+        }}
+      />
+    </div>
+  );
+}
+
 /**
  * One color role: a palette color with alpha, or a custom color. The row
- * shows the color in effect, and what sets it. Open, it lists the palette
- * as tiles, an alpha slider for a palette color, and a field for a custom
- * one. An unset value shows what it inherits.
+ * shows the color in effect, and what sets it. Open, it shows the
+ * `ColorRoleEditor`. An unset value shows what it inherits.
  */
 export function ColorRoleRow({
   label,
@@ -144,8 +244,6 @@ export function ColorRoleRow({
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const role = readRoleValue(value);
-  const keys = orderedPaletteKeys(palette);
-  const alpha = role.kind === "palette" ? role.alpha : 100;
   return (
     <div data-builder-token={token} className="min-w-0">
       <div className="flex items-center gap-1.5">
@@ -178,52 +276,14 @@ export function ColorRoleRow({
       {open && (
         <div id={panelId} className="space-y-3 pt-2 pb-3 ps-7">
           {hint && <p className={panelHint}>{hint}</p>}
-          {keys.length > 0 ? (
-            <div
-              role="group"
-              aria-label={`${label}, palette colors`}
-              className="grid grid-cols-4 gap-1.5"
-            >
-              {keys.map((key) => (
-                <Swatch
-                  key={key}
-                  size="tile"
-                  color={toHex(palette[key]!, palette[key]!.alpha < 1)}
-                  textColor={inkOn(palette[key]!)}
-                  label={`$${key}`}
-                  selected={role.kind === "palette" && role.key === key}
-                  onClick={() => onChange(formatColorReference(key, alpha))}
-                  className="w-full"
-                >
-                  {key}
-                </Swatch>
-              ))}
-            </div>
-          ) : (
-            <p className={panelHint}>The palette is empty. Add colors in the Palette panel.</p>
-          )}
-          {role.kind === "palette" && (
-            <Slider
-              label={`Alpha of $${role.key}`}
-              value={role.alpha}
-              min={0}
-              max={100}
-              step={1}
-              format={(percent) => `${Math.round(percent)}%`}
-              onValueChange={(percent) =>
-                onChange(formatColorReference(role.key, percent), `role:${token}:alpha`)
-              }
-            />
-          )}
-          <ColorText
-            label="Custom color"
-            value={role.kind === "custom" ? role.text : ""}
+          <ColorRoleEditor
+            label={label}
+            token={token}
+            value={value}
             inherited={shown}
-            pickerLabel={`${label} picker`}
-            onChange={(text) => {
-              if (text === "" && required) return;
-              onChange(text, `role:${token}:custom`);
-            }}
+            palette={palette}
+            onChange={onChange}
+            required={required}
           />
         </div>
       )}

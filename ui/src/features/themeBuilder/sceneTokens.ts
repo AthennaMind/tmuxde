@@ -1,14 +1,8 @@
 import { THEME_TERMINAL_KEYS, type ThemeEntry, type ThemeTerminalKey } from "@/protocol";
-import {
-  THEME_PALETTE_KEYS,
-  formatColorReference,
-  parseColorReference,
-  type ColorReference,
-} from "@/features/theming/palette";
 import { withColor } from "@/features/theming/themeEditing";
 import { tokenByKey } from "@/features/theming/tokenRegistry";
-import { formatOklch, parseColor, toHex } from "@/shared/color";
 import type { BuilderPanelId } from "./builderTypes";
+import { TERMINAL_LABELS } from "./panelModel";
 
 /**
  * The parts of the builder's preview scene and the tokens that paint them.
@@ -221,32 +215,6 @@ export const ANSI_KEYS = [
 
 export type AnsiKey = (typeof ANSI_KEYS)[number];
 
-/** Names of terminal colors, such as `Bright red` for `brightRed`. */
-export const TERMINAL_LABELS: Readonly<Record<ThemeTerminalKey, string>> = {
-  foreground: "Text",
-  background: "Background",
-  cursor: "Cursor",
-  cursorAccent: "Text under the cursor",
-  selectionBackground: "Selection",
-  selectionForeground: "Selected text",
-  black: "Black",
-  red: "Red",
-  green: "Green",
-  yellow: "Yellow",
-  blue: "Blue",
-  magenta: "Magenta",
-  cyan: "Cyan",
-  white: "White",
-  brightBlack: "Bright black",
-  brightRed: "Bright red",
-  brightGreen: "Bright green",
-  brightYellow: "Bright yellow",
-  brightBlue: "Bright blue",
-  brightMagenta: "Bright magenta",
-  brightCyan: "Bright cyan",
-  brightWhite: "Bright white",
-};
-
 export type ScenePartId = keyof typeof STATIC_PARTS | `ansi.${AnsiKey}`;
 
 /** The part of one ANSI color, such as `ansi.red`. */
@@ -351,71 +319,13 @@ export function ownColorText(theme: ThemeEntry, target: TokenTarget): string {
 
 /**
  * The theme with one scene token set to `value`, or unset by empty text.
- * The value must come from `colorInput` or `paletteReference`. Shadows
+ * The value must be normalized, as `ColorRoleEditor` writes it. Shadows
  * change in the Shadows panel, so they come back as they were.
  */
 export function remapToken(theme: ThemeEntry, key: string, value: string): ThemeEntry {
   const target = tokenTarget(key);
   if (!target || target.kind === "shadow") return theme;
   return withColor(theme, target.kind === "color" ? "colors" : "terminal", target.key, value);
-}
-
-/** The reference text for a palette key and a percent alpha: `$accent` or `$accent/40`. */
-export function paletteReference(key: string, alpha = 100): string {
-  return formatColorReference(key, alpha);
-}
-
-/** What a token's own text is: unset, a palette reference or a raw color. */
-export type ColorSource =
-  | { kind: "unset" }
-  | { kind: "reference"; reference: ColorReference; text: string }
-  | { kind: "raw"; text: string }
-  | { kind: "invalid"; text: string };
-
-export function colorSource(text: string): ColorSource {
-  const trimmed = text.trim();
-  if (trimmed === "") return { kind: "unset" };
-  if (trimmed.startsWith("$")) {
-    const reference = parseColorReference(trimmed);
-    return reference
-      ? {
-          kind: "reference",
-          reference,
-          text: formatColorReference(reference.key, reference.alpha),
-        }
-      : { kind: "invalid", text: trimmed };
-  }
-  return parseColor(trimmed) ? { kind: "raw", text: trimmed } : { kind: "invalid", text: trimmed };
-}
-
-/**
- * Typed text as the theme stores it, or null while it is not a color yet.
- * Empty text unsets. A reference is written in our form. Hex stays hex, in
- * lower case with alpha only when translucent. Any other form becomes
- * `oklch()`, so only parsed values reach the draft.
- */
-export function colorInput(text: string): string | null {
-  const trimmed = text.trim();
-  if (trimmed === "") return "";
-  if (trimmed.startsWith("$")) {
-    const reference = parseColorReference(trimmed);
-    return reference ? formatColorReference(reference.key, reference.alpha) : null;
-  }
-  const color = parseColor(trimmed);
-  if (!color) return null;
-  return trimmed.startsWith("#") ? toHex(color, color.alpha < 1) : formatOklch(color);
-}
-
-const KNOWN_PALETTE_KEYS = new Set<string>(THEME_PALETTE_KEYS);
-
-/** Keys of a compiled palette: the standard keys in their order, then the theme's own by name. */
-export function paletteKeys(palette: Readonly<Record<string, unknown>>): string[] {
-  const keys = Object.keys(palette);
-  const own = new Set(keys);
-  return [
-    ...THEME_PALETTE_KEYS.filter((key) => own.has(key)),
-    ...keys.filter((key) => !KNOWN_PALETTE_KEYS.has(key)).sort(),
-  ];
 }
 
 // Compare.
