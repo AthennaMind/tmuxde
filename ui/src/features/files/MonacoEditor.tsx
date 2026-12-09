@@ -8,15 +8,12 @@ import type { OnMount, OnChange } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
-import { applyMonacoTheme, useMonacoTheme } from "./monacoTheme";
+import { applyMonacoTheme, useCodeFont, useMonacoTheme } from "./monacoTheme";
 import { EditorGitChanges } from "./editorGitChanges";
 import { AgentComments } from "./AgentComments";
 import { FileLoading } from "./FileLoading";
 // Before loader.config, so Monaco finds the bundled workers.
 import "./monacoWorkers";
-
-/** Same face as terminal and repository views. */
-const CODE_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
 
 // Configure @monaco-editor/react to use the locally installed monaco-editor
 // instead of fetching from CDN
@@ -65,22 +62,31 @@ export function MonacoEditor({
   const theme = useMonacoTheme();
   // Set once Monaco has mounted. The effects below reach it through this.
   const [editor, setEditor] = useState<CodeEditor | null>(null);
+  // Weight in effect: the user's setting, else the theme's, else the default.
   const codeWeight = useTerminalStore((s) => s.codeWeight);
+  const codeFont = useCodeFont();
   // Follows the code zoom unless the caller fixes a size.
   const codeZoom = useTerminalStore((s) => s.codeZoom);
   const fontSize = fixedFontSize ?? Math.round(14 * codeZoom);
 
   // The package calls the `onMount` of its first render, once. It only
   // hands the editor over. Everything that reads props runs in effects.
-  const handleMount: OnMount = useCallback((mounted, monacoApi) => {
+  const handleMount: OnMount = useCallback((mounted) => {
     setEditor(mounted);
-    // Monaco measures glyphs once. If the web font lands after mount, those
-    // widths are the fallback's and the cursor drifts off the text.
-    void document.fonts
-      .load('400 16px "Cascadia Code"', "W")
-      .then(() => monacoApi.editor.remeasureFonts())
-      .catch(() => {});
   }, []);
+
+  // Monaco measures glyphs once. If the web font lands after mount, or a
+  // theme picks another face, those widths are stale and the cursor drifts
+  // off the text.
+  useEffect(() => {
+    if (!editor) return;
+    // Only the first face, so the fallbacks in the list do not download.
+    const face = codeFont.split(",")[0]!.trim();
+    void document.fonts
+      .load(`400 16px ${face}`, "W")
+      .then(() => monaco.editor.remeasureFonts())
+      .catch(() => {});
+  }, [editor, codeFont]);
 
   useLayoutEffect(() => {
     if (!editor) return;
@@ -189,7 +195,7 @@ export function MonacoEditor({
             language={language}
             defaultValue={content}
             theme={theme}
-            beforeMount={applyMonacoTheme}
+            beforeMount={() => applyMonacoTheme()}
             loading={null}
             onChange={handleChange}
             onMount={handleMount}
@@ -202,7 +208,7 @@ export function MonacoEditor({
               ...(file && { glyphMargin: true }),
               wordWrap,
               fontSize,
-              fontFamily: CODE_FONT,
+              fontFamily: codeFont,
               fontWeight: String(codeWeight),
               fontLigatures: true,
               scrollBeyondLastLine: false,

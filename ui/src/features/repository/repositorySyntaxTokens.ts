@@ -90,13 +90,19 @@ function getHighlighter() {
           "editor.foreground": "var(--text)",
           "editor.background": "var(--surface-sunken)",
         },
+        // A rule on a longer scope wins over a shorter one, so the role rules
+        // below refine the four broad ones. Each role defaults in tokens.css to
+        // the broad color it refines, so code paints the same until a theme
+        // sets the role. Punctuation has no rule on purpose: a leaf rule would
+        // repaint quotes and comment marks, which inherit their string or
+        // comment color today.
         tokenColors: [
           {
             scope: ["keyword", "storage"],
             settings: { foreground: "var(--term-keyword)" },
           },
           {
-            scope: ["string", "constant", "markup.inline"],
+            scope: ["string", "markup.inline"],
             settings: { foreground: "var(--term-value)" },
           },
           {
@@ -106,6 +112,46 @@ function getHighlighter() {
           {
             scope: ["comment"],
             settings: { foreground: "var(--term-comment)" },
+          },
+          {
+            scope: ["entity.name.function", "support.function"],
+            settings: { foreground: "var(--term-function)" },
+          },
+          {
+            scope: [
+              "entity.name.type",
+              "entity.name.class",
+              "entity.other.inherited-class",
+              "support.type",
+              "support.class",
+            ],
+            settings: { foreground: "var(--term-type)" },
+          },
+          {
+            scope: ["constant"],
+            settings: { foreground: "var(--term-constant)" },
+          },
+          {
+            scope: ["constant.numeric"],
+            settings: { foreground: "var(--term-number)" },
+          },
+          {
+            scope: ["entity.name.tag", "support.class.component"],
+            settings: { foreground: "var(--term-tag)" },
+          },
+          {
+            scope: ["entity.other.attribute-name", "support.type.property-name"],
+            settings: { foreground: "var(--term-attribute)" },
+          },
+          {
+            scope: ["keyword.operator"],
+            settings: { foreground: "var(--term-operator)" },
+          },
+          {
+            // Word operators such as `new`, `typeof` and `instanceof` read as
+            // keywords, whatever color a theme gives symbol operators.
+            scope: ["keyword.operator.new", "keyword.operator.expression"],
+            settings: { foreground: "var(--term-keyword)" },
           },
         ],
       },

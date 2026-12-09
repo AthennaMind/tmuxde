@@ -2,12 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  DEFAULT_TERMINAL_THEME,
-  getTerminalTheme,
-  terminalThemes,
-  type TerminalTheme,
-} from "./terminalThemes";
+import { CONTRAST_PAIRS, tokenByKey } from "@/features/theming/tokenRegistry";
+import { contrastRatio, inGamut, parseColor, toHex, type Oklch } from "@/shared/color";
+import { terminalThemes, type TerminalTheme } from "./terminalThemes";
 
 /**
  * Every foreground/background pair in the design system, checked against WCAG.
@@ -37,12 +34,20 @@ import {
  * is gone. Feature code reads the semantic tokens, and every fill that takes
  * text of its own is listed by name in `FILLED` below.
  *
+ * ## Where the pairs and the maths live
+ *
+ * The colour maths is `shared/color.ts`, shared with themes, xterm and
+ * Monaco. The pairs below are the floor. `tokenRegistry.ts` lists them, plus
+ * pairs for newer tokens, as `CONTRAST_PAIRS`, which the theme editor's
+ * contrast report reads. The last tests here check both lists.
+ *
  * ## What is known-failing and not asserted
  *
  * - `--line` on the surfaces: 1.41:1 light, 1.31:1 dark, against the 3:1
- *   floor WCAG 1.4.11 sets for a control boundary.
- *   Fixing it needs a distinct token for control borders rather than a darker
- *   `--line` for every divider in the app — a design decision, not a bug fix.
+ *   floor WCAG 1.4.11 sets for a control boundary. Control borders read
+ *   `--line-control`, which a theme can raise to 3:1 without a darker
+ *   `--line` for every divider in the app. The default keeps today's
+ *   `--line-strong`, so it is not asserted either.
  * - The named xterm palettes in `terminalThemes.ts`. They are reproductions
  *   (Dracula, Solarized, …); "correct" there means faithful to the original,
  *   and several originals fail. Changing them would make the themes wrong in
@@ -55,28 +60,37 @@ const CSS = readFileSync(
   "utf8",
 );
 
-type Oklch = { L: number; C: number; h: number };
-
 /** The text of one declaration block, selected by its opening selector. */
 function block(selector: string): string {
   const start = CSS.indexOf(selector);
   expect(start, `${selector} block not found`).toBeGreaterThan(-1);
   const open = CSS.indexOf("{", start);
   const close = CSS.indexOf("\n}", open);
-  return CSS.slice(open, close);
+  return CSS.slice(open, close).replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
 /**
- * Read one scheme's raw token values.
+ * Read one scheme's colour tokens.
  *
- * Only the literal `oklch(...)` declarations. A token defined as `var(...)`,
- * such as `--term-prompt`, is checked through the token it points at.
+ * A token defined as `var(...)`, such as `--term-prompt`, takes the value of
+ * the token it points at in the same block, as the browser resolves it.
+ * Values that are not colours, such as shadows, are left out.
  */
 function scheme(selector: string): Record<string, Oklch> {
+  const raw = new Map<string, string>();
+  for (const m of block(selector).matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+    raw.set(m[1]!, m[2]!.trim());
+  }
+  const resolve = (value: string, depth = 0): Oklch | null => {
+    const alias = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value);
+    if (!alias) return parseColor(value);
+    const target = raw.get(alias[1]!);
+    return target === undefined || depth > 8 ? null : resolve(target, depth + 1);
+  };
   const out: Record<string, Oklch> = {};
-  const re = /(--[\w-]+):\s*oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/[^)]*)?\)/g;
-  for (const m of block(selector).matchAll(re)) {
-    out[m[1]!] = { L: Number(m[2]), C: Number(m[3]), h: Number(m[4]) };
+  for (const [name, value] of raw) {
+    const colour = resolve(value);
+    if (colour) out[name] = colour;
   }
   return out;
 }
@@ -95,40 +109,16 @@ function utilityRefs(): Record<string, string> {
   return refs;
 }
 
+/** The CSS variable behind a registry key. */
+function cssVarOf(key: string): string {
+  const token = tokenByKey(key);
+  expect(token, `${key} is not in the token registry`).toBeDefined();
+  return token!.cssVar;
+}
+
 /** Names of every custom property one scheme block declares, literal or not. */
 function declared(selector: string): Set<string> {
   return new Set([...block(selector).matchAll(/(--[\w-]+):/g)].map((m) => m[1]!));
-}
-
-/** oklch → linear sRGB. The standard matrix; no gamma, luminance wants linear. */
-function linearSrgb({ L, C, h }: Oklch): [number, number, number] {
-  const hr = (h * Math.PI) / 180;
-  const a = C * Math.cos(hr);
-  const b = C * Math.sin(hr);
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ];
-}
-
-function luminance(c: Oklch): number {
-  const [r, g, b] = linearSrgb(c).map((v) => Math.min(1, Math.max(0, v)));
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-}
-
-function contrast(fg: Oklch, bg: Oklch): number {
-  const a = luminance(fg);
-  const b = luminance(bg);
-  return a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
-}
-
-/** True when the colour survives a round trip through sRGB unclipped. */
-function inGamut(c: Oklch): boolean {
-  return linearSrgb(c).every((v) => v >= -0.001 && v <= 1.001);
 }
 
 const SURFACES = [
@@ -206,7 +196,7 @@ describe.each([
     for (const [fg, need] of FOREGROUNDS) {
       const colour = tokens[fg];
       expect(colour, `${fg} missing from the ${name} scheme`).toBeDefined();
-      const ratio = contrast(colour!, bg!);
+      const ratio = contrastRatio(colour!, bg!);
       expect(
         ratio,
         `${fg} on ${surface} is ${ratio.toFixed(2)}:1, needs ${need}:1`,
@@ -216,7 +206,7 @@ describe.each([
 
   it("puts readable text on every filled brand and signal surface", () => {
     for (const [fg, bg] of FILLED) {
-      const ratio = contrast(tokens[fg]!, tokens[bg]!);
+      const ratio = contrastRatio(tokens[fg]!, tokens[bg]!);
       expect(ratio, `${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_NORMAL);
     }
   });
@@ -225,7 +215,7 @@ describe.each([
     // Banners, badges and the kit's danger button draw a signal colour on
     // its `-surface` tint.
     for (const signal of SIGNALS) {
-      const ratio = contrast(tokens[signal]!, tokens[`${signal}-surface`]!);
+      const ratio = contrastRatio(tokens[signal]!, tokens[`${signal}-surface`]!);
       expect(
         ratio,
         `${signal} on ${signal}-surface is ${ratio.toFixed(2)}:1`,
@@ -237,13 +227,13 @@ describe.each([
     // The hover fill once matched the menu panel itself. Keyboard focus in
     // every menu measured 1.00:1 and vanished.
     const fill = tokens["--surface-hover"]!;
-    const menu = contrast(fill, tokens["--surface-panel"]!);
+    const menu = contrastRatio(fill, tokens["--surface-panel"]!);
     expect(
       menu,
       `--surface-hover on --surface-panel is ${menu.toFixed(2)}:1`,
     ).toBeGreaterThanOrEqual(1.2);
     for (const surface of SURFACES) {
-      const ratio = contrast(fill, tokens[surface]!);
+      const ratio = contrastRatio(fill, tokens[surface]!);
       expect(
         ratio,
         `--surface-hover on ${surface} is ${ratio.toFixed(2)}:1`,
@@ -257,6 +247,52 @@ describe.each([
     // written numbers would be a ratio nobody ever sees.
     for (const [token, colour] of Object.entries(tokens)) {
       expect(inGamut(colour), `${token} clips outside sRGB`).toBe(true);
+    }
+  });
+
+  it("passes every pair in the token registry", () => {
+    // The theme editor's report reads the same list, so what passes here is
+    // what a user sees as passing.
+    const failures = CONTRAST_PAIRS.flatMap(({ foreground, background, minimum }) => {
+      const fg = tokens[cssVarOf(foreground)];
+      const bg = tokens[cssVarOf(background)];
+      if (!fg || !bg) return [`${foreground} on ${background}: token missing`];
+      const ratio = contrastRatio(fg, bg);
+      return ratio >= minimum
+        ? []
+        : [`${foreground} on ${background} is ${ratio.toFixed(2)}:1, needs ${minimum}:1`];
+    });
+    expect(failures).toEqual([]);
+  });
+});
+
+describe("the token registry", () => {
+  it("lists every pair this file asserts, at the same floor", () => {
+    // The pairs above are the floor. Dropping one from the registry would
+    // hide it from the theme editor's report.
+    const listed = new Map(
+      CONTRAST_PAIRS.map((pair) => [
+        `${cssVarOf(pair.foreground)} on ${cssVarOf(pair.background)}`,
+        pair.minimum,
+      ]),
+    );
+    const floor: [string, string, number][] = [
+      ...SURFACES.flatMap((surface) =>
+        FOREGROUNDS.map(([fg, need]): [string, string, number] => [fg, surface, need]),
+      ),
+      ...FILLED.map(([fg, bg]): [string, string, number] => [fg, bg, AA_NORMAL]),
+      ...SIGNALS.map((signal): [string, string, number] => [
+        signal,
+        `${signal}-surface`,
+        AA_NORMAL,
+      ]),
+      ["--surface-hover", "--surface-panel", 1.2],
+      ...SURFACES.map((surface): [string, string, number] => ["--surface-hover", surface, 1.1]),
+    ];
+    for (const [fg, bg, need] of floor) {
+      const minimum = listed.get(`${fg} on ${bg}`);
+      expect(minimum, `${fg} on ${bg} is not in CONTRAST_PAIRS`).toBeDefined();
+      expect(minimum!, `${fg} on ${bg}`).toBeGreaterThanOrEqual(need);
     }
   });
 });
@@ -288,51 +324,36 @@ describe("the brand hazard specifically", () => {
 
     // The site's value, verbatim. If light mode ever adopts it for --brand,
     // this fails with the number that makes the problem obvious.
-    expect(dark["--brand"]!.L).toBeCloseTo(0.8627, 3);
-    expect(light["--brand"]!.L).toBeLessThan(0.6);
+    expect(dark["--brand"]!.l).toBeCloseTo(0.8627, 3);
+    expect(light["--brand"]!.l).toBeLessThan(0.6);
 
-    const asText = contrast(dark["--brand"]!, light["--surface-raised"]!);
+    const asText = contrastRatio(dark["--brand"]!, light["--surface-raised"]!);
     expect(asText).toBeLessThan(2); // documents *why* the two differ
   });
 
   it("keeps the bright green available for fills in both schemes", () => {
     const light = scheme(":root {");
     const dark = scheme(".dark {");
-    expect(light["--brand-fill"]!.L).toBeCloseTo(0.8627, 3);
-    expect(dark["--brand-fill"]!.L).toBeCloseTo(0.8627, 3);
+    expect(light["--brand-fill"]!.l).toBeCloseTo(0.8627, 3);
+    expect(dark["--brand-fill"]!.l).toBeCloseTo(0.8627, 3);
 
     // And that a fill is usable: dark text on it, in both schemes.
-    expect(contrast(light["--surface-inverse"]!, light["--brand-fill"]!)).toBeGreaterThanOrEqual(
-      AA_NORMAL,
-    );
+    const fill = contrastRatio(light["--surface-inverse"]!, light["--brand-fill"]!);
+    expect(fill).toBeGreaterThanOrEqual(AA_NORMAL);
   });
 });
 
 /** sRGB channel bytes, the way the browser paints an oklch token. */
 function toBytes(c: Oklch): number[] {
-  return linearSrgb(c).map((v) => {
-    const x = Math.min(1, Math.max(0, v));
-    const encoded = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-    return Math.round(encoded * 255);
-  });
+  return hexBytes(toHex(c));
 }
 
 function hexBytes(hex: string): number[] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 }
 
-function hexLuminance(hex: string): number {
-  const [r, g, b] = hexBytes(hex).map((byte) => {
-    const v = byte / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-}
-
 function hexContrast(fg: string, bg: string): number {
-  const a = hexLuminance(fg);
-  const b = hexLuminance(bg);
-  return a > b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05);
+  return contrastRatio(parseColor(fg)!, parseColor(bg)!);
 }
 
 type Ansi = Exclude<keyof TerminalTheme, "name" | "selectionForeground">;
@@ -442,21 +463,5 @@ describe.each(PALETTES)("the tmuxde $name terminal palette", (palette) => {
       hexContrast(theme.selectionForeground!, theme.selectionBackground),
     ).toBeGreaterThanOrEqual(AA_NORMAL);
     expect(hexContrast(theme.cursorAccent, theme.cursor)).toBeGreaterThanOrEqual(AA_NORMAL);
-  });
-});
-
-describe("the default terminal theme", () => {
-  it("matches the app scheme", () => {
-    expect(getTerminalTheme(DEFAULT_TERMINAL_THEME, "dark")).toBe(terminalThemes.tmuxdeDark);
-    expect(getTerminalTheme(DEFAULT_TERMINAL_THEME, "light")).toBe(terminalThemes.tmuxdeLight);
-  });
-
-  it("keeps a picked theme in either scheme", () => {
-    expect(getTerminalTheme("nord", "light")).toBe(terminalThemes.nord);
-    expect(getTerminalTheme("tmuxdeDark", "light")).toBe(terminalThemes.tmuxdeDark);
-  });
-
-  it("falls back to the matching palette for an unknown name", () => {
-    expect(getTerminalTheme("removed-theme", "light")).toBe(terminalThemes.tmuxdeLight);
   });
 });

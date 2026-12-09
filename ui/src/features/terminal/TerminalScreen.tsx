@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
-import { useTheme } from "@/theme/useTheme";
 import type { PreviewFrame } from "@/protocol";
 import { terminalFontFamily, refreshWhenFontLoads } from "./terminalFont";
-import { getTerminalTheme, terminalThemeToXterm } from "./terminalThemes";
+import { terminalThemeToXterm, type TerminalTheme } from "./terminalThemes";
 import { useTerminalStore } from "./terminalStore";
+import { useTerminalPalette } from "./useTerminalPalette";
 import "@xterm/xterm/css/xterm.css";
 
 /** A screen is fitted locally. Preview terminals never attach, resize or send input. */
@@ -21,9 +21,14 @@ export function TerminalScreen({
   const terminal = useRef<Terminal | null>(null);
   const font = useTerminalStore((s) => s.fontFamily);
   const weight = useTerminalStore((s) => s.terminalWeight);
-  const themeName = useTerminalStore((s) => s.themeName);
-  const scheme = useTheme().resolvedTheme === "light" ? "light" : "dark";
-  const theme = useMemo(() => getTerminalTheme(themeName, scheme), [themeName, scheme]);
+  const theme = useTerminalPalette();
+  // The palette the terminal draws with now, so an unchanged one is not set again.
+  const applied = useRef<TerminalTheme | null>(null);
+  // Built with the palette of its render. Later palettes apply in place.
+  const initialTheme = useEffectEvent(() => {
+    applied.current = theme;
+    return terminalThemeToXterm(theme);
+  });
 
   useEffect(() => {
     const parent = host.current!;
@@ -39,7 +44,7 @@ export function TerminalScreen({
       fontWeightBold: 700,
       lineHeight: 1,
       cursorBlink: false,
-      theme: terminalThemeToXterm(theme),
+      theme: initialTheme(),
       allowProposedApi: true,
       overviewRuler: { width: 0 },
     });
@@ -69,7 +74,7 @@ export function TerminalScreen({
     observer.observe(parent);
     const screen = element.querySelector(".xterm-screen");
     if (screen) observer.observe(screen);
-    void refreshWhenFontLoads(term, document.fonts, fit);
+    void refreshWhenFontLoads(term, document.fonts, fit, { family: font, weight });
     fit();
     return () => {
       observer.disconnect();
@@ -77,7 +82,17 @@ export function TerminalScreen({
       term.dispose();
       element.replaceChildren();
     };
-  }, [frame.cols, frame.rows, font, weight, theme, readable]);
+  }, [frame.cols, frame.rows, font, weight, readable]);
+
+  // A palette change repaints the cells in place. Overview cards keep their
+  // terminals, which matters while a theme draft changes every frame. The
+  // palette object changes only when a color does.
+  useEffect(() => {
+    const term = terminal.current;
+    if (!term || applied.current === theme) return;
+    applied.current = theme;
+    term.options.theme = terminalThemeToXterm(theme);
+  }, [theme]);
 
   useEffect(() => {
     // capture-pane ends every row with LF. Drop the final LF to avoid scrolling.
@@ -85,7 +100,7 @@ export function TerminalScreen({
       "\x1b[0m\x1b[2J\x1b[H\x1b[?25l\x1b[?7l" +
         frame.content.replace(/\n$/, "").replace(/\n/g, "\r\n"),
     );
-  }, [frame, font, weight, theme, readable]);
+  }, [frame, font, weight, readable]);
 
   return (
     <div

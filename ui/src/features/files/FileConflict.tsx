@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
 import { getMonacoLanguage } from "./fileUtils";
-import { applyMonacoTheme, useMonacoTheme } from "./monacoTheme";
+import { applyMonacoTheme, useCodeFont, useMonacoTheme } from "./monacoTheme";
 import "./monacoWorkers";
 
 export function FileConflict({ path, disk, draft }: { path: string; disk: string; draft: string }) {
@@ -10,6 +10,8 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
   const container = useRef<HTMLDivElement>(null);
   const zoom = useTerminalStore((state) => state.codeZoom);
   const weight = useTerminalStore((state) => state.codeWeight);
+  // The theme's code face, like the editor beside it.
+  const codeFont = useCodeFont();
 
   useEffect(() => {
     if (!container.current) return;
@@ -24,13 +26,25 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
       automaticLayout: true,
       renderSideBySide: true,
       scrollBeyondLastLine: false,
-      fontFamily: '"Cascadia Code", "IBM Plex Mono", monospace',
+      fontFamily: codeFont,
       fontSize: Math.round(14 * zoom),
       fontWeight: String(weight),
     });
     const viewModel = editor.createViewModel({ original, modified });
     editor.setModel(viewModel);
+    // Monaco measures glyphs once. A face that lands after mount leaves the
+    // cursor off the text until it measures again. Only the first face, so
+    // the fallbacks in the list do not download.
+    let disposed = false;
+    const face = codeFont.split(",")[0]!.trim();
+    void document.fonts
+      .load(`${weight} 16px ${face}`, "W")
+      .then(() => {
+        if (!disposed) monaco.editor.remeasureFonts();
+      })
+      .catch(() => {});
     return () => {
+      disposed = true;
       // Detach now, then release models after the worker finishes reading them.
       editor.setModel(null);
       editor.dispose();
@@ -40,7 +54,7 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
         modified.dispose();
       });
     };
-  }, [path, disk, draft, zoom, weight]);
+  }, [path, disk, draft, zoom, weight, codeFont]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

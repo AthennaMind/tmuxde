@@ -12,9 +12,9 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { SearchAddon } from "@xterm/addon-search";
 import "@xterm/xterm/css/xterm.css";
-import { getTerminalTheme, terminalThemeToXterm, type ColorScheme } from "./terminalThemes";
-import { useTheme } from "@/theme/useTheme";
-import { createXterm } from "./xtermFactory";
+import { terminalThemeToXterm } from "./terminalThemes";
+import { useTerminalPalette } from "./useTerminalPalette";
+import { createXterm, remeasureXterm } from "./xtermFactory";
 import { fileLinkProvider } from "./fileLinks";
 import { resolveFileLink } from "./resolveFileLink";
 import { useFileStore } from "@/features/files/fileStore";
@@ -24,7 +24,7 @@ import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { copyText, copyFailureReason } from "@/shared/clipboard";
 import { decodeOsc52 } from "./osc52";
-import { terminalFontFamily } from "./terminalFont";
+import { refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
 import { consumeTerminalInput } from "./terminalInput";
 import { clipboardImage } from "@/features/photos/photoUploadClient";
 import { insertPhoto, photoInsertBlocker } from "@/features/photos/photoInsert";
@@ -114,6 +114,8 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
     mountRetries: ReturnType<typeof setTimeout>[];
   }>({ debounce: null, settle: null, mountRetries: [] });
   const optionsRafRef = useRef<number | null>(null);
+  /** Font family and weight whose face was last waited for. */
+  const loadedFontRef = useRef("");
   const atlasDisposableRef = useRef<{ dispose: () => void } | null>(null);
 
   // Per-field selectors: a change to one setting shouldn't re-render this
@@ -121,8 +123,8 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
   const fontSize = useTerminalStore((s) => s.fontSize);
   const fontFamily = useTerminalStore((s) => s.fontFamily);
   const terminalWeight = useTerminalStore((s) => s.terminalWeight);
-  const themeName = useTerminalStore((s) => s.themeName);
-  const scheme: ColorScheme = useTheme().resolvedTheme === "light" ? "light" : "dark";
+  // The resolved palette. The object changes only when a color does.
+  const palette = useTerminalPalette();
   const cursorStyle = useTerminalStore((s) => s.cursorStyle);
   const cursorBlink = useTerminalStore((s) => s.cursorBlink);
   const scrollback = useTerminalStore((s) => s.scrollback);
@@ -340,8 +342,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
    */
   const initialSettings = useEffectEvent(() => ({
     options: {
-      themeName,
-      scheme,
+      theme: palette,
       fontSize,
       fontFamily,
       fontWeight: terminalWeight,
@@ -365,6 +366,8 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       container: containerRef.current,
       ...settings.options,
     });
+    // createXterm waits for this face itself.
+    loadedFontRef.current = `${settings.options.fontWeight} ${settings.options.fontFamily}`;
 
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
@@ -862,9 +865,25 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       terminal.options.cursorStyle = cursorStyle;
       terminal.options.cursorBlink = cursorBlink;
       terminal.options.scrollback = scrollback;
-      terminal.options.theme = terminalThemeToXterm(getTerminalTheme(themeName, scheme));
+      terminal.options.theme = terminalThemeToXterm(palette);
 
       scheduleFitRef.current?.();
+
+      // A theme or a setting can pick a face that loads only on request,
+      // such as IBM Plex Mono. Remeasure and repaint once it is in.
+      const font = `${terminalWeight} ${fontFamily}`;
+      if (loadedFontRef.current !== font) {
+        loadedFontRef.current = font;
+        void refreshWhenFontLoads(
+          terminal,
+          document.fonts,
+          () => {
+            remeasureXterm(terminal);
+            scheduleFitRef.current?.();
+          },
+          { family: fontFamily, weight: terminalWeight },
+        );
+      }
 
       // A font/theme change rebuilds the WebGL atlas asynchronously; refit
       // once it lands, otherwise cell metrics can be stale. Debounced through
@@ -877,16 +896,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         });
       }
     });
-  }, [
-    fontSize,
-    fontFamily,
-    terminalWeight,
-    themeName,
-    scheme,
-    cursorStyle,
-    cursorBlink,
-    scrollback,
-  ]);
+  }, [fontSize, fontFamily, terminalWeight, palette, cursorStyle, cursorBlink, scrollback]);
 
   useRelaySubscription((msg: ServerMessage) => {
     // NOTE: there is deliberately no auth:success re-attach here. Reconnects
@@ -1027,7 +1037,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         role="group"
         aria-label={sessionName ? `Terminal, session ${sessionName}` : "Terminal"}
         className={cx("h-full w-full", !sessionName && "invisible")}
-        style={{ backgroundColor: getTerminalTheme(themeName, scheme).background }}
+        style={{ backgroundColor: palette.background }}
       />
 
       {/* Attaching — pointer-events-none so keyboard/touch input still lands

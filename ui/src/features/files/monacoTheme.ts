@@ -1,44 +1,86 @@
 import { useEffect } from "react";
 import * as monaco from "monaco-editor";
-import { useTheme } from "@/theme/useTheme";
+import { toHex } from "@/shared/color";
+import { useThemeMode } from "@/theme/useTheme";
+import type { ResolvedTheme } from "@/theme/themeContext";
+import type { CompiledScheme } from "@/features/theming/compileTheme";
+import { useThemingStore } from "@/features/theming/themingStore";
+import { tokenByKey } from "@/features/theming/tokenRegistry";
 
 const THEME = "tmuxde";
 
-/** Monaco needs hex colors. Resolve app tokens through browser color conversion. */
-export function applyMonacoTheme(): string {
-  const styles = getComputedStyle(document.documentElement);
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1;
-  const context = canvas.getContext("2d")!;
-  const color = (token: string): string => {
-    context.clearRect(0, 0, 1, 1);
-    context.fillStyle = styles.getPropertyValue(token).trim();
-    context.fillRect(0, 0, 1, 1);
-    return `#${Array.from(context.getImageData(0, 0, 1, 1).data)
-      .slice(0, 3)
-      .map((channel) => channel.toString(16).padStart(2, "0"))
-      .join("")}`;
-  };
-  const background = color("--surface-base");
-  const foreground = color("--text");
-  const muted = color("--text-muted");
-  const border = color("--line");
-  const accent = color("--surface-hover");
-  const brand = color("--brand");
-  const panel = color("--surface-panel");
+/** Same face as terminal and repository views, until a theme sets `fonts.code`. */
+const CODE_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
 
-  monaco.editor.defineTheme(THEME, {
-    base: document.documentElement.classList.contains("dark") ? "vs-dark" : "vs",
+/**
+ * Syntax roles that get a Monaco rule only when the active theme sets them.
+ * Without one, those tokens keep the colors of Monaco's base theme, as
+ * before themes existed.
+ */
+const OPTIONAL_ROLES: readonly (readonly [role: string, token: string])[] = [
+  ["syntax.function", "function"],
+  ["syntax.constant", "constant"],
+  ["syntax.tag", "tag"],
+  ["syntax.attribute", "attribute.name"],
+  ["syntax.operator", "operator"],
+];
+
+/** True when the compiled theme sets this token itself, not through `tokens.css`. */
+function themeSets(compiled: CompiledScheme, key: string): boolean {
+  const cssVar = tokenByKey(key)?.cssVar;
+  return !!cssVar && Object.hasOwn(compiled.overrides, cssVar);
+}
+
+/**
+ * Monaco theme data for a compiled theme. Pure, so tests can run it.
+ *
+ * Colors come from the engine's resolved tokens as `#rrggbb`, the same
+ * values the tokens paint. The theme's own `monaco` block applies last:
+ * its colors replace ours and its rules come after ours.
+ */
+export function monacoThemeData(
+  compiled: CompiledScheme,
+  scheme: ResolvedTheme = compiled.scheme,
+): monaco.editor.IStandaloneThemeData {
+  const color = (key: string): string => {
+    const value = compiled.colors[key];
+    return value ? toHex(value) : "#000000";
+  };
+  const background = color("surface.base");
+  const foreground = color("text");
+  const muted = color("text.muted");
+  const border = color("line");
+  const accent = color("surface.hover");
+  const brand = color("brand");
+  const panel = color("surface.panel");
+  const added = color("diff.addedText");
+  const removed = color("diff.removedText");
+
+  const rules: monaco.editor.ITokenThemeRule[] = [
+    { token: "", foreground },
+    { token: "comment", foreground: color("syntax.comment") },
+    { token: "keyword", foreground: color("syntax.keyword") },
+    { token: "string", foreground: color("syntax.value") },
+    { token: "number", foreground: color("syntax.number") },
+    { token: "type", foreground: color("syntax.type") },
+    { token: "delimiter", foreground: color("syntax.punctuation") },
+  ];
+  for (const [role, token] of OPTIONAL_ROLES) {
+    if (themeSets(compiled, role)) rules.push({ token, foreground: color(role) });
+  }
+  for (const rule of compiled.monaco.rules) {
+    rules.push({
+      token: rule.token,
+      ...(rule.foreground ? { foreground: rule.foreground } : {}),
+      ...(rule.background ? { background: rule.background } : {}),
+      ...(rule.fontStyle !== undefined ? { fontStyle: rule.fontStyle } : {}),
+    });
+  }
+
+  return {
+    base: scheme === "dark" ? "vs-dark" : "vs",
     inherit: true,
-    rules: [
-      { token: "", foreground },
-      { token: "comment", foreground: color("--term-comment") },
-      { token: "keyword", foreground: color("--term-keyword") },
-      { token: "string", foreground: color("--term-value") },
-      { token: "number", foreground: color("--term-value") },
-      { token: "type", foreground: color("--term-path") },
-      { token: "delimiter", foreground },
-    ],
+    rules,
     colors: {
       "editor.background": background,
       "editor.foreground": foreground,
@@ -46,8 +88,8 @@ export function applyMonacoTheme(): string {
       "editorLineNumber.foreground": muted,
       "editorLineNumber.activeForeground": foreground,
       "editorCursor.foreground": brand,
-      "editor.lineHighlightBackground": color("--surface-raised"),
-      "editor.lineHighlightBorder": color("--surface-raised"),
+      "editor.lineHighlightBackground": color("surface.raised"),
+      "editor.lineHighlightBorder": color("surface.raised"),
       "editor.selectionBackground": accent,
       "editor.inactiveSelectionBackground": `${accent}99`,
       "editor.selectionHighlightBackground": `${brand}22`,
@@ -67,25 +109,58 @@ export function applyMonacoTheme(): string {
       "editorSuggestWidget.border": border,
       "editorSuggestWidget.selectedBackground": accent,
       "editorOverviewRuler.background": background,
-      "diffEditor.insertedTextBackground": `${color("--term-added")}22`,
-      "diffEditor.removedTextBackground": `${color("--term-removed")}22`,
-      "diffEditor.insertedLineBackground": `${color("--term-added")}11`,
-      "diffEditor.removedLineBackground": `${color("--term-removed")}11`,
+      "diffEditor.insertedTextBackground": `${added}22`,
+      "diffEditor.removedTextBackground": `${removed}22`,
+      "diffEditor.insertedLineBackground": `${added}11`,
+      "diffEditor.removedLineBackground": `${removed}11`,
       "diffEditor.diagonalFill": border,
       "scrollbarSlider.background": `${muted}33`,
       "scrollbarSlider.hoverBackground": `${muted}55`,
       "scrollbarSlider.activeBackground": `${muted}77`,
-      focusBorder: brand,
+      focusBorder: color("focus.ring"),
+      ...compiled.monaco.colors,
     },
-  });
+  };
+}
+
+function rootScheme(): ResolvedTheme {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("light")
+    ? "light"
+    : "dark";
+}
+
+/**
+ * Define and select the app's Monaco theme from the compiled theme of
+ * `scheme`. Without one, the scheme class on the root decides. Anything
+ * else counts as none, since an editor's `beforeMount` passes the Monaco
+ * namespace here.
+ */
+export function applyMonacoTheme(scheme?: unknown): string {
+  const resolved: ResolvedTheme = scheme === "light" || scheme === "dark" ? scheme : rootScheme();
+  monaco.editor.defineTheme(
+    THEME,
+    monacoThemeData(useThemingStore.getState().compiled[resolved], resolved),
+  );
   monaco.editor.setTheme(THEME);
   return THEME;
 }
 
+/**
+ * Keep the Monaco theme in step with the app. It rebuilds when the scheme
+ * or its compiled theme changes. The theming store keeps the compiled
+ * object while its values stay, so other compiles cost nothing here.
+ */
 export function useMonacoTheme(): string {
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme } = useThemeMode();
+  const compiled = useThemingStore((state) => state.compiled[resolvedTheme]);
   useEffect(() => {
-    applyMonacoTheme();
-  }, [resolvedTheme]);
+    applyMonacoTheme(resolvedTheme);
+  }, [resolvedTheme, compiled]);
   return THEME;
+}
+
+/** The code font family list: the active theme's `fonts.code`, else today's face. */
+export function useCodeFont(): string {
+  const { resolvedTheme } = useThemeMode();
+  return useThemingStore((state) => state.compiled[resolvedTheme].fonts.code) ?? CODE_FONT;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
+import { firstFontFace, refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
 
 function terminal() {
   return {
@@ -48,6 +48,34 @@ describe("terminal icon font", () => {
     expect(remeasure).toHaveBeenCalledOnce();
     expect(view.clearTextureAtlas).toHaveBeenCalledOnce();
     expect(view.refresh).toHaveBeenCalledWith(0, 23);
+  });
+
+  it("also waits for the first face of the chosen font at its weight", async () => {
+    const view = terminal();
+    const load = vi.fn(async () => [] as FontFace[]);
+    await refreshWhenFontLoads(view, { load }, undefined, {
+      family: '"IBM Plex Mono", "Cascadia Code", monospace',
+      weight: 600,
+    });
+    expect(load).toHaveBeenCalledWith('600 16px "IBM Plex Mono"', "W");
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(view.clearTextureAtlas).toHaveBeenCalledOnce();
+  });
+
+  it("asks only for faces that load on request", async () => {
+    const view = terminal();
+    const load = vi.fn(async () => [] as FontFace[]);
+    // A retired default maps to Cascadia Code, which always loads.
+    await refreshWhenFontLoads(view, { load }, undefined, {
+      family: '"IBM Plex Mono", monospace',
+      weight: 400,
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(firstFontFace('"Cascadia Code", monospace')).toBeNull();
+    expect(firstFontFace("monospace")).toBeNull();
+    expect(firstFontFace("url(x), monospace")).toBeNull();
+    expect(firstFontFace("Fira Code, monospace")).toBe('"Fira Code"');
+    expect(firstFontFace("'IBM Plex Mono'")).toBe('"IBM Plex Mono"');
   });
 
   it("does not repaint terminal disposed during font download", async () => {

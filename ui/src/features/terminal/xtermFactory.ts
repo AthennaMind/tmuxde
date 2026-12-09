@@ -8,7 +8,7 @@ import { isDesktopShell, openInShell } from "@/shared/desktop";
 import { refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
 import { brightenDimText } from "./terminalDim";
 
-import { getTerminalTheme, terminalThemeToXterm, type ColorScheme } from "./terminalThemes";
+import { terminalThemeToXterm, type TerminalTheme } from "./terminalThemes";
 
 /**
  * Construct an xterm instance the way this app needs one.
@@ -27,9 +27,8 @@ export type XtermBundle = {
 
 export type XtermOptions = {
   container: HTMLElement;
-  themeName: string;
-  /** The app's resolved scheme, for the theme that matches it. */
-  scheme: ColorScheme;
+  /** The palette to draw with, from `useTerminalPalette`. */
+  theme: TerminalTheme;
   fontSize: number;
   fontFamily: string;
   fontWeight: number;
@@ -92,8 +91,6 @@ function patchRenderServiceDimensions(terminal: XTerm): void {
 }
 
 export function createXterm(options: XtermOptions): XtermBundle {
-  const theme = getTerminalTheme(options.themeName, options.scheme);
-
   /*
    * An absent option is omitted, never passed as `undefined`.
    *
@@ -115,7 +112,7 @@ export function createXterm(options: XtermOptions): XtermBundle {
     fontWeightBold: 700,
     lineHeight: 1.15,
     minimumContrastRatio: 4.5,
-    theme: terminalThemeToXterm(theme),
+    theme: terminalThemeToXterm(options.theme),
     allowProposedApi: true,
     macOptionIsMeta: true,
     ...(options.cursorStyle ? { cursorStyle: options.cursorStyle } : {}),
@@ -158,12 +155,21 @@ export function createXterm(options: XtermOptions): XtermBundle {
   }
 
   patchRenderServiceDimensions(terminal);
-  void refreshWhenFontLoads(terminal, document.fonts, () => {
-    // Remeasure character metrics before fitting with loaded web fonts.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (terminal as any)._core?._charSizeService?.measure();
-    fitAddon.fit();
-  });
+  void refreshWhenFontLoads(
+    terminal,
+    document.fonts,
+    () => {
+      remeasureXterm(terminal);
+      fitAddon.fit();
+    },
+    { family: options.fontFamily, weight: options.fontWeight },
+  );
 
   return { terminal, fitAddon, searchAddon };
+}
+
+/** Measure character metrics again, after a web font loaded. Fit after it. */
+export function remeasureXterm(terminal: XTerm): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (terminal as any)._core?._charSizeService?.measure();
 }
