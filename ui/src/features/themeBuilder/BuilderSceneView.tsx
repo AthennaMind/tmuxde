@@ -11,7 +11,11 @@ import {
   type Ref,
   type UIEvent,
 } from "react";
+import type { ThemeSettingKey } from "@/features/settings/settingsBridge";
+import { useThemeSettingSources } from "@/features/settings/useThemeSettingSources";
+import { useTerminalStore } from "@/features/terminal/terminalStore";
 import type { CompiledScheme } from "@/features/theming/compileTheme";
+import { useThemingStore } from "@/features/theming/themingStore";
 import { cx } from "@/shared/ui/kit";
 import { Part, SceneInspectProvider, type SceneInspectState } from "./BuilderScenePart";
 import {
@@ -34,6 +38,7 @@ import {
   SceneToast,
 } from "./BuilderSceneKit";
 import type { BuilderLayout } from "./builderTypes";
+import { sceneTextVars, type DeviceText } from "./sceneText";
 import { isScenePart, partsNear, type PartBox, type ScenePartId } from "./sceneTokens";
 
 /**
@@ -47,6 +52,42 @@ const BODY_TEXT: CSSProperties = {
   fontVariantLigatures: "var(--ui-font-sans-ligatures, normal)",
   letterSpacing: "var(--ui-font-sans-tracking, -0.003em)",
 };
+
+/**
+ * The user's own text settings, each while it wins over the theme. The
+ * scene draws them in place of the draft's values, as this device would,
+ * and the Typography panel says so beside each one.
+ */
+function useDeviceText(): DeviceText {
+  const sources = useThemeSettingSources();
+  const codeWeight = useTerminalStore((s) => s.codeWeight);
+  const size = useTerminalStore((s) => s.fontSize);
+  const weight = useTerminalStore((s) => s.terminalWeight);
+  const boldWeight = useTerminalStore((s) => s.terminalBoldWeight);
+  const lineHeight = useTerminalStore((s) => s.terminalLineHeight);
+  const letterSpacing = useTerminalStore((s) => s.terminalLetterSpacing);
+  // Only values the user set are here, see `ThemeSettingOverrides`.
+  const overrides = useThemingStore((s) => s.settings);
+  return useMemo(() => {
+    const own = <T,>(key: ThemeSettingKey, value: T) =>
+      sources[key] === "custom" ? value : undefined;
+    return {
+      code: {
+        weight: own("editor.fontWeight", codeWeight),
+        lineHeight: overrides.codeLineHeight,
+        letterSpacing: overrides.codeLetterSpacing,
+        ligatures: overrides.codeLigatures,
+      },
+      terminal: {
+        size: own("terminal.fontSize", size),
+        weight: own("terminal.fontWeight", weight),
+        boldWeight: own("terminal.boldWeight", boldWeight),
+        lineHeight: own("terminal.lineHeight", lineHeight),
+        letterSpacing: own("terminal.letterSpacing", letterSpacing),
+      },
+    };
+  }, [sources, codeWeight, size, weight, boldWeight, lineHeight, letterSpacing, overrides]);
+}
 
 /** The desktop scene: an IDE window, then the kit on cards. Columns follow the scene's width. */
 function DesktopScene({ compiled }: { compiled: CompiledScheme }) {
@@ -191,7 +232,8 @@ export interface SceneViewProps {
  * One scoped scene. The compiled variables sit as inline style on its root,
  * like `ThemePreviewCard`, so the app's utilities inside paint the theme's
  * colors, fonts, sizes and corners, and nothing outside changes. The root
- * scrolls, so even its scrollbar is the theme's.
+ * scrolls, so even its scrollbar is the theme's. Text settings the user
+ * set win over the theme there too, see `sceneTextVars`.
  *
  * In inspect mode a click or a tap picks the part under it instead of
  * acting, the pointer outlines the part under it, and Enter or Space picks
@@ -226,9 +268,16 @@ export function SceneView({
     }),
     [inspecting, focusable, picked, hovered, token, tabStop],
   );
+  const device = useDeviceText();
   const style = useMemo(
-    () => ({ ...compiled.vars, ...BODY_TEXT, colorScheme: compiled.scheme }) as CSSProperties,
-    [compiled],
+    () =>
+      ({
+        ...compiled.vars,
+        ...sceneTextVars(compiled.fonts, device),
+        ...BODY_TEXT,
+        colorScheme: compiled.scheme,
+      }) as CSSProperties,
+    [compiled, device],
   );
 
   const onClickCapture = (event: MouseEvent<HTMLElement>) => {

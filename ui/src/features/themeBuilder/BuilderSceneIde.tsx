@@ -15,6 +15,7 @@ import type { TerminalTheme } from "@/features/terminal/terminalThemes";
 import { cx } from "@/shared/ui/kit";
 import { Part } from "./BuilderScenePart";
 import { ANSI_KEYS, ansiPart, type ScenePartId } from "./sceneTokens";
+import { unsetFont } from "./typographyDefaults";
 
 /*
  * The IDE half of the preview scene: rail, sidebar, tab strip, editor,
@@ -373,21 +374,36 @@ export function SceneEditor({ className }: { className?: string }) {
   );
 }
 
-/**
- * Terminal text in the draft's terminal face. Each value is a constant
- * that reads a compiled variable, with today's default as the fallback.
- */
-const TERMINAL_TEXT: CSSProperties = {
-  fontFamily: "var(--ui-font-terminal)",
-  fontSize: "var(--ui-font-terminal-size, 14px)",
-  fontWeight: "var(--ui-font-terminal-weight, 600)",
-  lineHeight: "var(--ui-font-terminal-leading, 1.15)",
-  letterSpacing: "var(--ui-font-terminal-tracking, 0)",
-};
+/** `var(name, fallback)`, or the variable alone without a fallback. */
+function cssVar(name: string, fallback: string | null): string {
+  return fallback === null ? `var(${name})` : `var(${name}, ${fallback})`;
+}
 
-const TERMINAL_BOLD: CSSProperties = {
-  fontWeight: "var(--ui-font-terminal-bold-weight, 700)",
-};
+function withUnit(value: number | null, unit: string): string | null {
+  return value === null ? null : `${String(value)}${unit}`;
+}
+
+/**
+ * Terminal text in the draft's terminal face. Each value reads a compiled
+ * variable. The fallback is what the terminal on this device draws while
+ * nothing sets the value, see `unsetFont`, so the size follows the
+ * window's width as the terminal's does.
+ */
+function terminalText(): { text: CSSProperties; bold: CSSProperties } {
+  const unset = unsetFont("terminal");
+  return {
+    text: {
+      fontFamily: "var(--ui-font-terminal)",
+      fontSize: cssVar("--ui-font-terminal-size", withUnit(unset.size, "px")),
+      fontWeight: cssVar("--ui-font-terminal-weight", withUnit(unset.weight, "")),
+      lineHeight: cssVar("--ui-font-terminal-leading", withUnit(unset.lineHeight, "")),
+      letterSpacing: cssVar("--ui-font-terminal-tracking", withUnit(unset.letterSpacing, "em")),
+    },
+    bold: {
+      fontWeight: cssVar("--ui-font-terminal-bold-weight", withUnit(unset.boldWeight, "")),
+    },
+  };
+}
 
 /** `ls -l` output: mode, size, name, and the color the name takes. */
 const LISTING: { mode: string; size: string; name: string; color: AnsiColor; bold?: boolean }[] = [
@@ -418,7 +434,7 @@ function Ansi({
     <Part
       part={ansiPart(color)}
       repeat
-      style={{ color: terminal[color], ...(bold ? TERMINAL_BOLD : {}) }}
+      style={{ color: terminal[color], ...(bold ? terminalText().bold : {}) }}
     >
       {children}
     </Part>
@@ -445,7 +461,11 @@ export function SceneTerminal({
       part="terminal"
       as="div"
       className={cx("overflow-hidden px-3 py-2 whitespace-pre", className)}
-      style={{ backgroundColor: terminal.background, color: terminal.foreground, ...TERMINAL_TEXT }}
+      style={{
+        backgroundColor: terminal.background,
+        color: terminal.foreground,
+        ...terminalText().text,
+      }}
     >
       <div>
         <Ansi terminal={terminal} color="blue" bold>

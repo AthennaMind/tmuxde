@@ -2,6 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThemeEntry } from "@/protocol";
+import { applySettings } from "@/features/settings/settingsBridge";
+import {
+  explicitSettingKeys,
+  resolveSettings,
+  type SettingsDocument,
+} from "@/features/settings/settingsSchema";
+import { useTerminalStore } from "@/features/terminal/terminalStore";
+import { withFont } from "@/features/theming/themeEditing";
 import { formatColorReference } from "@/features/theming/palette";
 import {
   applyThemesDocument,
@@ -13,6 +21,7 @@ import { builderTheme } from "./builderTheme";
 import type { BuilderLayout, CompareMode, InspectedElement } from "./builderTypes";
 import { SCENE_PARTS, remapToken, type ScenePartId } from "./sceneTokens";
 import { COALESCE_MS, resetThemeBuilderForTests, useThemeBuilderStore } from "./themeBuilderStore";
+import { unsetFont } from "./typographyDefaults";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({
   getUserDocument: vi.fn(),
@@ -29,6 +38,14 @@ vi.mock("@/features/theming/themingStore", async (importOriginal) => {
   type State = ReturnType<typeof api.getState>;
   const hook = (selector: (state: State) => unknown) => selector(api.getState());
   return { ...actual, useThemingStore: Object.assign(hook, api) };
+});
+
+vi.mock("@/features/terminal/terminalStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/terminal/terminalStore")>();
+  const api = actual.useTerminalStore;
+  type State = ReturnType<typeof api.getState>;
+  const hook = (selector: (state: State) => unknown) => selector(api.getState());
+  return { ...actual, useTerminalStore: Object.assign(hook, api) };
 });
 
 vi.mock("./themeBuilderStore", async (importOriginal) => {
@@ -98,6 +115,22 @@ function count(markup: string, text: string): number {
   return markup.split(text).length - 1;
 }
 
+/** A property in the inline style of the first scene root. */
+function rootStyle(markup: string, name: string): string | undefined {
+  const style = /<div(?=[^>]*data-scene-root)[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
+  return new RegExp(`(?:^|;)${name}:([^;]*)`).exec(style)?.[1];
+}
+
+/** The inline style of the scene's terminal. */
+function terminalStyle(markup: string): string {
+  return /<div(?=[^>]*data-scene-part="terminal")[^>]*style="([^"]*)"/.exec(markup)?.[1] ?? "";
+}
+
+/** Text settings as the user set them, applied as a loaded document does. */
+function userSettings(document: SettingsDocument): void {
+  applySettings(resolveSettings(document), explicitSettingKeys(document));
+}
+
 beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());
   resetThemingForTests();
@@ -106,6 +139,8 @@ beforeEach(() => {
 
 afterEach(() => {
   resetThemeBuilderForTests();
+  applySettings(resolveSettings({}), []);
+  useTerminalStore.setState(useTerminalStore.getInitialState());
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -237,5 +272,84 @@ describe("inspect", () => {
     );
     expect(store().drafts[scheme]?.theme.terminal?.red).toBe("$red");
     expect(store().past).toHaveLength(2);
+  });
+});
+
+describe("text on this device", () => {
+  const setCodeWeight = (weight: 300 | 800) =>
+    store().edit(store().active, (theme) => withFont(theme, "code", "weight", weight));
+
+  it("draws the draft's code weight, not the app's, while no setting wins", () => {
+    store().open({ kind: "new" });
+    // The app's weight sits on the document root, and the scene must not inherit it.
+    useTerminalStore.setState({ codeWeight: 500 });
+    expect(rootStyle(render(), "--code-weight")).toBe(String(unsetFont("code").weight));
+    setCodeWeight(300);
+    expect(rootStyle(render(), "--code-weight")).toBe("300");
+    setCodeWeight(800);
+    expect(rootStyle(render(), "--code-weight")).toBe("800");
+  });
+
+  it("draws the user's own File and diff text weight over the draft's", () => {
+    userSettings({ "editor.fontWeight": 500 });
+    store().open({ kind: "new" });
+    setCodeWeight(800);
+    expect(rootStyle(render(), "--code-weight")).toBe("500");
+    // Both sides of a compare are drawn on this device.
+    const split = render({ compare: "split" });
+    expect(count(split, "--code-weight:500")).toBe(2);
+  });
+
+  it("draws the user's own terminal and code values over the draft's", () => {
+    userSettings({
+      "terminal.fontSize": 16,
+      "terminal.fontWeight": 500,
+      "terminal.boldWeight": 800,
+      "terminal.lineHeight": 1.4,
+      "terminal.letterSpacing": 0.02,
+      "editor.lineHeight": 1.8,
+      "editor.letterSpacing": 0.01,
+      "editor.ligatures": false,
+    });
+    store().open({ kind: "new" });
+    store().edit(store().active, (theme) => withFont(theme, "terminal", "weight", 300));
+    const markup = render();
+    expect(rootStyle(markup, "--ui-font-terminal-size")).toBe("16px");
+    expect(rootStyle(markup, "--ui-font-terminal-weight")).toBe("500");
+    expect(rootStyle(markup, "--ui-font-terminal-bold-weight")).toBe("800");
+    expect(rootStyle(markup, "--ui-font-terminal-leading")).toBe("1.4");
+    expect(rootStyle(markup, "--ui-font-terminal-tracking")).toBe("0.02em");
+    expect(rootStyle(markup, "--ui-font-code-leading")).toBe("1.8");
+    expect(rootStyle(markup, "--ui-font-code-tracking")).toBe("0.01em");
+    expect(rootStyle(markup, "--ui-font-code-ligatures")).toBe("none");
+  });
+
+  it("keeps the draft's terminal values while no setting wins", () => {
+    store().open({ kind: "new" });
+    store().edit(store().active, (theme) => withFont(theme, "terminal", "weight", 300));
+    const markup = render();
+    expect(rootStyle(markup, "--ui-font-terminal-weight")).toBe("300");
+    expect(rootStyle(markup, "--ui-font-terminal-size")).toBe("initial");
+  });
+
+  it("falls back to what this device's terminal draws while nothing sets a value", () => {
+    store().open({ kind: "new" });
+    for (const width of [1440, 900, 390]) {
+      vi.stubGlobal("window", { innerWidth: width });
+      const unset = unsetFont("terminal");
+      const style = terminalStyle(render());
+      expect(style).toContain(`font-size:var(--ui-font-terminal-size, ${unset.size}px)`);
+      expect(style).toContain(`font-weight:var(--ui-font-terminal-weight, ${unset.weight})`);
+      expect(style).toContain(`line-height:var(--ui-font-terminal-leading, ${unset.lineHeight})`);
+      expect(style).toContain(
+        `letter-spacing:var(--ui-font-terminal-tracking, ${unset.letterSpacing}em)`,
+      );
+      expect(render()).toContain(
+        `font-weight:var(--ui-font-terminal-bold-weight, ${unset.boldWeight})`,
+      );
+    }
+    // The terminal's own sizes at those widths: 13px between 769 and 1024px.
+    vi.stubGlobal("window", { innerWidth: 900 });
+    expect(terminalStyle(render())).toContain("var(--ui-font-terminal-size, 13px)");
   });
 });
