@@ -1,6 +1,4 @@
 import {
-  createContext,
-  useContext,
   useId,
   useCallback,
   useLayoutEffect,
@@ -12,20 +10,8 @@ import {
   type Ref,
 } from "react";
 import { cx } from "./cx";
-import { createCommandStore, type CommandStore } from "./commandStore";
-
-interface CommandContextValue {
-  store: CommandStore;
-  listId: string;
-}
-
-const CommandContext = createContext<CommandContextValue | null>(null);
-
-function useCommand(): CommandContextValue {
-  const context = useContext(CommandContext);
-  if (!context) throw new Error("Command parts must sit inside CommandRoot");
-  return context;
-}
+import { CommandContext, useCommand } from "./commandContext";
+import { createCommandStore } from "./commandStore";
 
 export interface CommandRootProps {
   children: ReactNode;
