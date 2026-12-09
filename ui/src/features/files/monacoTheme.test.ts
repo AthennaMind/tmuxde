@@ -17,6 +17,7 @@ import {
   applyMonacoTheme,
   monacoDiffOptions,
   monacoEditorOptions,
+  monacoModelOptions,
   monacoFontOptions,
   monacoThemeData,
 } from "./monacoTheme";
@@ -262,5 +263,14 @@ describe("monacoEditorOptions", () => {
     expect(options.minimap).toEqual({ enabled: false });
     expect(options).not.toHaveProperty("tabSize");
     expect(options).toMatchObject({ lineNumbers: "on", stickyScroll: { enabled: true } });
+  });
+
+  it("gives the models the bracket color setting, which editor options never reach", () => {
+    expect(monacoModelOptions(DEFAULT_EDITOR_SETTINGS)).toEqual({
+      bracketColorizationOptions: { enabled: true, independentColorPoolPerBracketType: false },
+    });
+    expect(
+      monacoModelOptions({ bracketPairColors: false }).bracketColorizationOptions.enabled,
+    ).toBe(false);
   });
 });

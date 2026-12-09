@@ -9,10 +9,12 @@ import * as monaco from "monaco-editor";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
+import { watchFontFaces } from "@/features/terminal/terminalFont";
 import {
   applyMonacoTheme,
   monacoEditorOptions,
   monacoFontOptions,
+  monacoModelOptions,
   useCodeFont,
   useCodeTypography,
   useMonacoTheme,
@@ -101,6 +103,25 @@ export function MonacoEditor({
       .then(() => monaco.editor.remeasureFonts())
       .catch(() => {});
   }, [editor, codeFont, codeWeight]);
+
+  // A face of the list that loads later, such as a bold or fallback face, or
+  // a font uploaded on this device that registers, changes glyph widths too.
+  useEffect(() => {
+    if (!editor) return;
+    return watchFontFaces(codeFont, () => monaco.editor.remeasureFonts());
+  }, [editor, codeFont]);
+
+  // Bracket colors are a model option. Retained models switch under the
+  // editor, so each model the editor shows gets it.
+  const bracketPairColors = editorSettings.bracketPairColors;
+  useEffect(() => {
+    if (!editor) return;
+    const options = monacoModelOptions({ bracketPairColors });
+    const apply = () => editor.getModel()?.updateOptions(options);
+    apply();
+    const listener = editor.onDidChangeModel(apply);
+    return () => listener.dispose();
+  }, [editor, bracketPairColors]);
 
   useLayoutEffect(() => {
     if (!editor) return;

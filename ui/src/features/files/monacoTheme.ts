@@ -255,6 +255,23 @@ export function monacoEditorOptions(editor: EditorSettings): MonacoEditorOptions
 }
 
 /**
+ * Options Monaco keeps on each text model, not on the editor. Standalone
+ * Monaco never passes the editor's `bracketPairColorization` on to a
+ * model, so the setting reaches the model here. Apply them to every model
+ * an editor shows.
+ */
+export function monacoModelOptions(
+  editor: Pick<EditorSettings, "bracketPairColors">,
+): Required<Pick<monaco.editor.ITextModelUpdateOptions, "bracketColorizationOptions">> {
+  return {
+    bracketColorizationOptions: {
+      enabled: editor.bracketPairColors,
+      independentColorPoolPerBracketType: false,
+    },
+  };
+}
+
+/**
  * The same options for the side by side conflict diff. Two panes leave no
  * room for a minimap, so it stays off. Tab size is a model option there,
  * see `FileConflict.tsx`.
