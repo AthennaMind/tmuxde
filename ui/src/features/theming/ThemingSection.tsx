@@ -22,7 +22,7 @@ import { terminalImportDraft, type ImportedPalette } from "./terminalImport";
 import { ThemeDraftNotice } from "./ThemeDraftNotice";
 import type { ThemeDraft } from "./themeDraft";
 import { ThemeGallery } from "./ThemeGallery";
-import { savedThemeLibrary } from "./themeChoices";
+import { pairOffer, savedThemeLibrary } from "./themeChoices";
 import { setThemeSelection, useThemingStore } from "./themingStore";
 
 export interface ThemingSectionProps {
@@ -255,6 +255,10 @@ function ThemeRow({
 }) {
   const field = scheme === "dark" ? "darkTheme" : "lightTheme";
   const value = useThemingStore((s) => s.selection[field]);
+  const selection = useThemingStore((s) => s.selection);
+  // The pair offer of the last pick in this row, while that pick stays.
+  const [offered, setOffered] = useState<string | null>(null);
+  const offer = offered === value ? pairOffer(library, value, selection) : null;
   // The engine's word on an id it could not use, such as a deleted theme.
   const problem = useThemingStore(
     (s) => s.issues.find((issue) => issue.path === field && !issue.themeId)?.message,
@@ -272,18 +276,71 @@ function ThemeRow({
             library={library}
             scheme={scheme}
             value={value}
-            onChange={(id) =>
-              setThemeSelection(scheme === "dark" ? { darkTheme: id } : { lightTheme: id })
-            }
+            onChange={(id) => {
+              setThemeSelection(scheme === "dark" ? { darkTheme: id } : { lightTheme: id });
+              setOffered(id);
+            }}
             onEditTheme={onEditTheme}
             name={ids.controlId}
             aria-labelledby={ids.labelId}
             aria-describedby={ids.hintId}
           />
           {problem && <Callout tone="warning">{problem}</Callout>}
+          {offer && (
+            <PairOfferNote
+              theme={library.get(value)?.name ?? value}
+              pair={library.get(offer.themeId)?.name ?? offer.themeId}
+              scheme={offer.scheme}
+              onAccept={() => {
+                setThemeSelection(
+                  offer.scheme === "dark"
+                    ? { darkTheme: offer.themeId }
+                    : { lightTheme: offer.themeId },
+                );
+                setOffered(null);
+              }}
+              onDismiss={() => setOffered(null)}
+            />
+          )}
         </div>
       )}
     </SettingsRow>
+  );
+}
+
+/**
+ * After a pick: the picked theme pairs with a theme of the other scheme,
+ * which that scheme does not show. Mode System shows the pair together
+ * once the other scheme uses it.
+ */
+export function PairOfferNote({
+  theme,
+  pair,
+  scheme,
+  onAccept,
+  onDismiss,
+}: {
+  theme: string;
+  pair: string;
+  /** The scheme the pair is for. */
+  scheme: ThemeScheme;
+  onAccept: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <Callout tone="info">
+      <p>
+        {`${theme} pairs with ${pair}. Use ${pair} as your ${scheme} theme too, so mode System shows them together.`}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" onClick={onAccept}>
+          {`Use ${pair}`}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onDismiss}>
+          Not now
+        </Button>
+      </div>
+    </Callout>
   );
 }
 

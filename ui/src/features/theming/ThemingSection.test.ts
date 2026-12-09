@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ThemeEntry } from "@/protocol";
 import { ThemeGallery } from "./ThemeGallery";
 import { savedThemeLibrary } from "./themeChoices";
-import { ThemingSection } from "./ThemingSection";
+import { PairOfferNote, ThemingSection } from "./ThemingSection";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({
   getUserDocument: vi.fn(),
@@ -154,5 +154,21 @@ describe("ThemeGallery", () => {
     // An unknown selection shows the tmuxde theme as chosen.
     expect(checkedValue(markup)).toBe("tmuxdeDark");
     expect(markup).toContain("--surface-base:oklch(");
+  });
+});
+
+describe("PairOfferNote", () => {
+  it("offers the pair for the other scheme, or not now", () => {
+    const markup = renderToStaticMarkup(
+      createElement(PairOfferNote, {
+        theme: "Night",
+        pair: "Day",
+        scheme: "light",
+        onAccept: () => {},
+        onDismiss: () => {},
+      }),
+    );
+    expect(markup).toContain("Night pairs with Day. Use Day as your light theme too");
+    expect(buttons(markup)).toEqual(["Use Day", "Not now"]);
   });
 });
