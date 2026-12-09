@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CaseSensitive, ChevronRight, FileSearch, TextSearch, X } from "lucide-react";
+import {
+  CaseSensitive,
+  ChevronRight,
+  FileSearch,
+  Palette as PaletteIcon,
+  TextSearch,
+  X,
+} from "lucide-react";
 import {
   Badge,
   Button,
@@ -22,12 +29,18 @@ import type { CommandId } from "@/features/keybindings/commandIds";
 import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
 import { shortcutLabel } from "@/features/keybindings/shortcutLabel";
 import { sendCommand } from "@/features/terminal/sendCommand";
-import { closePalette, usePaletteStore, type PalettePrompt } from "./paletteStore";
+import {
+  closePalette,
+  usePaletteStore,
+  type PalettePicker,
+  type PalettePrompt,
+} from "./paletteStore";
 import { isReadOnly, useConnectionStore } from "@/features/connection/connectionStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { searchTerminals, useTerminalSearchStore } from "./terminalSearchStore";
 import { PaletteFooter } from "./PalettePrimitives";
 import { PaletteContext } from "./paletteContext";
+import { ColorThemePicker } from "./ColorThemePicker";
 import { CommandsMode } from "./CommandsMode";
 import { CodeMode } from "./CodeMode";
 import { FilesMode } from "./FilesMode";
@@ -76,6 +89,11 @@ const MODES: {
   },
 ];
 
+/** Pickers a command opens in place of the modes. */
+const PICKERS: Record<PalettePicker, { title: string; placeholder: string }> = {
+  colorTheme: { title: "Select color theme", placeholder: "Find a color theme…" },
+};
+
 /**
  * One dialog for commands, files, repository content and terminal history.
  *
@@ -120,6 +138,7 @@ function focusQuery(
 function PaletteDialog() {
   const mode = usePaletteStore((s) => s.mode);
   const prompt = usePaletteStore((s) => s.prompt);
+  const picker = usePaletteStore((s) => s.picker);
   const [query, setQuery] = useState(() =>
     mode === "terminals" ? useTerminalSearchStore.getState().query : "",
   );
@@ -137,6 +156,7 @@ function PaletteDialog() {
   const keymap = useKeybindingsStore((s) => s.keymap);
   const [seenMode, setSeenMode] = useState(mode);
   const [seenPrompt, setSeenPrompt] = useState(prompt);
+  const [seenPicker, setSeenPicker] = useState(picker);
 
   // Reset during render, not in an effect. A key pressed right after the
   // shortcut would otherwise read the old text and put it back.
@@ -150,6 +170,10 @@ function PaletteDialog() {
     // Back from a prompt, the text that found the command has done its job.
     if (!prompt) setQuery("");
   }
+  if (seenPicker !== picker) {
+    setSeenPicker(picker);
+    setQuery(mode === "terminals" && !picker ? useTerminalSearchStore.getState().query : "");
+  }
 
   const focusInput = () => focusQuery(input.current, mode, prompt);
   // The dialog focuses the query on open. Later mode and prompt changes refocus here.
@@ -160,17 +184,21 @@ function PaletteDialog() {
       return;
     }
     focusQuery(input.current, mode, prompt);
-  }, [mode, prompt]);
+  }, [mode, prompt, picker]);
 
-  const current = MODES.find((entry) => entry.id === mode) ?? MODES[0]!;
+  const modeEntry = MODES.find((entry) => entry.id === mode) ?? MODES[0]!;
+  const current = picker ? { ...PICKERS[picker], icon: PaletteIcon } : modeEntry;
   const Icon = current.icon;
-  const setMode = (next: PaletteMode) => usePaletteStore.setState({ mode: next, prompt: null });
+  const setMode = (next: PaletteMode) =>
+    usePaletteStore.setState({ mode: next, prompt: null, picker: null });
   const finish = (focus?: "terminal" | "editor") => {
     after.current = focus ?? null;
     closePalette();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // The list runs the highlighted row.
+    if (picker) return;
     if (prompt) {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -247,9 +275,9 @@ function PaletteDialog() {
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
-                enterKeyHint={mode === "terminals" ? "search" : "go"}
+                enterKeyHint={mode === "terminals" && !picker ? "search" : "go"}
               />
-              {(mode === "terminals" || mode === "code") && !prompt && (
+              {(mode === "terminals" || mode === "code") && !prompt && !picker && (
                 <IconButton
                   icon={CaseSensitive}
                   label="Match case"
@@ -268,7 +296,7 @@ function PaletteDialog() {
                 render={<IconButton size="lg" icon={X} label="Close" className="sm:hidden" />}
               />
             </div>
-            {!prompt && (
+            {!prompt && !picker && (
               <div
                 role="group"
                 aria-label="Search in"
@@ -311,6 +339,8 @@ function PaletteDialog() {
                 ]}
               />
             </>
+          ) : picker === "colorTheme" ? (
+            <ColorThemePicker />
           ) : mode === "commands" ? (
             <CommandsMode />
           ) : mode === "code" ? (

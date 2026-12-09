@@ -6,8 +6,15 @@ import type { PaletteMode } from "@/features/palette/paletteKey";
 import {
   confirmAfterPalette,
   togglePalette,
+  togglePalettePicker,
   usePaletteStore,
 } from "@/features/palette/paletteStore";
+import {
+  THEME_EDITOR_SECTION,
+  THEMING_SECTION,
+  revealSettingsSection,
+} from "@/features/settings/settingsReveal";
+import { openThemeEditor } from "@/features/settings/settingsViewStore";
 import { useShortcutsDialog } from "@/features/palette/shortcutsDialogStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { applyFontZoom, fontZoomSurface } from "@/features/terminal/fontZoom";
@@ -75,6 +82,12 @@ function zoom(step: -1 | 0 | 1): Behaviour {
   };
 }
 
+/** The settings page: a main tab on desktop, the Settings view on a phone. */
+function openSettings(): void {
+  if (isMobileViewport()) useUiStore.getState().setMobileTab("settings");
+  else useMainTabsStore.getState().openSettings();
+}
+
 function closeViews(close: () => void): void {
   close();
   activateView(useMainTabsStore.getState().active);
@@ -133,10 +146,12 @@ const BEHAVIOUR: Record<CommandId, Behaviour> = {
       if (mobile) useUiStore.getState().setMobileTab("terminal");
     },
   },
-  "settings.open": {
+  "settings.open": { run: openSettings },
+  // The reveal switches to the tab, then scrolls to it once it renders.
+  "settings.openTheming": {
     run: () => {
-      if (isMobileViewport()) useUiStore.getState().setMobileTab("settings");
-      else useMainTabsStore.getState().openSettings();
+      openSettings();
+      revealSettingsSection(THEMING_SECTION);
     },
   },
   "shortcuts.open": { run: () => useShortcutsDialog.setState({ open: true }) },
@@ -185,6 +200,21 @@ const BEHAVIOUR: Record<CommandId, Behaviour> = {
   "theme.light": { run: () => setThemeFromCommand("light") },
   "theme.dark": { run: () => setThemeFromCommand("dark") },
   "theme.system": { run: () => setThemeFromCommand("system") },
+  // Themes of the scheme on screen, previewed as the highlight moves.
+  "theme.selectColorTheme": {
+    run: ({ event }) => {
+      if (inOtherDialog(event)) return;
+      togglePalettePicker("colorTheme");
+    },
+  },
+  // The editor on the active theme. A built in theme opens as a user copy.
+  "theme.customize": {
+    run: () => {
+      openThemeEditor(null);
+      openSettings();
+      revealSettingsSection(THEME_EDITOR_SECTION);
+    },
+  },
 };
 
 const COMMANDS = new Map<string, Command>(

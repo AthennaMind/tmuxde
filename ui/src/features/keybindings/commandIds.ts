@@ -42,6 +42,7 @@ export const COMMAND_INFO = {
   "zen.toggle": { title: "Toggle Zen mode", group: "workspace", toggle: true },
   "overview.toggle": { title: "Toggle overview", group: "workspace", toggle: true },
   "settings.open": { title: "Open settings", group: "workspace", toggle: true },
+  "settings.openTheming": { title: "Open theming settings", group: "workspace", toggle: true },
   "shortcuts.open": { title: "Show keyboard shortcuts", group: "workspace", toggle: true },
   "views.previous": { title: "Previous view", group: "workspace", toggle: true },
   "views.next": { title: "Next view", group: "workspace", toggle: true },
@@ -60,6 +61,8 @@ export const COMMAND_INFO = {
   "theme.light": { title: "Light theme", group: "appearance" },
   "theme.dark": { title: "Dark theme", group: "appearance" },
   "theme.system": { title: "System theme", group: "appearance" },
+  "theme.selectColorTheme": { title: "Select color theme", group: "appearance", toggle: true },
+  "theme.customize": { title: "Customize color theme", group: "appearance", toggle: true },
 } as const satisfies Record<string, CommandInfo>;
 
 export type CommandId = keyof typeof COMMAND_INFO;

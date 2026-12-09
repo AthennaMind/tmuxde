@@ -384,12 +384,3 @@ export function terminalThemeToXterm(theme: TerminalTheme) {
     brightWhite: theme.brightWhite,
   };
 }
-
-export type ColorScheme = "light" | "dark";
-
-/** The palette to draw with. `scheme` is the app's resolved light or dark. */
-export function getTerminalTheme(name: string, scheme: ColorScheme): TerminalTheme {
-  const matched = scheme === "light" ? terminalThemes.tmuxdeLight! : terminalThemes.tmuxdeDark!;
-  if (name === DEFAULT_TERMINAL_THEME) return matched;
-  return terminalThemes[name] ?? matched;
-}

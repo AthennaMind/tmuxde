@@ -49,7 +49,6 @@ interface TerminalStore {
    * terminal font sets the pty size, so zooming a file must not resize tmux.
    */
   codeZoom: number;
-  themeName: string;
   cursorStyle: "block" | "underline" | "bar";
   cursorBlink: boolean;
   copyOnSelect: boolean;
@@ -66,13 +65,18 @@ interface TerminalStore {
   setTerminalWeight: (weight: CodeWeight) => void;
   setCodeWeight: (weight: CodeWeight) => void;
   setCodeZoom: (zoom: number) => void;
-  setThemeName: (name: string) => void;
   setCursorStyle: (style: "block" | "underline" | "bar") => void;
   setCursorBlink: (blink: boolean) => void;
   setCopyOnSelect: (enabled: boolean) => void;
   setScrollback: (lines: number) => void;
   setGpuRendering: (on: boolean) => void;
 }
+
+/**
+ * A legacy blob. `themeName` held `terminal.theme`, which now lives in the
+ * theming store selection.
+ */
+type LegacyTerminalState = Partial<TerminalStore> & { themeName?: string };
 
 /**
  * Upgrade a legacy `ccremote-terminal` blob to version 3.
@@ -89,8 +93,8 @@ interface TerminalStore {
  * Version 3 gave the terminal its own weight. It starts at the shared weight
  * people already chose, so nothing changes until they change it.
  */
-export function migrateTerminalStore(persisted: unknown, version: number): Partial<TerminalStore> {
-  const state = { ...(persisted as Partial<TerminalStore>) };
+export function migrateTerminalStore(persisted: unknown, version: number): LegacyTerminalState {
+  const state = { ...(persisted as LegacyTerminalState) };
   if (version < 1) state.gpuRendering = false;
   if (version < 2 && state.themeName === "dracula") {
     state.themeName = DEFAULT_TERMINAL_THEME;
@@ -107,6 +111,10 @@ export function migrateTerminalStore(persisted: unknown, version: number): Parti
  * Not persisted here. `settingsBridge.ts` applies the synced settings
  * document and this device's own values into this store, and writes changes
  * made through the actions back. The setters keep their clamping.
+ *
+ * Font family and weights hold the values in effect: the user's setting
+ * when set, else the active theme's font, else the default. The terminal
+ * palette choice lives in the theming store selection.
  */
 export const useTerminalStore = create<TerminalStore>()((set) => ({
   fontSize: getDefaultFontSize(),
@@ -116,7 +124,6 @@ export const useTerminalStore = create<TerminalStore>()((set) => ({
   terminalWeight: 600,
   codeWeight: 600,
   codeZoom: 1,
-  themeName: DEFAULT_TERMINAL_THEME,
   cursorStyle: "block",
   cursorBlink: true,
   copyOnSelect: true,
@@ -127,7 +134,6 @@ export const useTerminalStore = create<TerminalStore>()((set) => ({
   setTerminalWeight: (terminalWeight) => set({ terminalWeight }),
   setCodeWeight: (codeWeight) => set({ codeWeight }),
   setCodeZoom: (codeZoom) => set({ codeZoom: clampCodeZoom(codeZoom) }),
-  setThemeName: (themeName) => set({ themeName }),
   setCursorStyle: (cursorStyle) => set({ cursorStyle }),
   setCursorBlink: (cursorBlink) => set({ cursorBlink }),
   setCopyOnSelect: (copyOnSelect) => set({ copyOnSelect }),
