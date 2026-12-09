@@ -1,9 +1,10 @@
 // Shared look of text like controls, so TextInput and the Select trigger
 // restyle in one place. Height and text size come from each control's sizes.
 // Width comes from the wrapper the caller sizes, so it never fights a class.
+// The border is `line-control`, so a theme can raise control contrast alone.
 export const controlFrame =
-  "w-full min-w-0 rounded-control border border-line-strong bg-surface-sunken px-2.5 font-chrome " +
-  "text-text " +
+  "w-full min-w-0 rounded-control border border-line-control bg-surface-sunken px-2.5 " +
+  "font-chrome text-text " +
   "transition-[border-color,background-color] duration-150 ease-out " +
   "placeholder:text-text-faint hover:border-text-faint motion-reduce:transition-none " +
   "aria-invalid:border-signal-failed data-invalid:border-signal-failed " +

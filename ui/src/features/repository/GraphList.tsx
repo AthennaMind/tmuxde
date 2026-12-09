@@ -8,14 +8,17 @@ import { graphOrder, layoutGraph, type GraphRow } from "./graphLayout";
 import { EDGE, LANE, MAX_LANES, MID, ROW, laneX } from "./graphGeometry";
 import { sameRowProps, type GraphRowProps } from "./graphRowProps";
 
-/** Lane colors, by `GraphRow.color`. Six, like `GRAPH_COLORS`. */
+/**
+ * Lane colors, by `GraphRow.color`. Six, like `GRAPH_COLORS`. Themes set
+ * them as `graph.lane1` to `graph.lane6`.
+ */
 const LANE_COLORS = [
-  "text-signal-done",
-  "text-signal-agent",
-  "text-signal-stalled",
-  "text-signal-blocked",
-  "text-signal-failed",
-  "text-brand",
+  "text-graph-lane-1",
+  "text-graph-lane-2",
+  "text-graph-lane-3",
+  "text-graph-lane-4",
+  "text-graph-lane-5",
+  "text-graph-lane-6",
 ];
 
 const x = laneX;
@@ -98,7 +101,7 @@ const GraphRowItem = memo(function GraphRowItem({
         onFocus={() => onFocus(commit.hash)}
         onClick={() => onOpen(commit)}
         className={cx(
-          "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-ui-md outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
+          "flex h-[28px] w-full items-center gap-2 border-s-2 pe-3 ps-1.5 text-start text-ui-md outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-focus-ring",
           // A bar marks the open commit. The fill alone is too faint.
           selected
             ? "border-brand bg-surface-hover text-text-strong"

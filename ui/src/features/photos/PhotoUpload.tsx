@@ -11,8 +11,8 @@ import { canUploadPhotos, insertPhoto, usePhotoUploads } from "./photoInsert";
 /** `row` sits in the sidebar Photos panel. `tile` is an action tile in terminal controls. */
 const LOOK = {
   // The same frame as a secondary kit button, in a row or as an action tile.
-  row: "h-control w-full justify-start rounded-control border border-line-strong bg-surface-raised px-3 font-chrome text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
-  tile: "min-h-control w-full justify-start gap-2 rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 font-chrome text-ui-md pointer-coarse:min-h-touch hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
+  row: "h-control w-full justify-start rounded-control border border-line-strong bg-surface-raised px-3 font-chrome text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring",
+  tile: "min-h-control w-full justify-start gap-2 rounded-control border border-line-strong bg-surface-raised px-3 py-1.5 font-chrome text-ui-md pointer-coarse:min-h-touch hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
 } as const;
 
 export function PhotoUpload({ look }: { look: keyof typeof LOOK }) {

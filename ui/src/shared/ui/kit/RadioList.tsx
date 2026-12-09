@@ -45,7 +45,7 @@ export function RadioList<T extends string | number>({
             "hover:bg-surface-hover pointer-coarse:min-h-touch",
             "has-checked:border-brand has-checked:ring-1 has-checked:ring-brand",
             "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
-            "has-focus-visible:outline-brand",
+            "has-focus-visible:outline-focus-ring",
           )}
         >
           <input

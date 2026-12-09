@@ -24,6 +24,9 @@ export default defineConfig({
   test: {
     environment: "node",
     maxWorkers: 4,
+    // Vitest stubs CSS by default. The theme engine reads tokens.css as raw
+    // text for its base values, so tests get the real file.
+    css: { include: [/[\\/]theme[\\/]tokens\.css(\?|$)/] },
     projects: [
       {
         extends: true,

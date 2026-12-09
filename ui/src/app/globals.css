@@ -145,6 +145,19 @@
     }
   }
 
+  /* The reduce motion setting, for a device that does not ask on its own.
+     The same rule as above. theme/reduceMotion.ts sets the class. */
+  html.reduce-motion {
+    scroll-behavior: auto;
+  }
+  html.reduce-motion *,
+  html.reduce-motion ::before,
+  html.reduce-motion ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
   body {
     background-color: var(--color-surface-base);
     color: var(--color-text);
@@ -156,12 +169,14 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Headings take the chrome face, like the sidebar and the tab strip. */
+  /* Headings take the chrome face, like the sidebar and the tab strip. A
+     theme sets the chrome face apart through --ui-font-chrome. Until then
+     it follows the code face. */
   h1,
   h2,
   h3,
   h4 {
-    font-family: var(--font-mono);
+    font-family: var(--ui-font-chrome, var(--font-mono));
     font-variant-ligatures: none;
     font-weight: 600;
     letter-spacing: 0;
@@ -173,21 +188,22 @@
     text-wrap: pretty;
   }
 
+  /* --ui-font-code first, so a scoped theme preview shows its own face. */
   code,
   kbd,
   pre,
   samp {
-    font-family: var(--font-mono);
+    font-family: var(--ui-font-code, var(--font-mono));
     font-feature-settings: "zero", "ss01";
   }
 
   ::selection {
-    background-color: var(--color-brand);
-    color: var(--color-brand-contrast);
+    background-color: var(--color-selection-background);
+    color: var(--color-selection-foreground);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
   }
 
@@ -199,7 +215,7 @@
    * mid-flight causes a reflow it does not expect.
    */
   *:not(.xterm-viewport) {
-    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-color: var(--color-scrollbar-thumb) transparent;
     scrollbar-width: thin;
   }
   /*
@@ -217,13 +233,13 @@
     background: transparent;
   }
   *:not(.xterm-viewport)::-webkit-scrollbar-thumb {
-    background-color: var(--color-line-strong);
+    background-color: var(--color-scrollbar-thumb);
     border: 3px solid transparent;
     border-radius: 999px;
     background-clip: content-box;
   }
   *:not(.xterm-viewport)::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-text-faint);
+    background-color: var(--color-scrollbar-thumb-hover);
   }
 
   [hidden] {
@@ -375,7 +391,7 @@
  * for the same reason as `text-code`.
  */
 @utility font-chrome {
-  font-family: var(--font-mono);
+  font-family: var(--ui-font-chrome, var(--font-mono));
   font-variant-ligatures: none;
   letter-spacing: 0;
 }
@@ -499,7 +515,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   /* The base layer styles h1 to h4 this way. Keep h5 and h6 in the family. */
   .markdown-body h5,
   .markdown-body h6 {
-    font-family: var(--font-mono);
+    font-family: var(--ui-font-chrome, var(--font-mono));
     font-variant-ligatures: none;
     font-size: 1em;
     font-weight: 600;
@@ -569,7 +585,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
     margin-block: 2em;
   }
   .markdown-body code {
-    font-family: var(--font-mono);
+    font-family: var(--ui-font-code, var(--font-mono));
     font-size: 0.9em;
   }
   .markdown-body .markdown-inline-code {

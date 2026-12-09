@@ -62,7 +62,7 @@ export function SegmentedControl<T extends string | number>({
             "has-checked:bg-surface-hover has-checked:text-text-strong",
             "has-checked:ring-1 has-checked:ring-brand",
             "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
-            "has-focus-visible:outline-brand",
+            "has-focus-visible:outline-focus-ring",
             option.mono ? "font-mono" : "font-chrome",
           )}
         >

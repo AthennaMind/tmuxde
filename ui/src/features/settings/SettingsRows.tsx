@@ -8,11 +8,11 @@ import { Switch, cx } from "@/shared/ui/kit";
  * drops box shadows, so a ring based indicator vanishes there.
  */
 export const settingsFocus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 /** Same indicator on a wrapping label, for visually hidden native inputs. */
 export const settingsLabelFocus =
-  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
+  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring";
 
 /** The card that groups the rows of a section, edged like a panel. */
 export const settingsCard =
@@ -122,6 +122,21 @@ export function SettingsRow({
         <div className={stacked ? "min-w-0" : "max-w-full shrink-0"}>{children(ids)}</div>
       )}
     </div>
+  );
+}
+
+/** "This device." first, then the row's own hint. For settings kept per device. */
+export function DeviceHint({ children }: { children?: React.ReactNode }) {
+  return <HintLead lead="This device.">{children}</HintLead>;
+}
+
+/** A bold lead sentence, then the rest of a row's hint. */
+export function HintLead({ lead, children }: { lead: string; children?: React.ReactNode }) {
+  return (
+    <>
+      <span className="font-medium text-text">{lead}</span>
+      {children ? <> {children}</> : null}
+    </>
   );
 }
 

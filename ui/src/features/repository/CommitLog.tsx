@@ -111,7 +111,7 @@ const CommitRow = memo(function CommitRow({
       onFocus={() => onFocus(commit.hash)}
       onClick={() => onOpen(commit)}
       className={cx(
-        "flex w-full flex-col gap-0.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-brand",
+        "flex w-full flex-col gap-0.5 text-start outline-none focus-visible:ring-1 focus-visible:ring-focus-ring",
         dense
           ? "rounded-md px-2 py-1.5"
           : "min-h-14 justify-center px-4 py-2 focus-visible:ring-inset",
