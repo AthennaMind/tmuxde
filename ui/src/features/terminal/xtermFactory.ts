@@ -9,6 +9,11 @@ import { refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
 import { brightenDimText } from "./terminalDim";
 
 import { terminalThemeToXterm, type TerminalTheme } from "./terminalThemes";
+import {
+  DEFAULT_MINIMUM_CONTRAST,
+  DEFAULT_TERMINAL_METRICS,
+  type CursorInactiveStyle,
+} from "./terminalStore";
 
 /**
  * Construct an xterm instance the way this app needs one.
@@ -38,6 +43,12 @@ export type XtermOptions = {
   lineHeight?: number;
   /** Whole px between characters. Default 0. */
   letterSpacing?: number;
+  /** Contrast xterm keeps between text and its background. Default 4.5. */
+  minimumContrastRatio?: number;
+  /** Cursor while the terminal does not have focus. Default outline. */
+  cursorInactiveStyle?: CursorInactiveStyle;
+  /** Bold text in the first eight colors uses the bright ones. Default true. */
+  drawBoldTextInBrightColors?: boolean;
   cursorStyle?: "block" | "underline" | "bar";
   cursorBlink?: boolean;
   scrollback?: number;
@@ -110,15 +121,17 @@ export function createXterm(options: XtermOptions): XtermBundle {
   const terminal = new XTerm({
     fontSize: options.fontSize,
     fontFamily: terminalFontFamily(options.fontFamily),
-    // Same metrics on every device. Weight comes from the Terminal font weight
-    // setting. Bold weight, line height and spacing come from the theme.
-    // By default bold is the variable face's heaviest instance and 1.15
-    // keeps descenders off the next row.
+    // Same metrics on every device. Weights, line height and spacing come
+    // from the Text settings, else the theme. By default bold is the
+    // variable face's heaviest instance and 1.15 keeps descenders off the
+    // next row.
     fontWeight: options.fontWeight,
-    fontWeightBold: options.fontWeightBold ?? 700,
-    lineHeight: options.lineHeight ?? 1.15,
+    fontWeightBold: options.fontWeightBold ?? DEFAULT_TERMINAL_METRICS.boldWeight,
+    lineHeight: options.lineHeight ?? DEFAULT_TERMINAL_METRICS.lineHeight,
     letterSpacing: options.letterSpacing ?? 0,
-    minimumContrastRatio: 4.5,
+    minimumContrastRatio: options.minimumContrastRatio ?? DEFAULT_MINIMUM_CONTRAST,
+    cursorInactiveStyle: options.cursorInactiveStyle ?? "outline",
+    drawBoldTextInBrightColors: options.drawBoldTextInBrightColors ?? true,
     theme: terminalThemeToXterm(options.theme),
     allowProposedApi: true,
     macOptionIsMeta: true,

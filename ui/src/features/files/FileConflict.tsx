@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
+import { useSettingsStore } from "@/features/settings/settingsStore";
 import { getMonacoLanguage } from "./fileUtils";
 import {
   applyMonacoTheme,
+  monacoDiffOptions,
   monacoFontOptions,
   useCodeFont,
   useCodeTypography,
@@ -19,15 +21,20 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
   // The theme's code face and metrics, like the editor beside it.
   const codeFont = useCodeFont();
   const typography = useCodeTypography();
+  // The editor settings that fit a read only diff, and the tab size.
+  const editorSettings = useSettingsStore((state) => state.editor);
 
   useEffect(() => {
     if (!container.current) return;
     const language = getMonacoLanguage(path);
     const original = monaco.editor.createModel(disk, language);
     const modified = monaco.editor.createModel(draft, language);
+    // Tab characters take the Tab size setting on both sides.
+    original.updateOptions({ tabSize: editorSettings.tabSize });
+    modified.updateOptions({ tabSize: editorSettings.tabSize });
     const editor = monaco.editor.createDiffEditor(container.current, {
       theme: applyMonacoTheme(),
-      minimap: { enabled: false },
+      ...monacoDiffOptions(editorSettings),
       readOnly: true,
       occurrencesHighlight: "off",
       automaticLayout: true,
@@ -62,7 +69,7 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
         modified.dispose();
       });
     };
-  }, [path, disk, draft, zoom, weight, codeFont, typography]);
+  }, [path, disk, draft, zoom, weight, codeFont, typography, editorSettings]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

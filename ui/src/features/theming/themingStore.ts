@@ -11,14 +11,16 @@ import {
   type CompiledThemes,
   type ThemeIssue,
   type ThemeLibrary,
+  type ThemeSettingOverrides,
 } from "./compileTheme";
 
 /**
  * Inputs and output of the theme engine.
  *
  * Inputs: user themes and device choices from `themes.json`, this device's
- * selection, and a preview draft. A change to the themes, the selection or
- * the preview recompiles and applies the result through
+ * selection, the text and layout settings the user set, and a preview
+ * draft. A change to the themes, the selection, the settings or the
+ * preview recompiles and applies the result through
  * `theme/themeTokens.ts`. Device choices only update the list. A preview applies at most once per
  * animation frame, so dragging a color picker does not repaint every
  * terminal for every pointer move. It never reaches the pre paint cache, so
@@ -52,6 +54,11 @@ export interface ThemingState {
   /** Parts of `themes.json` dropped on read. */
   documentIssues: DocumentIssue[];
   selection: ThemeSelection;
+  /**
+   * Text and layout settings the user set, which win over every theme.
+   * The settings bridge keeps them. Empty while none is set.
+   */
+  settings: ThemeSettingOverrides;
   /** A draft shown in place of the theme of its scheme, or null. */
   preview: ThemeEntry | null;
   /** Built in and user themes by id, the preview included. */
@@ -68,6 +75,7 @@ function build(
   themes: ThemeEntry[],
   selection: ThemeSelection,
   preview: ThemeEntry | null,
+  settings: ThemeSettingOverrides = {},
 ): Pick<ThemingState, "library" | "compiled" | "terminal" | "issues"> {
   const library = createThemeLibrary(themes, preview);
   const compiled = compileThemes({
@@ -76,6 +84,7 @@ function build(
     lightTheme: selection.lightTheme,
     preview,
     library,
+    settings,
   });
   const terminal = {
     dark: resolveTerminalPalette(selection.terminalTheme, "dark", compiled, library),
@@ -91,6 +100,7 @@ function initialState(): ThemingState {
     devices: {},
     documentIssues: [],
     selection,
+    settings: {},
     preview: null,
     ...build([], selection, null),
   };
@@ -156,7 +166,10 @@ function recompile(): void {
   frame?.cancel();
   frame = null;
   const state = useThemingStore.getState();
-  const next = reuseUnchanged(state, build(state.themes, state.selection, state.preview));
+  const next = reuseUnchanged(
+    state,
+    build(state.themes, state.selection, state.preview, state.settings),
+  );
   useThemingStore.setState(next);
   applyCompiledTheme(
     { css: next.compiled.css, meta: next.compiled.meta },
@@ -215,6 +228,18 @@ export function setThemeSelection(next: Partial<ThemeSelection>): void {
     return;
   }
   useThemingStore.setState({ selection });
+  changed();
+}
+
+/**
+ * The text and layout settings the user set. The settings bridge calls it
+ * with every value it holds, so a key left out is no longer set. Only a
+ * change recompiles.
+ */
+export function setThemeSettingOverrides(next: ThemeSettingOverrides): void {
+  const current = useThemingStore.getState().settings;
+  if (sameValue(current, next)) return;
+  useThemingStore.setState({ settings: { ...next } });
   changed();
 }
 

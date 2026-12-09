@@ -1,15 +1,17 @@
+import { SETTINGS, type SettingKey, type SettingSection } from "./settingsSchema";
 import { showSettingsTab, type SettingsTabId } from "./settingsViewStore";
 
 /**
- * Scroll to a settings section from elsewhere, such as the shortcuts dialog.
+ * Scroll to a settings section or a setting's row from elsewhere, such as
+ * the shortcuts dialog or a search.
  *
- * Sections carry a data attribute rather than an id: a phone can hold two
- * settings pages at once, one of them hidden. Each section belongs to a
- * Settings tab, and only the open tab is mounted, so the reveal switches to
- * that tab first.
+ * Sections and rows carry a data attribute rather than an id: a phone can
+ * hold two settings pages at once, one of them hidden. A row's target is
+ * its setting key. Each target belongs to a Settings tab, and only the open
+ * tab is mounted, so the reveal switches to that tab first.
  */
 
-const SECTION_ATTRIBUTE = "data-settings-section";
+export const SECTION_ATTRIBUTE = "data-settings-section";
 
 export const KEYBOARD_SHORTCUTS_SECTION = "keyboard-shortcuts";
 /** The top of the Theming tab. */
@@ -21,9 +23,84 @@ const SECTION_TABS: Readonly<Record<string, SettingsTabId>> = {
   [THEMING_SECTION]: "theming",
 };
 
-/** The tab that holds a section, or undefined for a section not listed. */
+/** The tab that shows each settings section. */
+const TAB_OF_SECTION: Readonly<Record<SettingSection, SettingsTabId>> = {
+  Appearance: "theming",
+  Text: "theming",
+  Terminal: "general",
+  Editor: "general",
+  Sessions: "general",
+  Files: "general",
+  Changes: "general",
+  Touch: "general",
+  "Pinned terminal keys": "general",
+};
+
+/**
+ * Settings whose row a reveal can land on. Each row passes its key to
+ * `SettingsRow` as `reveal`. Add a key here when its row does.
+ */
+export const REVEAL_ROW_KEYS = [
+  "appearance.uiScale",
+  "appearance.density",
+  "terminal.fontFamily",
+  "terminal.fontSize",
+  "terminal.fontWeight",
+  "terminal.boldWeight",
+  "terminal.lineHeight",
+  "terminal.letterSpacing",
+  "editor.fontFamily",
+  "editor.zoom",
+  "editor.fontWeight",
+  "editor.lineHeight",
+  "editor.letterSpacing",
+  "editor.ligatures",
+  "appearance.fontFamily",
+  "editor.minimap",
+  "editor.lineNumbers",
+  "editor.renderWhitespace",
+  "editor.cursorStyle",
+  "editor.cursorBlinking",
+  "editor.smoothScrolling",
+  "editor.bracketPairColors",
+  "editor.indentGuides",
+  "editor.stickyScroll",
+  "editor.tabSize",
+  "terminal.cursorInactiveStyle",
+  "terminal.minimumContrastRatio",
+  "terminal.boldIsBright",
+] as const satisfies readonly SettingKey[];
+
+const ROW_KEYS = new Set<string>(REVEAL_ROW_KEYS);
+
+/** The tab that holds a section or a row, or undefined for a target not listed. */
 export function settingsSectionTab(section: string): SettingsTabId | undefined {
-  return Object.hasOwn(SECTION_TABS, section) ? SECTION_TABS[section] : undefined;
+  if (Object.hasOwn(SECTION_TABS, section)) return SECTION_TABS[section];
+  if (ROW_KEYS.has(section)) return TAB_OF_SECTION[SETTINGS[section as SettingKey].section];
+  return undefined;
+}
+
+/** One setting a search can list. Running it reveals the row. */
+export interface SettingSearchEntry {
+  key: SettingKey;
+  /** The row's name, as Settings shows it. */
+  label: string;
+  description: string;
+  section: SettingSection;
+  tab: SettingsTabId;
+}
+
+/** Every row a reveal can land on, with the words a search matches. */
+export function settingSearchEntries(): SettingSearchEntry[] {
+  return REVEAL_ROW_KEYS.map((key) => {
+    const { label, description, section } = SETTINGS[key];
+    return { key, label, description, section, tab: TAB_OF_SECTION[section] };
+  });
+}
+
+/** Show the row of one setting: its tab, then the row, focused. */
+export function revealSetting(key: (typeof REVEAL_ROW_KEYS)[number]): void {
+  revealSettingsSection(key);
 }
 
 /**

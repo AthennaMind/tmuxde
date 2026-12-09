@@ -11,6 +11,9 @@ import type { FontSurface } from "@/shared/fontCatalog";
  * and Monaco options are built from these values only.
  */
 
+/** The code face of files, diffs and the editor while neither a theme nor a setting names one. */
+export const DEFAULT_CODE_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
+
 export const FONT_SURFACES = [
   "chrome",
   "sans",

@@ -155,6 +155,28 @@ export interface CompiledScheme {
   issues: ThemeIssue[];
 }
 
+/**
+ * Text and layout settings that win over every theme: `editor.fontFamily`,
+ * `editor.lineHeight`, `editor.letterSpacing`, `editor.ligatures`,
+ * `appearance.fontFamily`, `appearance.uiScale` and `appearance.density`.
+ * Only values the user set are here. The settings bridge fills it, see
+ * `features/settings/settingsBridge.ts`. The compile reads every value
+ * again, so only parsed values reach CSS, and the cached pre paint CSS
+ * holds them.
+ */
+export interface ThemeSettingOverrides {
+  /** Font list of the code surface: files, diffs and the editor. */
+  codeFamily?: string;
+  codeLineHeight?: number;
+  /** In em. */
+  codeLetterSpacing?: number;
+  codeLigatures?: boolean;
+  /** Font list of the interface: the chrome and sans surfaces. */
+  interfaceFamily?: string;
+  uiScale?: number;
+  density?: ThemeDensity;
+}
+
 export interface CompiledThemes {
   dark: CompiledScheme;
   light: CompiledScheme;
@@ -602,6 +624,67 @@ function readSurfaceFont(
   }
 }
 
+/** The first named family of a font list, lower case, or null. */
+function leadFamilyName(list: string | undefined): string | null {
+  if (list === undefined) return null;
+  const parsed = parseFontFamily(list);
+  if (!parsed.ok) return null;
+  // Our CSS quotes names and leaves generic families bare.
+  const first = parsed.value.css.split(", ").find((part) => part.startsWith('"'));
+  return first ? first.slice(1, -1).toLowerCase() : null;
+}
+
+/**
+ * True when a family the user picked puts another face on a surface than
+ * the one it shows. Features chosen for that face are dropped then, since
+ * tags such as `ss01` mean something else in another font.
+ */
+function replacesFace(css: string, shown: string): boolean {
+  return leadFamilyName(css) !== leadFamilyName(shown);
+}
+
+/** Apply the user's text and layout settings over the theme's values. */
+function applySettingOverrides(
+  fonts: CompiledFonts,
+  layout: CompiledLayout,
+  settings: ThemeSettingOverrides,
+): void {
+  const code = settings.codeFamily === undefined ? null : parseFontFamily(settings.codeFamily);
+  if (code?.ok) {
+    if (replacesFace(code.value.css, fonts.code.family ?? DEFAULT_FONT_STACKS.code)) {
+      fonts.code.features = [];
+      // The chrome follows the code face while no one sets it apart, so
+      // its features were chosen for the old face too.
+      if (fonts.chrome.family === undefined) fonts.chrome.features = [];
+    }
+    fonts.code.family = code.value.css;
+  }
+  if (numberIn(settings.codeLineHeight, THEME_LINE_HEIGHT_MIN, THEME_LINE_HEIGHT_MAX)) {
+    fonts.code.lineHeight = roundTo(settings.codeLineHeight, 3);
+  }
+  if (numberIn(settings.codeLetterSpacing, THEME_LETTER_SPACING_MIN, THEME_LETTER_SPACING_MAX)) {
+    fonts.code.letterSpacing = roundTo(settings.codeLetterSpacing, 3) || 0;
+  }
+  if (typeof settings.codeLigatures === "boolean") fonts.code.ligatures = settings.codeLigatures;
+  const face =
+    settings.interfaceFamily === undefined ? null : parseFontFamily(settings.interfaceFamily);
+  if (face?.ok) {
+    const chrome = fonts.chrome.family ?? fonts.code.family ?? DEFAULT_FONT_STACKS.code;
+    if (replacesFace(face.value.css, chrome)) fonts.chrome.features = [];
+    if (replacesFace(face.value.css, fonts.sans.family ?? DEFAULT_FONT_STACKS.sans)) {
+      fonts.sans.features = [];
+    }
+    fonts.chrome.family = face.value.css;
+    fonts.sans.family = face.value.css;
+  }
+  if (numberIn(settings.uiScale, THEME_UI_SCALE_MIN, THEME_UI_SCALE_MAX)) {
+    layout.uiScale = roundTo(settings.uiScale, 3);
+  }
+  if (typeof settings.density === "string" && Object.hasOwn(DENSITY_SIZES, settings.density)) {
+    layout.density = settings.density;
+  }
+}
+
 /** Old `fonts` keys, from before fonts were per surface. */
 const RETIRED_FONT_KEYS = new Set(["codeWeight", "terminalWeight"]);
 
@@ -614,6 +697,7 @@ export function compileScheme(
   id: string,
   scheme: ThemeScheme,
   bases: BaseTokens = BASE_TOKENS,
+  settings: ThemeSettingOverrides = {},
 ): CompiledScheme {
   const issues: ThemeIssue[] = [];
   const entry = library.get(id) ?? library.get(DEFAULT_THEME_IDS[scheme]) ?? BUILTIN_THEMES[0]!;
@@ -919,6 +1003,10 @@ export function compileScheme(
     if (own !== undefined && own !== baseValue?.value) overrides[token.cssVar] = own;
   }
 
+  // The user's settings win over the theme. They go into the CSS below like
+  // theme values, so the pre paint cache holds them too.
+  applySettingOverrides(fonts, layout, settings);
+
   const density = DENSITY_SIZES[layout.density];
   const scale = String(layout.uiScale);
   Object.assign(vars, {
@@ -1037,6 +1125,8 @@ export interface CompileInput {
   preview?: ThemeEntry | null;
   /** The library of `themes` and `preview`, when the caller built it already. */
   library?: ThemeLibrary;
+  /** Text and layout settings the user set. They win over both themes. */
+  settings?: ThemeSettingOverrides;
 }
 
 /**
@@ -1100,12 +1190,14 @@ export function compileThemes(
     selectedId(library, "dark", input.darkTheme, preview, issues),
     "dark",
     bases,
+    input.settings,
   );
   const light = compileScheme(
     library,
     selectedId(library, "light", input.lightTheme, preview, issues),
     "light",
     bases,
+    input.settings,
   );
   return {
     dark,

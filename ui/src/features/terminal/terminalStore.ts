@@ -1,5 +1,11 @@
 import { create } from "zustand";
-import type { ThemeFontWeight } from "@/protocol";
+import {
+  THEME_LETTER_SPACING_MAX,
+  THEME_LETTER_SPACING_MIN,
+  THEME_LINE_HEIGHT_MAX,
+  THEME_LINE_HEIGHT_MIN,
+  type ThemeFontWeight,
+} from "@/protocol";
 import { DEFAULT_TERMINAL_THEME } from "./terminalThemes";
 import { DEFAULT_TERMINAL_FONT } from "./terminalFont";
 
@@ -34,19 +40,55 @@ export function clampCodeZoom(zoom: number): number {
   return Math.round(clamped * 10) / 10;
 }
 
-/** Weights the variable code face carries. Bold text uses 700. */
-export const CODE_WEIGHTS = [400, 500, 600, 700] as const;
-export type CodeWeight = (typeof CODE_WEIGHTS)[number];
-
-/** A weight in effect. A theme can set any of 100 to 900. */
+/** A weight in effect: 100 to 900 in steps of 100, for a theme or a setting. */
 export type FontWeight = ThemeFontWeight;
 
-/** Terminal text metrics a theme sets. No setting overrides them yet. */
+/**
+ * Terminal text metrics without a setting or a theme value: today's look.
+ * Bold is the variable face's heaviest instance, and 1.15 keeps
+ * descenders off the next row.
+ */
 export const DEFAULT_TERMINAL_METRICS = {
   boldWeight: 700,
   lineHeight: 1.15,
   letterSpacing: 0,
 } as const;
+
+/** Steps of the line height and letter spacing rows. */
+export const LINE_HEIGHT_STEP = 0.05;
+export const LETTER_SPACING_STEP = 0.01;
+
+/** A line height in range, rounded so repeated steps do not drift. */
+export function clampLineHeight(value: number): number {
+  return roundTo(Math.min(THEME_LINE_HEIGHT_MAX, Math.max(THEME_LINE_HEIGHT_MIN, value)), 2);
+}
+
+/** A letter spacing in em, in range and rounded. */
+export function clampLetterSpacing(value: number): number {
+  const clamped = Math.min(THEME_LETTER_SPACING_MAX, Math.max(THEME_LETTER_SPACING_MIN, value));
+  return roundTo(clamped, 3) || 0;
+}
+
+/** Shapes of the cursor while the terminal does not have focus. xterm's default is outline. */
+export const CURSOR_INACTIVE_STYLES = ["outline", "block", "bar", "underline", "none"] as const;
+export type CursorInactiveStyle = (typeof CURSOR_INACTIVE_STYLES)[number];
+
+/**
+ * xterm moves a cell's text color until it reaches this contrast with its
+ * background. 1 turns it off. The app has used 4.5 since before settings.
+ */
+export const MINIMUM_CONTRAST_MIN = 1;
+export const MINIMUM_CONTRAST_MAX = 21;
+export const DEFAULT_MINIMUM_CONTRAST = 4.5;
+
+export function clampMinimumContrast(value: number): number {
+  return roundTo(Math.min(MINIMUM_CONTRAST_MAX, Math.max(MINIMUM_CONTRAST_MIN, value)), 1);
+}
+
+function roundTo(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
 
 interface TerminalStore {
   fontSize: number;
@@ -68,6 +110,12 @@ interface TerminalStore {
   codeZoom: number;
   cursorStyle: "block" | "underline" | "bar";
   cursorBlink: boolean;
+  /** Cursor shape while the terminal does not have focus. */
+  cursorInactiveStyle: CursorInactiveStyle;
+  /** Contrast xterm keeps between text and its background, 1 to 21. */
+  minimumContrastRatio: number;
+  /** Bold text in the first eight colors draws in their bright versions. */
+  boldIsBright: boolean;
   copyOnSelect: boolean;
   scrollback: number;
   /**
@@ -80,10 +128,16 @@ interface TerminalStore {
   setFontSize: (size: number) => void;
   setFontFamily: (family: string) => void;
   setTerminalWeight: (weight: FontWeight) => void;
+  setTerminalBoldWeight: (weight: FontWeight) => void;
+  setTerminalLineHeight: (lineHeight: number) => void;
+  setTerminalLetterSpacing: (em: number) => void;
   setCodeWeight: (weight: FontWeight) => void;
   setCodeZoom: (zoom: number) => void;
   setCursorStyle: (style: "block" | "underline" | "bar") => void;
   setCursorBlink: (blink: boolean) => void;
+  setCursorInactiveStyle: (style: CursorInactiveStyle) => void;
+  setMinimumContrastRatio: (ratio: number) => void;
+  setBoldIsBright: (on: boolean) => void;
   setCopyOnSelect: (enabled: boolean) => void;
   setScrollback: (lines: number) => void;
   setGpuRendering: (on: boolean) => void;
@@ -129,10 +183,10 @@ export function migrateTerminalStore(persisted: unknown, version: number): Legac
  * document and this device's own values into this store, and writes changes
  * made through the actions back. The setters keep their clamping.
  *
- * Font family, size and weights hold the values in effect: the user's
- * setting when set, else the active theme's font, else the default. Bold
- * weight, line height and letter spacing come from the theme alone. The
- * terminal palette choice lives in the theming store selection.
+ * Font family, size, weights, line height and letter spacing hold the
+ * values in effect: the user's setting when set, else the active theme's
+ * font, else the default. The terminal palette choice lives in the theming
+ * store selection.
  */
 export const useTerminalStore = create<TerminalStore>()((set) => ({
   fontSize: getDefaultFontSize(),
@@ -147,16 +201,25 @@ export const useTerminalStore = create<TerminalStore>()((set) => ({
   codeZoom: 1,
   cursorStyle: "block",
   cursorBlink: true,
+  cursorInactiveStyle: "outline",
+  minimumContrastRatio: DEFAULT_MINIMUM_CONTRAST,
+  boldIsBright: true,
   copyOnSelect: true,
   scrollback: 5000,
   gpuRendering: false,
   setFontSize: (fontSize) => set({ fontSize: clampFontSize(fontSize) }),
   setFontFamily: (fontFamily) => set({ fontFamily }),
   setTerminalWeight: (terminalWeight) => set({ terminalWeight }),
+  setTerminalBoldWeight: (terminalBoldWeight) => set({ terminalBoldWeight }),
+  setTerminalLineHeight: (lineHeight) => set({ terminalLineHeight: clampLineHeight(lineHeight) }),
+  setTerminalLetterSpacing: (em) => set({ terminalLetterSpacing: clampLetterSpacing(em) }),
   setCodeWeight: (codeWeight) => set({ codeWeight }),
   setCodeZoom: (codeZoom) => set({ codeZoom: clampCodeZoom(codeZoom) }),
   setCursorStyle: (cursorStyle) => set({ cursorStyle }),
   setCursorBlink: (cursorBlink) => set({ cursorBlink }),
+  setCursorInactiveStyle: (cursorInactiveStyle) => set({ cursorInactiveStyle }),
+  setMinimumContrastRatio: (ratio) => set({ minimumContrastRatio: clampMinimumContrast(ratio) }),
+  setBoldIsBright: (boldIsBright) => set({ boldIsBright }),
   setCopyOnSelect: (copyOnSelect) => set({ copyOnSelect }),
   setScrollback: (scrollback) => set({ scrollback }),
   setGpuRendering: (gpuRendering) => set({ gpuRendering }),

@@ -9,16 +9,24 @@ import {
   useThemingStore,
 } from "@/features/theming/themingStore";
 import {
+  THEME_SETTING_KEYS,
   applySettings,
-  followThemeFont,
-  getThemeFontSources,
+  followThemeSetting,
+  getThemeSettingSources,
+  setCompiledSetting,
   settingsFromStores,
   startSettingsBridge,
   stopSettingsBridge,
-  subscribeThemeFontSources,
+  subscribeThemeSettingSources,
+  type ThemeSettingKey,
 } from "./settingsBridge";
 import { defaultToolbarKeys, useSettingsStore } from "./settingsStore";
-import { explicitSettingKeys, resolveSettings, type SettingsPatch } from "./settingsSchema";
+import {
+  explicitSettingKeys,
+  isDeviceSettingKey,
+  resolveSettings,
+  type SettingsPatch,
+} from "./settingsSchema";
 import {
   DEVICE_SETTINGS_KEY,
   readDeviceSettings,
@@ -26,6 +34,7 @@ import {
 } from "./deviceSettings";
 import { getThemeSetting, resetThemeSettingForTests, setThemeSetting } from "@/theme/themeSetting";
 import { REDUCE_MOTION_CACHE_KEY, resetReduceMotionForTests } from "@/theme/reduceMotion";
+import { applyCompiledTheme } from "@/theme/themeTokens";
 import { resetUserDocumentsForTests, useUserDocumentsStore } from "./userDocumentsStore";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({
@@ -338,8 +347,9 @@ describe("settings bridge, theme fonts", () => {
       "terminal.fontFamily": "Menlo",
     };
     applySettings(resolveSettings(document), explicitSettingKeys(document));
+    // Font lists are stored in our quoted form.
     expect(useTerminalStore.getState()).toMatchObject({
-      fontFamily: "Menlo",
+      fontFamily: '"Menlo"',
       terminalWeight: 600,
       codeWeight: 400,
     });
@@ -401,7 +411,7 @@ describe("settings bridge, theme fonts", () => {
     const document = { "appearance.darkTheme": "wide", "terminal.fontWeight": 700 };
     applySettings(resolveSettings(document), explicitSettingKeys(document));
     expect(useTerminalStore.getState().terminalWeight).toBe(700);
-    followThemeFont("terminal.fontWeight");
+    followThemeSetting("terminal.fontWeight");
     expect(useTerminalStore.getState().terminalWeight).toBe(500);
     expect(updateSettings).toHaveBeenCalledTimes(1);
     expect(updateSettings).toHaveBeenCalledWith({ "terminal.fontWeight": undefined });
@@ -409,26 +419,24 @@ describe("settings bridge, theme fonts", () => {
 
   it("tells the Settings rows which fonts follow the theme", () => {
     const listener = vi.fn();
-    const stop = subscribeThemeFontSources(listener);
+    const stop = subscribeThemeSettingSources(listener);
     const document = { "terminal.fontWeight": 700 };
     applySettings(resolveSettings(document), explicitSettingKeys(document));
-    expect(getThemeFontSources()).toEqual({
-      "terminal.fontFamily": "theme",
-      "terminal.fontSize": "theme",
+    expect(getThemeSettingSources()).toEqual({
+      ...Object.fromEntries(THEME_SETTING_KEYS.map((key) => [key, "theme"])),
       "terminal.fontWeight": "custom",
-      "editor.fontWeight": "theme",
     });
     expect(listener).toHaveBeenCalledTimes(1);
     // The same object while nothing changes.
-    const sources = getThemeFontSources();
+    const sources = getThemeSettingSources();
     applySettings(resolveSettings(document), explicitSettingKeys(document));
-    expect(getThemeFontSources()).toBe(sources);
+    expect(getThemeSettingSources()).toBe(sources);
     expect(listener).toHaveBeenCalledTimes(1);
     // A pick makes it custom. Following the theme makes it theme again.
     useTerminalStore.getState().setCodeWeight(500);
-    expect(getThemeFontSources()["editor.fontWeight"]).toBe("custom");
-    followThemeFont("terminal.fontWeight");
-    expect(getThemeFontSources()["terminal.fontWeight"]).toBe("theme");
+    expect(getThemeSettingSources()["editor.fontWeight"]).toBe("custom");
+    followThemeSetting("terminal.fontWeight");
+    expect(getThemeSettingSources()["terminal.fontWeight"]).toBe("theme");
     expect(listener).toHaveBeenCalledTimes(3);
     stop();
   });
@@ -459,10 +467,10 @@ describe("settings bridge, theme fonts", () => {
     const device = { "appearance.darkTheme": "roomy", "terminal.fontSize": 13 };
     applySettings(resolveSettings({}, device), explicitSettingKeys({}, device));
     expect(useTerminalStore.getState().fontSize).toBe(13);
-    expect(getThemeFontSources()["terminal.fontSize"]).toBe("custom");
-    followThemeFont("terminal.fontSize");
+    expect(getThemeSettingSources()["terminal.fontSize"]).toBe("custom");
+    followThemeSetting("terminal.fontSize");
     expect(useTerminalStore.getState().fontSize).toBe(16);
-    expect(getThemeFontSources()["terminal.fontSize"]).toBe("theme");
+    expect(getThemeSettingSources()["terminal.fontSize"]).toBe("theme");
   });
 
   it("makes a size picked here custom", () => {
@@ -471,7 +479,7 @@ describe("settings bridge, theme fonts", () => {
     applySettings(resolveSettings(document), explicitSettingKeys(document));
     useTerminalStore.getState().setFontSize(12);
     expect(readDeviceSettings()).toEqual({ "terminal.fontSize": 12 });
-    expect(getThemeFontSources()["terminal.fontSize"]).toBe("custom");
+    expect(getThemeSettingSources()["terminal.fontSize"]).toBe("custom");
     setThemeSelection({ darkTheme: "tmuxdeDark" });
     expect(useTerminalStore.getState().fontSize).toBe(12);
   });
@@ -492,6 +500,332 @@ describe("settings bridge, theme fonts", () => {
     startSettingsBridge();
     expect(useTerminalStore.getState()).toMatchObject({ terminalWeight: 500, codeWeight: 600 });
     expect(updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+/** A theme that sets every value a theme key can take. */
+const full: ThemeEntry = {
+  id: "full",
+  name: "Full",
+  scheme: "dark",
+  fonts: {
+    chrome: { family: '"Geist Mono", monospace' },
+    sans: { family: '"Inter", sans-serif' },
+    code: {
+      family: '"Fira Code", monospace',
+      weight: 500,
+      lineHeight: 1.4,
+      letterSpacing: 0.02,
+      ligatures: false,
+    },
+    terminal: {
+      family: '"Hack", monospace',
+      size: 15,
+      weight: 300,
+      boldWeight: 800,
+      lineHeight: 1.3,
+      letterSpacing: 0.05,
+    },
+  },
+  layout: { uiScale: 1.1, density: "comfortable" },
+};
+
+const terminal = () => useTerminalStore.getState();
+const compiledDark = () => useThemingStore.getState().compiled.dark;
+
+/**
+ * Every theme key: a value the user picks, the theme's value, today's value
+ * under a theme that sets none, and where the app reads the value in effect.
+ */
+const THEME_KEY_CASES: Record<
+  ThemeSettingKey,
+  { user: unknown; theme: unknown; today: unknown; read: () => unknown }
+> = {
+  "terminal.fontFamily": {
+    user: '"Menlo"',
+    theme: '"Hack", monospace',
+    today: '"Cascadia Code", "IBM Plex Mono", monospace',
+    read: () => terminal().fontFamily,
+  },
+  "terminal.fontSize": { user: 12, theme: 15, today: 14, read: () => terminal().fontSize },
+  "terminal.fontWeight": {
+    user: 900,
+    theme: 300,
+    today: 600,
+    read: () => terminal().terminalWeight,
+  },
+  "terminal.boldWeight": {
+    user: 900,
+    theme: 800,
+    today: 700,
+    read: () => terminal().terminalBoldWeight,
+  },
+  "terminal.lineHeight": {
+    user: 1.6,
+    theme: 1.3,
+    today: 1.15,
+    read: () => terminal().terminalLineHeight,
+  },
+  "terminal.letterSpacing": {
+    user: 0.1,
+    theme: 0.05,
+    today: 0,
+    read: () => terminal().terminalLetterSpacing,
+  },
+  "editor.fontWeight": { user: 200, theme: 500, today: 600, read: () => terminal().codeWeight },
+  "editor.fontFamily": {
+    user: '"Menlo"',
+    theme: '"Fira Code", monospace',
+    today: undefined,
+    read: () => compiledDark().fonts.code.family,
+  },
+  "editor.lineHeight": {
+    user: 1.8,
+    theme: 1.4,
+    today: undefined,
+    read: () => compiledDark().fonts.code.lineHeight,
+  },
+  "editor.letterSpacing": {
+    user: 0.1,
+    theme: 0.02,
+    today: undefined,
+    read: () => compiledDark().fonts.code.letterSpacing,
+  },
+  "editor.ligatures": {
+    user: true,
+    theme: false,
+    today: undefined,
+    read: () => compiledDark().fonts.code.ligatures,
+  },
+  "appearance.fontFamily": {
+    user: '"Manrope"',
+    theme: '"Inter", sans-serif',
+    today: undefined,
+    read: () => compiledDark().fonts.sans.family,
+  },
+  "appearance.uiScale": {
+    user: 0.9,
+    theme: 1.1,
+    today: 1,
+    read: () => compiledDark().layout.uiScale,
+  },
+  "appearance.density": {
+    user: "compact",
+    theme: "comfortable",
+    today: "default",
+    read: () => compiledDark().layout.density,
+  },
+};
+
+/** The user's picks: user keys in the document, device keys on this device. */
+function picks() {
+  const document: Record<string, unknown> = { "appearance.darkTheme": "full" };
+  const device: Record<string, unknown> = {};
+  for (const key of THEME_SETTING_KEYS) {
+    const target = isDeviceSettingKey(key) ? device : document;
+    target[key] = THEME_KEY_CASES[key].user;
+  }
+  return { document, device };
+}
+
+function readAll(field: "user" | "theme" | "today") {
+  const read = Object.fromEntries(
+    THEME_SETTING_KEYS.map((key) => [key, THEME_KEY_CASES[key].read()]),
+  );
+  const expected = Object.fromEntries(
+    THEME_SETTING_KEYS.map((key) => [key, THEME_KEY_CASES[key][field]]),
+  );
+  return { read, expected };
+}
+
+describe("settings bridge, every theme key", () => {
+  it("covers each key once", () => {
+    expect(Object.keys(THEME_KEY_CASES).sort()).toEqual([...THEME_SETTING_KEYS].sort());
+    expect(new Set(THEME_SETTING_KEYS).size).toBe(14);
+  });
+
+  it("lets the user's value win over the theme", () => {
+    withThemes(full);
+    const { document, device } = picks();
+    applySettings(resolveSettings(document, device), explicitSettingKeys(document, device));
+    const { read, expected } = readAll("user");
+    expect(read).toEqual(expected);
+    expect(Object.values(getThemeSettingSources()).every((source) => source === "custom")).toBe(
+      true,
+    );
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("uses the theme's value where the user set none", () => {
+    withThemes(full);
+    const document = { "appearance.darkTheme": "full" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    const { read, expected } = readAll("theme");
+    expect(read).toEqual(expected);
+    expect(Object.values(getThemeSettingSources()).every((source) => source === "theme")).toBe(
+      true,
+    );
+  });
+
+  it("keeps today's values under a theme that sets none", () => {
+    withThemes(full);
+    applySettings(resolveSettings({}), explicitSettingKeys({}));
+    const { read, expected } = readAll("today");
+    expect(read).toEqual(expected);
+    // Nothing reaches the CSS of the tmuxde themes.
+    expect(useThemingStore.getState().compiled.css).toBe("");
+  });
+
+  it("never writes a theme value back", () => {
+    withThemes(full);
+    const document = { "appearance.darkTheme": "full" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    setThemeSelection({ darkTheme: "tmuxdeDark" });
+    setThemeSelection({ darkTheme: "full" });
+    setThemeSetting("light");
+    setThemeSetting("dark");
+    expect(updateSettings).not.toHaveBeenCalled();
+    // Only the choices made here, none of the theme's values.
+    expect(readDeviceSettings()).toEqual({
+      "appearance.darkTheme": "full",
+      "appearance.theme": "dark",
+    });
+  });
+
+  it("goes back to the theme's value on request, for every key", () => {
+    withThemes(full);
+    const { document, device } = picks();
+    applySettings(resolveSettings(document, device), explicitSettingKeys(document, device));
+    for (const key of THEME_SETTING_KEYS) {
+      followThemeSetting(key);
+      expect(THEME_KEY_CASES[key].read(), key).toEqual(THEME_KEY_CASES[key].theme);
+      expect(getThemeSettingSources()[key], key).toBe("theme");
+      expect(updateSettings).toHaveBeenLastCalledWith({ [key]: undefined });
+    }
+  });
+
+  it("stores a compiled pick, even one equal to the theme's value", () => {
+    withThemes(full);
+    const document = { "appearance.darkTheme": "full" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    setCompiledSetting("editor.lineHeight", 1.4);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "editor.lineHeight": 1.4 });
+    expect(getThemeSettingSources()["editor.lineHeight"]).toBe("custom");
+    setCompiledSetting("editor.fontFamily", "'JetBrains Mono', monospace");
+    expect(updateSettings).toHaveBeenLastCalledWith({
+      "editor.fontFamily": '"JetBrains Mono", monospace',
+    });
+    expect(compiledDark().fonts.code.family).toBe('"JetBrains Mono", monospace');
+    // Device keys stay on this device.
+    setCompiledSetting("appearance.uiScale", 1.2);
+    setCompiledSetting("appearance.density", "compact");
+    expect(readDeviceSettings()).toEqual({
+      "appearance.uiScale": 1.2,
+      "appearance.density": "compact",
+    });
+    expect(updateSettings).toHaveBeenCalledTimes(2);
+    expect(compiledDark().layout).toMatchObject({ uiScale: 1.2, density: "compact" });
+    // A value out of range does nothing.
+    setCompiledSetting("appearance.uiScale", 3);
+    setCompiledSetting("editor.fontFamily", "url(evil.woff2)");
+    expect(compiledDark().layout.uiScale).toBe(1.2);
+    expect(updateSettings).toHaveBeenCalledTimes(2);
+    // A theme change keeps the picks.
+    setThemeSelection({ darkTheme: "tmuxdeDark" });
+    expect(compiledDark().fonts.code.lineHeight).toBe(1.4);
+    expect(compiledDark().layout.uiScale).toBe(1.2);
+  });
+
+  it("puts compiled picks in the CSS the pre paint cache keeps", () => {
+    withThemes();
+    applySettings(resolveSettings({}), explicitSettingKeys({}));
+    vi.mocked(applyCompiledTheme).mockClear();
+    setCompiledSetting("appearance.uiScale", 1.15);
+    setCompiledSetting("appearance.density", "comfortable");
+    setCompiledSetting("appearance.fontFamily", "Inter");
+    const [payload, options] = vi.mocked(applyCompiledTheme).mock.lastCall!;
+    expect(options).toEqual({ cache: true });
+    expect(payload.css).toContain("--ui-scale:1.15");
+    expect(payload.css).toContain("--ui-row:2rem");
+    expect(payload.css).toContain('--ui-font-sans:"Inter"');
+    expect(payload.css).toContain('--ui-font-chrome:"Inter"');
+  });
+
+  it("stores picks made through the terminal store", () => {
+    withThemes(full);
+    const document = { "appearance.darkTheme": "full" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    useTerminalStore.getState().setTerminalBoldWeight(600);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "terminal.boldWeight": 600 });
+    useTerminalStore.getState().setTerminalLineHeight(1.25);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "terminal.lineHeight": 1.25 });
+    useTerminalStore.getState().setTerminalLetterSpacing(0.04);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "terminal.letterSpacing": 0.04 });
+    expect(getThemeSettingSources()).toMatchObject({
+      "terminal.boldWeight": "custom",
+      "terminal.lineHeight": "custom",
+      "terminal.letterSpacing": "custom",
+    });
+    setThemeSelection({ darkTheme: "tmuxdeDark" });
+    expect(terminal()).toMatchObject({
+      terminalBoldWeight: 600,
+      terminalLineHeight: 1.25,
+      terminalLetterSpacing: 0.04,
+    });
+  });
+
+  it("tells source listeners once when a source changes", () => {
+    const before = getThemeSettingSources();
+    const listener = vi.fn();
+    const stop = subscribeThemeSettingSources(listener);
+    applySettings(resolveSettings({ "editor.ligatures": false }), ["editor.ligatures"]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(getThemeSettingSources()).not.toBe(before);
+    expect(getThemeSettingSources()["editor.ligatures"]).toBe("custom");
+    stop();
+  });
+});
+
+describe("settings bridge, terminal and editor behavior", () => {
+  it("applies the new terminal and editor keys", () => {
+    applySettings(
+      resolveSettings({
+        "terminal.minimumContrastRatio": 7,
+        "terminal.cursorInactiveStyle": "none",
+        "terminal.boldIsBright": false,
+        "editor.minimap": true,
+        "editor.lineNumbers": "relative",
+        "editor.tabSize": 4,
+      }),
+    );
+    expect(terminal()).toMatchObject({
+      minimumContrastRatio: 7,
+      cursorInactiveStyle: "none",
+      boldIsBright: false,
+    });
+    expect(useSettingsStore.getState().editor).toMatchObject({
+      minimap: true,
+      lineNumbers: "relative",
+      tabSize: 4,
+      stickyScroll: true,
+    });
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("writes them back, and deletes a default", () => {
+    useTerminalStore.getState().setMinimumContrastRatio(3);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "terminal.minimumContrastRatio": 3 });
+    useTerminalStore.getState().setMinimumContrastRatio(4.5);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "terminal.minimumContrastRatio": undefined });
+    useTerminalStore.getState().setBoldIsBright(false);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "terminal.boldIsBright": false });
+    useSettingsStore.getState().setEditorSetting("tabSize", 4);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "editor.tabSize": 4 });
+    useSettingsStore.getState().setEditorSetting("stickyScroll", false);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "editor.stickyScroll": false });
+    useSettingsStore.getState().setEditorSetting("tabSize", 2);
+    expect(updateSettings).toHaveBeenLastCalledWith({ "editor.tabSize": undefined });
+    expect(settingsFromStores()["editor.stickyScroll"]).toBe(false);
   });
 });
 

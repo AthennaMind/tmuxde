@@ -6,12 +6,15 @@ import type { ResolvedTheme } from "@/theme/themeContext";
 import type { CompiledScheme } from "@/features/theming/compileTheme";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { tokenByKey } from "@/features/theming/tokenRegistry";
-import { monacoFontLigatures, roundTo, type CompiledFont } from "@/features/theming/typography";
+import {
+  DEFAULT_CODE_FONT,
+  monacoFontLigatures,
+  roundTo,
+  type CompiledFont,
+} from "@/features/theming/typography";
+import type { EditorSettings } from "@/features/settings/settingsStore";
 
 const THEME = "tmuxde";
-
-/** Same face as terminal and repository views, until a theme sets `fonts.code.family`. */
-const CODE_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
 
 /** Monaco's size at zoom 1 while the theme sets no code size, in px. */
 export const MONACO_FONT_SIZE = 14;
@@ -163,13 +166,23 @@ export function useMonacoTheme(): string {
   return THEME;
 }
 
-/** The code font family list: the active theme's `fonts.code.family`, else today's face. */
+/**
+ * The code font family list: the Code font setting, else the active
+ * theme's `fonts.code.family`, else today's face. The compile puts the
+ * setting in, see `ThemeSettingOverrides`.
+ */
 export function useCodeFont(): string {
   const { resolvedTheme } = useThemeMode();
-  return useThemingStore((state) => state.compiled[resolvedTheme].fonts.code.family) ?? CODE_FONT;
+  return (
+    useThemingStore((state) => state.compiled[resolvedTheme].fonts.code.family) ?? DEFAULT_CODE_FONT
+  );
 }
 
-/** The active theme's code font. The object changes only with a compile. */
+/**
+ * The code font in effect: the theme's, with the Code line height, letter
+ * spacing and ligatures settings over it. The object changes only with a
+ * compile.
+ */
 export function useCodeTypography(): CompiledFont {
   const { resolvedTheme } = useThemeMode();
   return useThemingStore((state) => state.compiled[resolvedTheme].fonts.code);
@@ -202,4 +215,51 @@ export function monacoFontOptions(
     letterSpacing: font.letterSpacing === undefined ? 0 : roundTo(font.letterSpacing * fontSize, 2),
     fontLigatures: monacoFontLigatures(font, ligatures),
   };
+}
+
+/** Editor options from the `editor.*` settings, for Monaco's options. */
+export type MonacoEditorOptions = Required<
+  Pick<
+    monaco.editor.IEditorOptions,
+    | "minimap"
+    | "lineNumbers"
+    | "renderWhitespace"
+    | "cursorStyle"
+    | "cursorBlinking"
+    | "smoothScrolling"
+    | "bracketPairColorization"
+    | "guides"
+    | "stickyScroll"
+  >
+> &
+  Required<Pick<monaco.editor.IGlobalEditorOptions, "tabSize">>;
+
+/**
+ * Monaco options for the file editor from the `editor.*` settings. Every
+ * value comes from the settings schema, so it is one Monaco takes. The
+ * defaults give the options the editor had before these settings.
+ */
+export function monacoEditorOptions(editor: EditorSettings): MonacoEditorOptions {
+  return {
+    minimap: { enabled: editor.minimap },
+    lineNumbers: editor.lineNumbers,
+    renderWhitespace: editor.renderWhitespace,
+    cursorStyle: editor.cursorStyle,
+    cursorBlinking: editor.cursorBlinking,
+    smoothScrolling: editor.smoothScrolling,
+    bracketPairColorization: { enabled: editor.bracketPairColors },
+    guides: { indentation: editor.indentGuides },
+    stickyScroll: { enabled: editor.stickyScroll },
+    tabSize: editor.tabSize,
+  };
+}
+
+/**
+ * The same options for the side by side conflict diff. Two panes leave no
+ * room for a minimap, so it stays off. Tab size is a model option there,
+ * see `FileConflict.tsx`.
+ */
+export function monacoDiffOptions(editor: EditorSettings): Omit<MonacoEditorOptions, "tabSize"> {
+  const { tabSize: _tabSize, ...options } = monacoEditorOptions(editor);
+  return { ...options, minimap: { enabled: false } };
 }

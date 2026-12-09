@@ -1,15 +1,27 @@
 import { useState } from "react";
-import { Button, SegmentedControl, TextInput, cx } from "@/shared/ui/kit";
-import { useTerminalStore } from "@/features/terminal/terminalStore";
+import { Button, SegmentedControl, Select, Stepper, TextInput, cx } from "@/shared/ui/kit";
+import {
+  CURSOR_INACTIVE_STYLES,
+  useTerminalStore,
+  type CursorInactiveStyle,
+} from "@/features/terminal/terminalStore";
 import { InstallAppSection } from "@/features/pwa/InstallAppSection";
 import { useDictationAvailable } from "@/features/dictation/useDictationAvailable";
 import { UpdatesSection } from "@/features/updates/UpdatesSection";
 import {
+  EDITOR_CURSOR_BLINKING,
+  EDITOR_CURSOR_STYLES,
+  EDITOR_LINE_NUMBERS,
+  EDITOR_TAB_SIZE_MAX,
+  EDITOR_TAB_SIZE_MIN,
+  EDITOR_WHITESPACE,
   GROUP_LABELS,
   useSettingsStore,
+  type EditorSettings,
   type GestureSettings,
   type ToolbarKeyGroup,
 } from "./settingsStore";
+import { SETTINGS, type SettingKey } from "./settingsSchema";
 import { DisconnectSection } from "./DisconnectSection";
 import { DevicesSection } from "./DevicesSection";
 import { KeyboardShortcutsSection } from "./KeyboardShortcutsSection";
@@ -30,6 +42,49 @@ const CURSOR_OPTIONS = [
   { value: "bar", label: "Bar", mark: "h-3.5 w-0.5" },
 ] as const;
 
+/** Names of the choices of each select below. */
+const LINE_NUMBER_LABELS: Record<EditorSettings["lineNumbers"], string> = {
+  on: "On",
+  off: "Off",
+  relative: "Relative",
+};
+const WHITESPACE_LABELS: Record<EditorSettings["renderWhitespace"], string> = {
+  none: "None",
+  boundary: "Boundary",
+  selection: "In selection",
+  trailing: "Trailing",
+  all: "All",
+};
+const EDITOR_CURSOR_LABELS: Record<EditorSettings["cursorStyle"], string> = {
+  line: "Line",
+  block: "Block",
+  underline: "Underline",
+  "line-thin": "Thin line",
+  "block-outline": "Block outline",
+  "underline-thin": "Thin underline",
+};
+const CURSOR_BLINKING_LABELS: Record<EditorSettings["cursorBlinking"], string> = {
+  blink: "Blink",
+  smooth: "Smooth",
+  phase: "Phase",
+  expand: "Expand",
+  solid: "Solid",
+};
+const INACTIVE_CURSOR_LABELS: Record<CursorInactiveStyle, string> = {
+  outline: "Outline",
+  block: "Block",
+  bar: "Bar",
+  underline: "Underline",
+  none: "Hidden",
+};
+
+/** Contrast choices. 4.5:1 is the web text minimum and today's value. */
+const CONTRAST_RATIOS = [1, 3, 4.5, 7, 21] as const;
+
+function contrastLabel(ratio: number): string {
+  return ratio === 1 ? "Off" : `${ratio}:1`;
+}
+
 /** Agent keys first. They are the ones people come here for. */
 const KEY_GROUPS: ToolbarKeyGroup[] = ["agent", "core", "edit", "nav", "symbol"];
 
@@ -47,7 +102,7 @@ const GESTURES: [keyof GestureSettings, string][] = [
 ];
 
 /**
- * The General tab of Settings: files, terminal, sessions, shortcuts,
+ * The General tab of Settings: files, the editor, terminal, sessions, shortcuts,
  * microphone, phone keys and touch, settings files, updates, devices and
  * the connection. Touch means the phone layout. It adds the keyboard
  * toolbar, gestures, haptics and auto zoom. Pointer adds GPU rendering,
@@ -60,6 +115,7 @@ export function GeneralSettings({ touch }: { touch: boolean }) {
   return (
     <>
       <FileEditingSection />
+      <EditorSection />
       <TerminalSection touch={touch} />
       <SessionsSection />
       <KeyboardShortcutsSection touch={touch} />
@@ -122,6 +178,16 @@ function TerminalSection({ touch }: { touch: boolean }) {
   const setCopyOnSelect = useTerminalStore((s) => s.setCopyOnSelect);
   const gpuRendering = useTerminalStore((s) => s.gpuRendering);
   const setGpuRendering = useTerminalStore((s) => s.setGpuRendering);
+  const inactiveStyle = useTerminalStore((s) => s.cursorInactiveStyle);
+  const setInactiveStyle = useTerminalStore((s) => s.setCursorInactiveStyle);
+  const contrast = useTerminalStore((s) => s.minimumContrastRatio);
+  const setContrast = useTerminalStore((s) => s.setMinimumContrastRatio);
+  const boldIsBright = useTerminalStore((s) => s.boldIsBright);
+  const setBoldIsBright = useTerminalStore((s) => s.setBoldIsBright);
+  // A ratio set in the file shows as a choice too.
+  const ratios = (CONTRAST_RATIOS as readonly number[]).includes(contrast)
+    ? CONTRAST_RATIOS
+    : [...CONTRAST_RATIOS, contrast].sort((a, b) => a - b);
 
   return (
     <SettingsSection title="Terminal">
@@ -146,6 +212,48 @@ function TerminalSection({ touch }: { touch: boolean }) {
         )}
       </SettingsRow>
       <SwitchRow label="Blink the cursor" checked={cursorBlink} onChange={setCursorBlink} />
+      <SettingsRow
+        label={SETTINGS["terminal.cursorInactiveStyle"].label}
+        reveal="terminal.cursorInactiveStyle"
+        hint="While another part of the app has focus."
+        textLabel
+      >
+        {(ids) => (
+          <OptionSelect
+            ids={ids}
+            value={inactiveStyle}
+            values={CURSOR_INACTIVE_STYLES}
+            labels={INACTIVE_CURSOR_LABELS}
+            onChange={setInactiveStyle}
+          />
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label={SETTINGS["terminal.minimumContrastRatio"].label}
+        reveal="terminal.minimumContrastRatio"
+        hint="Text colors move until they reach this contrast with their background. 4.5:1 is the usual minimum for text."
+        textLabel
+      >
+        {(ids) => (
+          <Select
+            id={ids.controlId}
+            aria-labelledby={`${ids.labelId} ${ids.controlId}`}
+            aria-describedby={ids.hintId}
+            size="sm"
+            className="w-32"
+            value={String(contrast)}
+            onValueChange={(ratio) => setContrast(Number(ratio))}
+            options={ratios.map((ratio) => ({ value: String(ratio), label: contrastLabel(ratio) }))}
+          />
+        )}
+      </SettingsRow>
+      <SwitchRow
+        label={SETTINGS["terminal.boldIsBright"].label}
+        reveal="terminal.boldIsBright"
+        hint="Bold text in the first eight colors uses their bright versions."
+        checked={boldIsBright}
+        onChange={setBoldIsBright}
+      />
       <SwitchRow
         label="Copy on select"
         hint="Copy selected terminal text, including copies from tmux and terminal apps."
@@ -346,6 +454,151 @@ function FileEditingSection() {
         checked={rendered}
         onChange={setRendered}
       />
+    </SettingsSection>
+  );
+}
+
+/** One choice from a list of strings, named by `labels`. */
+function OptionSelect<T extends string>({
+  ids,
+  value,
+  values,
+  labels,
+  onChange,
+}: {
+  ids: RowIds;
+  value: T;
+  values: readonly T[];
+  labels: Readonly<Record<T, string>>;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Select
+      id={ids.controlId}
+      aria-labelledby={`${ids.labelId} ${ids.controlId}`}
+      aria-describedby={ids.hintId}
+      size="sm"
+      className="w-40"
+      value={value}
+      onValueChange={onChange}
+      options={values.map((option) => ({ value: option, label: labels[option] }))}
+    />
+  );
+}
+
+/** Label of an `editor.*` row, from the settings registry. */
+function editorLabel(field: keyof EditorSettings): string {
+  return SETTINGS[`editor.${field}` as SettingKey].label;
+}
+
+/**
+ * The file editor and the conflict diff: minimap, line numbers,
+ * whitespace, cursor, scrolling, brackets, guides, sticky scroll and tab
+ * size. The diff keeps its minimap off.
+ */
+function EditorSection() {
+  const editor = useSettingsStore((state) => state.editor);
+  const set = useSettingsStore((state) => state.setEditorSetting);
+  const switchRow = (
+    field: "minimap" | "smoothScrolling" | "bracketPairColors" | "indentGuides" | "stickyScroll",
+    hint: string,
+  ) => (
+    <SwitchRow
+      label={editorLabel(field)}
+      reveal={`editor.${field}`}
+      hint={hint}
+      checked={editor[field]}
+      onChange={(on) => set(field, on)}
+    />
+  );
+  return (
+    <SettingsSection title="Editor">
+      <SettingsRow
+        label={editorLabel("lineNumbers")}
+        reveal="editor.lineNumbers"
+        hint="Relative counts lines from the cursor."
+        textLabel
+      >
+        {(ids) => (
+          <OptionSelect
+            ids={ids}
+            value={editor.lineNumbers}
+            values={EDITOR_LINE_NUMBERS}
+            labels={LINE_NUMBER_LABELS}
+            onChange={(value) => set("lineNumbers", value)}
+          />
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label={editorLabel("renderWhitespace")}
+        reveal="editor.renderWhitespace"
+        hint="Which spaces and tabs show as marks. Boundary skips single spaces between words."
+        textLabel
+      >
+        {(ids) => (
+          <OptionSelect
+            ids={ids}
+            value={editor.renderWhitespace}
+            values={EDITOR_WHITESPACE}
+            labels={WHITESPACE_LABELS}
+            onChange={(value) => set("renderWhitespace", value)}
+          />
+        )}
+      </SettingsRow>
+      <SettingsRow label={editorLabel("cursorStyle")} reveal="editor.cursorStyle" textLabel>
+        {(ids) => (
+          <OptionSelect
+            ids={ids}
+            value={editor.cursorStyle}
+            values={EDITOR_CURSOR_STYLES}
+            labels={EDITOR_CURSOR_LABELS}
+            onChange={(value) => set("cursorStyle", value)}
+          />
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label={editorLabel("cursorBlinking")}
+        reveal="editor.cursorBlinking"
+        hint="Solid does not blink."
+        textLabel
+      >
+        {(ids) => (
+          <OptionSelect
+            ids={ids}
+            value={editor.cursorBlinking}
+            values={EDITOR_CURSOR_BLINKING}
+            labels={CURSOR_BLINKING_LABELS}
+            onChange={(value) => set("cursorBlinking", value)}
+          />
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label={editorLabel("tabSize")}
+        reveal="editor.tabSize"
+        hint="Columns a tab character takes. Files indented with spaces keep the width they use."
+        textLabel
+      >
+        {(ids) => (
+          <Stepper
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
+            noun="tab size"
+            value={editor.tabSize}
+            display={String(editor.tabSize)}
+            min={EDITOR_TAB_SIZE_MIN}
+            max={EDITOR_TAB_SIZE_MAX}
+            onChange={(size) => set("tabSize", size)}
+          />
+        )}
+      </SettingsRow>
+      {switchRow("minimap", "A small map of the file beside the editor.")}
+      {switchRow(
+        "stickyScroll",
+        "Keep the lines of the current scope at the top while you scroll.",
+      )}
+      {switchRow("bracketPairColors", "Each level of brackets gets its own color.")}
+      {switchRow("indentGuides", "A line at each indent level.")}
+      {switchRow("smoothScrolling", "Animate scrolling in the editor.")}
     </SettingsSection>
   );
 }

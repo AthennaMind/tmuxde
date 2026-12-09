@@ -65,12 +65,44 @@ describe("ThemingSection", () => {
 
   it("keeps text, motion and files, and says where fonts come from", () => {
     const markup = render(true);
-    for (const title of ["Appearance", "Devices", "Text", "Motion", "Theme files"]) {
+    for (const title of [
+      "Appearance",
+      "Devices",
+      "Terminal text",
+      "Code text",
+      "Interface text",
+      "Fonts on this device",
+      "Motion",
+      "Theme files",
+    ]) {
       expect(markup).toContain(`>${title}</h2>`);
     }
-    expect(markup).toContain(">Terminal font</label>");
-    expect(markup.match(/From theme\./g)).toHaveLength(4);
-    expect(markup).not.toContain("Reset to theme");
+    for (const label of [
+      "Terminal font",
+      "Code font",
+      "Interface font",
+      "Terminal bold weight",
+      "Terminal line height",
+      "Terminal letter spacing",
+      "Code line height",
+      "Code letter spacing",
+      "UI scale",
+      "Density",
+    ]) {
+      expect(markup).toContain(`>${label}</span>`);
+    }
+    expect(markup).toContain(">Code ligatures</label>");
+    // Font rows use the shared picker, named by the row and following the theme.
+    expect(markup.match(/>From theme</g)).toHaveLength(3);
+    expect(markup).toContain(">Add fonts</button>");
+    // Every row a theme fills says so, and none offers Use theme yet.
+    expect(markup.match(/From theme\./g)).toHaveLength(14);
+    expect(markup).not.toContain("Use theme");
+    // Each of them is a reveal target.
+    expect(markup).toContain('data-settings-section="appearance.uiScale"');
+    expect(markup).toContain('data-settings-section="editor.lineHeight"');
+    // The code line height is Auto until a theme or the user sets one.
+    expect(markup).toContain(">Auto</output>");
     expect(markup).toContain(">Reduce motion</span>");
     expect(markup).toContain('aria-label="Import theme"');
     expect(markup).toContain(">Export themes</button>");
@@ -86,7 +118,8 @@ describe("ThemingSection", () => {
     expect(markup).not.toContain(">Match app</span>");
     expect(markup).not.toContain(">tmuxde Dark</span>");
     expect(markup).not.toContain(">Devices</h2>");
-    expect(markup).toContain(">Text</h2>");
+    expect(markup).toContain(">Terminal text</h2>");
+    expect(markup).toContain(">UI scale</span>");
   });
 });
 

@@ -4,14 +4,23 @@ import { parseFontFamily } from "@/features/theming/fontFamily";
 export const DEFAULT_TERMINAL_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
 
 /** Earlier defaults, stored by persisted settings. None was a user choice. */
-const RETIRED_DEFAULTS = new Set([
+const RETIRED_DEFAULTS = [
   "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace",
   '"IBM Plex Mono", monospace',
-]);
+];
+
+/** A font list in our quoted form, or the text as is when it is not a list. */
+function normalized(list: string): string {
+  const parsed = parseFontFamily(list);
+  return parsed.ok ? parsed.value.css : list;
+}
+
+/** As typed and as settings store them, since the settings schema quotes every name. */
+const RETIRED = new Set([...RETIRED_DEFAULTS, ...RETIRED_DEFAULTS.map(normalized)]);
 
 /** The text font list for a setting, with retired defaults replaced. */
 function textFontFamily(preferred: string): string {
-  return RETIRED_DEFAULTS.has(preferred) ? DEFAULT_TERMINAL_FONT : preferred;
+  return RETIRED.has(preferred) ? DEFAULT_TERMINAL_FONT : preferred;
 }
 
 // This face contains only symbols. Text still uses the user's preferred font.
@@ -66,4 +75,96 @@ export async function refreshWhenFontLoads(
   } catch {
     // Keep the terminal usable if the font cannot load.
   }
+}
+
+/** Font events the watcher listens to. `document.fonts` in the app. */
+type FontEvents = Pick<FontFaceSet, "addEventListener" | "removeEventListener">;
+
+/** Subscribes to uploads that come, go, change name or finish loading. Returns a stop function. */
+export type UploadChanges = (
+  listener: (change: { families: readonly string[] }) => void,
+) => () => void;
+
+/**
+ * Upload changes from the fonts feature. Its module loads on first use, so
+ * the terminal adds nothing to the boot chunk. The app imports it right
+ * after the first render anyway.
+ */
+const uploadedFontChanges: UploadChanges = (listener) => {
+  let stop: (() => void) | null = null;
+  let stopped = false;
+  void import("@/features/fonts/uploadedFonts").then(
+    (fonts) => {
+      if (!stopped) stop = fonts.onUploadedFontsChange(listener);
+    },
+    () => {},
+  );
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+};
+
+/** Events that land within this time cause one refresh. */
+const FONT_CHANGE_SETTLE_MS = 50;
+
+/** A face's family as a plain lower case name. Chromium quotes names with spaces. */
+function plainFamily(family: string): string {
+  return family
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2")
+    .toLowerCase();
+}
+
+/** Lower case names of the named families in a font list. Empty for text that is not a list. */
+export function fontListFamilies(list: string): ReadonlySet<string> {
+  const parsed = parseFontFamily(list);
+  if (!parsed.ok) return new Set();
+  // Our output quotes every name and leaves generic families bare.
+  return new Set(
+    parsed.value.css
+      .split(", ")
+      .filter((part) => part.startsWith('"'))
+      .map((part) => part.slice(1, -1).toLowerCase()),
+  );
+}
+
+/**
+ * Call `onChange` when a face of `list` finishes loading, or when a font
+ * uploaded on this device with one of its families comes, goes or loads.
+ * A terminal measures its cells once, so it measures again then: a bold
+ * face, a fallback face or an upload registered after the terminal opened
+ * would otherwise keep the wrong cell size or glyphs. Events close together
+ * call it once. Returns the function that stops watching.
+ */
+export function watchFontFaces(
+  list: string,
+  onChange: () => void,
+  fonts: FontEvents = document.fonts,
+  uploads: UploadChanges = uploadedFontChanges,
+): () => void {
+  const families = fontListFamilies(list);
+  if (families.size === 0) return () => {};
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const changed = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      onChange();
+    }, FONT_CHANGE_SETTLE_MS);
+  };
+  const onLoaded = (event: Event) => {
+    const faces = (event as FontFaceSetLoadEvent).fontfaces ?? [];
+    if (faces.some((face) => families.has(plainFamily(face.family)))) changed();
+  };
+  fonts.addEventListener("loadingdone", onLoaded);
+  const stopUploads = uploads((change) => {
+    if (change.families.some((family) => families.has(plainFamily(family)))) changed();
+  });
+  return () => {
+    fonts.removeEventListener("loadingdone", onLoaded);
+    stopUploads();
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
 }

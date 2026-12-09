@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useState } from "react";
 import {
   THEME_FONT_SIZE_MAX,
   THEME_FONT_SIZE_MIN,
@@ -10,11 +10,8 @@ import {
   type ThemeFontWeight,
 } from "@/protocol";
 import { fontByFamily, type FontSurface } from "@/shared/fontCatalog";
-import {
-  getThemeFontSources,
-  subscribeThemeFontSources,
-  type ThemeFontSettingKey,
-} from "@/features/settings/settingsBridge";
+import type { ThemeSettingKey } from "@/features/settings/settingsBridge";
+import { useThemeSettingSources } from "@/features/settings/useThemeSettingSources";
 import { DEFAULT_FONT_STACKS } from "@/features/theming/compileTheme";
 import { issueAt, withFont, type ThemeFontFields } from "@/features/theming/themeEditing";
 import { FONT_SURFACE_FIELDS, type CompiledFont } from "@/features/theming/typography";
@@ -67,23 +64,30 @@ const DEFAULTS = {
   letterSpacing: { chrome: 0, sans: -0.003, code: 0, terminal: 0 },
 } as const;
 
-/** Text settings a user can set on a device, which then win over the theme. */
-const SETTINGS: Partial<
-  Record<FontSurface, Partial<Record<keyof CompiledFont, ThemeFontSettingKey>>>
+/** Text settings a user can set, which then win over the theme on this device. */
+const SETTINGS: Readonly<
+  Record<FontSurface, Partial<Record<keyof CompiledFont, ThemeSettingKey>>>
 > = {
-  code: { weight: "editor.fontWeight" },
+  chrome: { family: "appearance.fontFamily" },
+  sans: { family: "appearance.fontFamily" },
+  code: {
+    family: "editor.fontFamily",
+    weight: "editor.fontWeight",
+    lineHeight: "editor.lineHeight",
+    letterSpacing: "editor.letterSpacing",
+    ligatures: "editor.ligatures",
+  },
   terminal: {
     family: "terminal.fontFamily",
     size: "terminal.fontSize",
     weight: "terminal.fontWeight",
+    boldWeight: "terminal.boldWeight",
+    lineHeight: "terminal.lineHeight",
+    letterSpacing: "terminal.letterSpacing",
   },
 };
 
 const CUSTOM_WINS = "Your own Text setting wins on this device.";
-
-function useFontSources() {
-  return useSyncExternalStore(subscribeThemeFontSources, getThemeFontSources, getThemeFontSources);
-}
 
 /**
  * Typography per surface: the font, its weight, size, line height,
@@ -131,8 +135,10 @@ function SurfaceFonts({
   font: fontLabel,
   hint,
 }: PanelProps & { surface: FontSurface; font: string; hint: string }) {
-  const sources = useFontSources();
+  const sources = useThemeSettingSources();
   const ligaturesId = useId();
+  const ligaturesNoteId = useId();
+  const familyNoteId = useId();
   const own = (theme.fonts?.[surface] ?? {}) as ThemeFontFields;
   const from = parent.fonts[surface];
   const fields = FONT_SURFACE_FIELDS[surface];
@@ -147,7 +153,7 @@ function SurfaceFonts({
       coalesce ? `font:${surface}:${field}` : undefined,
     );
   const custom = (field: keyof CompiledFont) => {
-    const key = SETTINGS[surface]?.[field];
+    const key = SETTINGS[surface][field];
     return key !== undefined && sources[key] === "custom";
   };
   const note = (field: keyof CompiledFont, text?: string) =>
@@ -178,6 +184,7 @@ function SurfaceFonts({
         label={fontLabel}
         value={own.family ?? ""}
         shown={shownFamily}
+        describedBy={custom("family") ? familyNoteId : undefined}
         issue={issueAt(issues, `fonts.${surface}.family`)}
         onChange={(list, picked) => {
           if (picked !== null) {
@@ -187,7 +194,11 @@ function SurfaceFonts({
           }
         }}
       />
-      {custom("family") && <p className={panelHint}>{CUSTOM_WINS}</p>}
+      {custom("family") && (
+        <p id={familyNoteId} className={panelHint}>
+          {CUSTOM_WINS}
+        </p>
+      )}
       <WeightRow
         label="Weight"
         value={own.weight}
@@ -202,6 +213,7 @@ function SurfaceFonts({
           value={own.boldWeight}
           shown={own.boldWeight ?? from.boldWeight ?? 700}
           family={family}
+          hint={note("boldWeight")}
           onChange={(value) => set("boldWeight", value)}
         />
       )}
@@ -233,6 +245,7 @@ function SurfaceFonts({
           max={THEME_LINE_HEIGHT_MAX}
           step={0.01}
           format={(value) => value.toFixed(2)}
+          hint={note("lineHeight")}
           onChange={(value) => set("lineHeight", Math.round(value * 1000) / 1000, true)}
           onReset={() => set("lineHeight", undefined)}
         />
@@ -245,6 +258,7 @@ function SurfaceFonts({
         max={THEME_LETTER_SPACING_MAX}
         step={0.005}
         format={(value) => `${(Math.round(value * 1000) / 1000).toFixed(3)}em`}
+        hint={note("letterSpacing")}
         onChange={(value) => set("letterSpacing", Math.round(value * 1000) / 1000, true)}
         onReset={() => set("letterSpacing", undefined)}
       />
@@ -255,6 +269,7 @@ function SurfaceFonts({
           </span>
           <SegmentedControl
             aria-labelledby={ligaturesId}
+            aria-describedby={custom("ligatures") ? ligaturesNoteId : undefined}
             value={own.ligatures === undefined ? "inherit" : own.ligatures ? "on" : "off"}
             onChange={(value) => set("ligatures", value === "inherit" ? undefined : value === "on")}
             options={[
@@ -263,6 +278,11 @@ function SurfaceFonts({
               { value: "off", label: "Off" },
             ]}
           />
+          {custom("ligatures") && (
+            <p id={ligaturesNoteId} className={`${panelHint} basis-full`}>
+              {CUSTOM_WINS}
+            </p>
+          )}
         </div>
       )}
       {takes("features") && (

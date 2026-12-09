@@ -24,12 +24,12 @@ import { useMainTabsStore } from "@/features/workspace/mainTabsStore";
 import { useUiStore } from "@/features/workspace/uiStore";
 import { copyText, copyFailureReason } from "@/shared/clipboard";
 import { decodeOsc52 } from "./osc52";
-import { refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
+import { refreshWhenFontLoads, terminalFontFamily, watchFontFaces } from "./terminalFont";
 import { consumeTerminalInput } from "./terminalInput";
 import { clipboardImage } from "@/features/photos/photoUploadClient";
 import { insertPhoto, photoInsertBlocker } from "@/features/photos/photoInsert";
 import { useTerminalStore } from "./terminalStore";
-import { terminalLetterSpacing } from "@/features/theming/typography";
+import { xtermLookOptions } from "./terminalOptions";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { isMobileViewport } from "@/shared/mobileQuery";
@@ -126,10 +126,22 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
   const terminalWeight = useTerminalStore((s) => s.terminalWeight);
   const boldWeight = useTerminalStore((s) => s.terminalBoldWeight);
   const lineHeight = useTerminalStore((s) => s.terminalLineHeight);
-  // Theme spacing is in em. xterm takes whole px at the current size.
-  const letterSpacing = useTerminalStore((s) =>
-    terminalLetterSpacing(s.terminalLetterSpacing, s.fontSize),
-  );
+  const letterSpacingEm = useTerminalStore((s) => s.terminalLetterSpacing);
+  const minimumContrastRatio = useTerminalStore((s) => s.minimumContrastRatio);
+  const cursorInactiveStyle = useTerminalStore((s) => s.cursorInactiveStyle);
+  const boldIsBright = useTerminalStore((s) => s.boldIsBright);
+  // Weights, metrics, contrast and bold colors as xterm takes them.
+  const look = xtermLookOptions({
+    fontSize,
+    terminalWeight,
+    terminalBoldWeight: boldWeight,
+    terminalLineHeight: lineHeight,
+    terminalLetterSpacing: letterSpacingEm,
+    minimumContrastRatio,
+    cursorInactiveStyle,
+    boldIsBright,
+  });
+  const letterSpacing = look.letterSpacing;
   // The resolved palette. The object changes only when a color does.
   const palette = useTerminalPalette();
   const cursorStyle = useTerminalStore((s) => s.cursorStyle);
@@ -356,6 +368,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       fontWeightBold: boldWeight,
       lineHeight,
       letterSpacing,
+      minimumContrastRatio: look.minimumContrastRatio,
+      cursorInactiveStyle: look.cursorInactiveStyle,
+      drawBoldTextInBrightColors: look.drawBoldTextInBrightColors,
       cursorStyle,
       cursorBlink,
       scrollback,
@@ -875,6 +890,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       terminal.options.fontWeightBold = boldWeight;
       terminal.options.lineHeight = lineHeight;
       terminal.options.letterSpacing = letterSpacing;
+      terminal.options.minimumContrastRatio = minimumContrastRatio;
+      terminal.options.cursorInactiveStyle = cursorInactiveStyle;
+      terminal.options.drawBoldTextInBrightColors = boldIsBright;
       terminal.options.cursorStyle = cursorStyle;
       terminal.options.cursorBlink = cursorBlink;
       terminal.options.scrollback = scrollback;
@@ -916,11 +934,36 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
     boldWeight,
     lineHeight,
     letterSpacing,
+    minimumContrastRatio,
+    cursorInactiveStyle,
+    boldIsBright,
     palette,
     cursorStyle,
     cursorBlink,
     scrollback,
   ]);
+
+  // A face of the terminal font can finish loading after the wait above:
+  // a bold face, a fallback, or a font uploaded on this device after the
+  // terminal opened. Measure and repaint again then, so cells never keep
+  // the size or glyphs of a fallback face.
+  useEffect(
+    () =>
+      watchFontFaces(terminalFontFamily(fontFamily), () => {
+        const terminal = terminalRef.current;
+        if (!terminal) return;
+        void refreshWhenFontLoads(
+          terminal,
+          document.fonts,
+          () => {
+            remeasureXterm(terminal);
+            scheduleFitRef.current?.();
+          },
+          { family: fontFamily, weight: terminalWeight },
+        );
+      }),
+    [fontFamily, terminalWeight],
+  );
 
   useRelaySubscription((msg: ServerMessage) => {
     // NOTE: there is deliberately no auth:success re-attach here. Reconnects

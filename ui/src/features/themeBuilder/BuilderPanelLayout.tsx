@@ -9,6 +9,7 @@ import {
   THEME_UI_SCALE_MIN,
   type ThemeDensity,
 } from "@/protocol";
+import { useThemeSettingSources } from "@/features/settings/useThemeSettingSources";
 import { RADIUS_PRESETS } from "@/features/theming/compileTheme";
 import { withLayout, type LayoutValues } from "@/features/theming/themeEditing";
 import { Button, SegmentedControl, Slider } from "@/shared/ui/kit";
@@ -26,6 +27,8 @@ const PRESETS: readonly { value: number; label: string }[] = [
   { value: RADIUS_PRESETS.default, label: "Default" },
   { value: RADIUS_PRESETS.round, label: "Round" },
 ];
+
+const CUSTOM_WINS = "Your own Appearance setting wins on this device.";
 
 const FOCUS_WIDTHS = Array.from(
   { length: THEME_FOCUS_WIDTH_MAX - THEME_FOCUS_WIDTH_MIN + 1 },
@@ -49,6 +52,10 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
   const borderId = useId();
   const focusId = useId();
   const from = `From ${parent.name}.`;
+  const sources = useThemeSettingSources();
+  // The user's own Appearance setting wins over the theme on this device.
+  const customDensity = sources["appearance.density"] === "custom" ? `${CUSTOM_WINS} ` : "";
+  const customScale = sources["appearance.uiScale"] === "custom" ? ` ${CUSTOM_WINS}` : "";
   const set = <K extends keyof LayoutValues>(
     key: K,
     value: LayoutValues[K] | undefined,
@@ -62,7 +69,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
       <Row
         labelId={densityId}
         label="Density"
-        hint={`${own.density === undefined ? `${from} ` : ""}Compact applies only with a mouse or trackpad. Touch targets stay 44px.`}
+        hint={`${own.density === undefined ? `${from} ` : ""}${customDensity}Compact applies only with a mouse or trackpad. Touch targets stay 44px.`}
         onReset={own.density === undefined ? undefined : () => set("density", undefined)}
       >
         <SegmentedControl
@@ -80,7 +87,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
           max={THEME_UI_SCALE_MAX}
           step={0.05}
           format={(value) => `${Math.round(value * 100)}%`}
-          hint="Size of interface text. Fields on a phone keep 16px text."
+          hint={`Size of interface text. Fields on a phone keep 16px text.${customScale}`}
           onValueChange={(value) =>
             set("uiScale", stepped(value, THEME_UI_SCALE_MIN, THEME_UI_SCALE_MAX, 0.05), true)
           }

@@ -796,6 +796,136 @@ describe("layout and shadows", () => {
   });
 });
 
+describe("setting overrides", () => {
+  const roomy = theme({
+    id: "roomy",
+    fonts: {
+      chrome: { features: ["ss02"] },
+      code: { family: '"Fira Code", monospace', features: ["ss03"], lineHeight: 1.4 },
+      sans: { family: '"Inter", sans-serif', features: ["cv11"] },
+    },
+    layout: { uiScale: 1.1, density: "comfortable" },
+  });
+
+  it("write nothing without settings", () => {
+    expect(compileThemes({}).css).toBe("");
+    expect(compileThemes({ settings: {} }).css).toBe("");
+  });
+
+  it("put UI scale and density in the CSS, over the theme's", () => {
+    const result = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: { uiScale: 0.9, density: "compact" },
+    });
+    expect(result.dark.layout).toMatchObject({ uiScale: 0.9, density: "compact" });
+    expect(result.dark.overrides[LAYOUT_VARS.uiScale]).toBe("0.9");
+    // Compact rows apply under a fine pointer only, as from a theme.
+    expect(result.dark.overrides[LAYOUT_VARS.row]).toBeUndefined();
+    expect(result.dark.fineOverrides[LAYOUT_VARS.row]).toBe("1.5rem");
+    // Both schemes, so the pre paint CSS holds them whatever shows.
+    expect(result.light.overrides[LAYOUT_VARS.uiScale]).toBe("0.9");
+    expect(result.css).toContain(":root.light{--ui-scale:0.9}");
+    expect(result.css).toContain(
+      "@media (pointer: fine){:root.dark{--ui-row:1.5rem;--ui-control:1.75rem;--ui-bar:2.5rem}}",
+    );
+    expect(result.css).toMatch(/@media \(pointer: coarse\)\{:root\.light :is\(input/);
+  });
+
+  it("set today's layout over a theme's, without CSS of its own", () => {
+    const result = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: { uiScale: 1, density: "default" },
+    });
+    expect(result.dark.layout).toMatchObject({ uiScale: 1, density: "default" });
+    expect(result.dark.overrides[LAYOUT_VARS.uiScale]).toBeUndefined();
+    expect(result.dark.overrides[LAYOUT_VARS.row]).toBeUndefined();
+  });
+
+  it("put code settings over the theme's code font", () => {
+    const compiled = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: { codeLineHeight: 1.75, codeLetterSpacing: 0.04, codeLigatures: false },
+    }).dark;
+    expect(compiled.fonts.code).toEqual({
+      family: '"Fira Code", monospace',
+      features: ["ss03"],
+      lineHeight: 1.75,
+      letterSpacing: 0.04,
+      ligatures: false,
+    });
+    expect(compiled.overrides).toMatchObject({
+      "--ui-font-code-leading": "1.75",
+      "--ui-font-code-tracking": "0.04em",
+      "--ui-font-code-ligatures": "none",
+    });
+  });
+
+  it("drop features chosen for the face a code font replaces", () => {
+    const other = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: { codeFamily: "'JetBrains Mono', monospace" },
+    }).dark;
+    expect(other.fonts.code.family).toBe('"JetBrains Mono", monospace');
+    expect(other.fonts.code.features).toEqual([]);
+    expect(other.overrides["--ui-font-code-features"]).toBe("normal");
+    // The chrome follows the code face here, so its features go too.
+    expect(other.fonts.chrome.features).toEqual([]);
+    const same = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: { codeFamily: '"Fira Code"' },
+    }).dark;
+    expect(same.fonts.code.features).toEqual(["ss03"]);
+    expect(same.fonts.chrome.features).toEqual(["ss02"]);
+    // Over the tmuxde theme, Cascadia Code keeps today's features.
+    const cascadia = compileThemes({ settings: { codeFamily: '"Cascadia Code", monospace' } });
+    expect(cascadia.dark.fonts.code.features).toBeUndefined();
+    expect(cascadia.dark.overrides["--ui-font-code"]).toBe('"Cascadia Code", monospace');
+  });
+
+  it("set the interface font on chrome and sans", () => {
+    const compiled = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: { interfaceFamily: "Manrope, sans-serif" },
+    }).dark;
+    expect(compiled.fonts.chrome).toEqual({ family: '"Manrope", sans-serif', features: [] });
+    expect(compiled.fonts.sans).toEqual({ family: '"Manrope", sans-serif', features: [] });
+    expect(compiled.overrides).toMatchObject({
+      "--ui-font-chrome": '"Manrope", sans-serif',
+      "--ui-font-sans": '"Manrope", sans-serif',
+      "--ui-font-chrome-features": "normal",
+      "--ui-font-sans-features": "normal",
+    });
+    // The code face stays the theme's.
+    expect(compiled.fonts.code.family).toBe('"Fira Code", monospace');
+  });
+
+  it("ignore values that do not parse or are out of range", () => {
+    const compiled = compileThemes({
+      themes: [roomy],
+      darkTheme: "roomy",
+      settings: {
+        codeFamily: "url(evil.woff2)",
+        interfaceFamily: "x; color: red",
+        codeLineHeight: 5,
+        codeLetterSpacing: Number.NaN,
+        uiScale: 9,
+        density: "tiny" as "compact",
+        codeLigatures: "yes" as unknown as boolean,
+      },
+    });
+    const plain = compileThemes({ themes: [roomy], darkTheme: "roomy" });
+    expect(compiled.css).toBe(plain.css);
+    expect(compiled.dark.fonts).toEqual(plain.dark.fonts);
+    expect(compiled.dark.layout).toEqual(plain.dark.layout);
+  });
+});
+
 describe("monaco", () => {
   it("normalizes colors to hex and merges rules by token", () => {
     const parent = theme({

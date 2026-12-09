@@ -12,7 +12,7 @@ import {
  * Font size, editor zoom and GPU rendering differ between a phone and a
  * desktop, and the zoom shortcuts would otherwise write to the server on every
  * press. Each device also picks its own mode, dark and light theme, terminal
- * palette and reduce motion. They live in localStorage under one key and win
+ * palette, UI scale, density and reduce motion. They live in localStorage under one key and win
  * over the synced document when settings resolve. A value in the document is
  * the default for devices without their own.
  *

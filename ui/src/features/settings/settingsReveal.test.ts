@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KEYBOARD_SHORTCUTS_SECTION, revealSettingsSection } from "./settingsReveal";
+import {
+  KEYBOARD_SHORTCUTS_SECTION,
+  REVEAL_ROW_KEYS,
+  THEMING_SECTION,
+  revealSetting,
+  revealSettingsSection,
+  settingSearchEntries,
+  settingsSectionTab,
+} from "./settingsReveal";
+import { SETTINGS, SETTINGS_KEYS } from "./settingsSchema";
 import { resetSettingsViewForTests, useSettingsViewStore } from "./settingsViewStore";
 
 /** Frames run by hand, so a test steps through them. */
@@ -76,5 +85,81 @@ describe("revealSettingsSection", () => {
     found = [target];
     runFrames(3);
     expect(target.focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Keys the customization work added, each with a row. */
+const NEW_ROWS = [
+  "editor.fontFamily",
+  "editor.lineHeight",
+  "editor.letterSpacing",
+  "editor.ligatures",
+  "editor.fontWeight",
+  "editor.minimap",
+  "editor.lineNumbers",
+  "editor.renderWhitespace",
+  "editor.cursorStyle",
+  "editor.cursorBlinking",
+  "editor.smoothScrolling",
+  "editor.bracketPairColors",
+  "editor.indentGuides",
+  "editor.stickyScroll",
+  "editor.tabSize",
+  "terminal.fontWeight",
+  "terminal.boldWeight",
+  "terminal.lineHeight",
+  "terminal.letterSpacing",
+  "terminal.minimumContrastRatio",
+  "terminal.cursorInactiveStyle",
+  "terminal.boldIsBright",
+  "appearance.fontFamily",
+  "appearance.uiScale",
+  "appearance.density",
+];
+
+describe("setting rows", () => {
+  it("list a reveal and search entry for every new row", () => {
+    const keys = settingSearchEntries().map((entry) => entry.key);
+    for (const key of NEW_ROWS) expect(keys, key).toContain(key);
+    expect(new Set(REVEAL_ROW_KEYS).size).toBe(REVEAL_ROW_KEYS.length);
+    for (const key of REVEAL_ROW_KEYS) expect(SETTINGS_KEYS).toContain(key);
+  });
+
+  it("put each row on the tab of its section", () => {
+    const tabs = Object.fromEntries(settingSearchEntries().map((entry) => [entry.key, entry.tab]));
+    expect(tabs["editor.minimap"]).toBe("general");
+    expect(tabs["terminal.boldIsBright"]).toBe("general");
+    expect(tabs["terminal.boldWeight"]).toBe("theming");
+    expect(tabs["editor.fontFamily"]).toBe("theming");
+    expect(tabs["appearance.uiScale"]).toBe("theming");
+    for (const key of REVEAL_ROW_KEYS) expect(settingsSectionTab(key), key).toBe(tabs[key]);
+    expect(settingsSectionTab(THEMING_SECTION)).toBe("theming");
+    expect(settingsSectionTab("editor.unknown")).toBeUndefined();
+  });
+
+  it("search by the row's own name and description", () => {
+    for (const entry of settingSearchEntries()) {
+      expect(entry.label).toBe(SETTINGS[entry.key].label);
+      expect(entry.description).toBe(SETTINGS[entry.key].description);
+      expect(entry.section).toBe(SETTINGS[entry.key].section);
+    }
+  });
+
+  it("reveal a row by its key, on its tab", () => {
+    useSettingsViewStore.setState({ tab: "theming" });
+    const asked: string[] = [];
+    vi.stubGlobal("document", {
+      querySelectorAll: (selector: string) => {
+        asked.push(selector);
+        return found;
+      },
+    });
+    revealSetting("editor.tabSize");
+    expect(useSettingsViewStore.getState().tab).toBe("general");
+    const row = section();
+    found = [row];
+    runFrames(2);
+    expect(asked[0]).toBe('[data-settings-section="editor.tabSize"]');
+    expect(row.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 });

@@ -8,8 +8,10 @@ import type { OnMount, OnChange } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
+import { useSettingsStore } from "@/features/settings/settingsStore";
 import {
   applyMonacoTheme,
+  monacoEditorOptions,
   monacoFontOptions,
   useCodeFont,
   useCodeTypography,
@@ -76,6 +78,9 @@ export function MonacoEditor({
   const codeTypography = useCodeTypography();
   const codeZoom = useTerminalStore((s) => s.codeZoom);
   const fontOptions = monacoFontOptions(codeTypography, codeZoom, { fixedSize: fixedFontSize });
+  // Minimap, line numbers, whitespace, cursor, scrolling, guides and tab size.
+  const editorSettings = useSettingsStore((s) => s.editor);
+  const editorOptions = monacoEditorOptions(editorSettings);
 
   // The package calls the `onMount` of its first render, once. It only
   // hands the editor over. Everything that reads props runs in effects.
@@ -89,12 +94,13 @@ export function MonacoEditor({
   useEffect(() => {
     if (!editor) return;
     // Only the first face, so the fallbacks in the list do not download.
+    // Static faces have a file per weight, so ask for the weight in use.
     const face = codeFont.split(",")[0]!.trim();
     void document.fonts
-      .load(`400 16px ${face}`, "W")
+      .load(`${codeWeight} 16px ${face}`, "W")
       .then(() => monaco.editor.remeasureFonts())
       .catch(() => {});
-  }, [editor, codeFont]);
+  }, [editor, codeFont, codeWeight]);
 
   useLayoutEffect(() => {
     if (!editor) return;
@@ -211,8 +217,7 @@ export function MonacoEditor({
               // Retained models must not restore pending occurrence requests.
               occurrencesHighlight: modelPath ? "off" : "singleFile",
               readOnly,
-              minimap: { enabled: false },
-              lineNumbers: "on",
+              ...editorOptions,
               ...(file && { glyphMargin: true }),
               wordWrap,
               ...fontOptions,
@@ -220,9 +225,6 @@ export function MonacoEditor({
               fontWeight: String(codeWeight),
               scrollBeyondLastLine: false,
               automaticLayout: true,
-              tabSize: 2,
-              renderWhitespace: "selection",
-              bracketPairColorization: { enabled: true },
               padding: { top: 8 },
             }}
           />

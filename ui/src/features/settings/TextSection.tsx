@@ -1,168 +1,203 @@
-import { useId, useState, useSyncExternalStore } from "react";
-import { Button, SegmentedControl, Stepper, TextInput } from "@/shared/ui/kit";
 import {
-  CODE_WEIGHTS,
+  THEME_LETTER_SPACING_MAX,
+  THEME_LETTER_SPACING_MIN,
+  THEME_LINE_HEIGHT_MAX,
+  THEME_LINE_HEIGHT_MIN,
+} from "@/protocol";
+import type { FontSurface } from "@/shared/fontCatalog";
+import { Select, Stepper, Switch } from "@/shared/ui/kit";
+import { FontPicker } from "@/features/fonts/FontPicker";
+import { useUploadedFontsStore } from "@/features/fonts/uploadedFonts";
+import {
   CODE_ZOOM_MAX,
   CODE_ZOOM_MIN,
   CODE_ZOOM_STEP,
+  LETTER_SPACING_STEP,
+  LINE_HEIGHT_STEP,
   clampFontSize,
+  clampLetterSpacing,
+  clampLineHeight,
   useTerminalStore,
-  type CodeWeight,
   type FontWeight,
 } from "@/features/terminal/terminalStore";
-import { parseFontFamily } from "@/features/theming/fontFamily";
+import { DEFAULT_FONT_STACKS } from "@/features/theming/compileTheme";
+import { useThemingStore } from "@/features/theming/themingStore";
+import { DEFAULT_CODE_FONT } from "@/features/theming/typography";
 import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
 import { shortcutLabel } from "@/features/keybindings/shortcutLabel";
-import {
-  followThemeFont,
-  getThemeFontSources,
-  subscribeThemeFontSources,
-  type ThemeFontSettingKey,
-  type ThemeFontSource,
-} from "./settingsBridge";
-import { DeviceHint, HintLead, SettingsRow, SettingsSection, type RowIds } from "./SettingsRows";
+import { useThemeMode } from "@/theme/useTheme";
+import { followThemeSetting, setCompiledSetting } from "./settingsBridge";
+import { SETTINGS } from "./settingsSchema";
+import { WEIGHT_NAMES, weightChoices } from "./fontWeights";
+import { DeviceHint, SettingsRow, SettingsSection, type RowIds } from "./SettingsRows";
+import { ThemeSettingRow } from "./ThemeSettingRow";
+import { useThemeSettingSources } from "./useThemeSettingSources";
 
-const WEIGHT_LABELS: Record<FontWeight, string> = {
-  100: "Thin",
-  200: "Extra light",
-  300: "Light",
-  400: "Regular",
-  500: "Medium",
-  600: "Semibold",
-  700: "Bold",
-  800: "Extra bold",
-  900: "Black",
-};
-
-const RESET_LABELS: Record<ThemeFontSettingKey, string> = {
-  "terminal.fontFamily": "Use the theme's terminal font",
-  "terminal.fontSize": "Use the theme's terminal font size",
-  "terminal.fontWeight": "Use the theme's terminal weight",
-  "editor.fontWeight": "Use the theme's file and diff weight",
-};
-
-function isCodeWeight(weight: number): weight is CodeWeight {
-  return (CODE_WEIGHTS as readonly number[]).includes(weight);
-}
-
-/** Where each font setting comes from now. Renders only when one changes. */
-function useFontSources() {
-  return useSyncExternalStore(subscribeThemeFontSources, getThemeFontSources, getThemeFontSources);
-}
-
-/** "From theme." or "Custom." first, then the row's own hint. */
-function SourceHint({ source, children }: { source: ThemeFontSource; children?: React.ReactNode }) {
-  return <HintLead lead={source === "custom" ? "Custom." : "From theme."}>{children}</HintLead>;
-}
-
-/** Shown while the user's value wins. Drops it, so the theme's value applies. */
-function ResetToTheme({ settingKey }: { settingKey: ThemeFontSettingKey }) {
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      aria-label={`Reset to theme. ${RESET_LABELS[settingKey]}`}
-      onClick={() => followThemeFont(settingKey)}
-    >
-      Reset to theme
-    </Button>
-  );
-}
+/** Line height the stepper starts from while the code line height is Auto. */
+const AUTO_LINE_HEIGHT = 1.5;
 
 /**
- * Terminal and code text: font, sizes and weights.
+ * Text on the Theming tab, in three sections: the terminal, code in files,
+ * diffs and the editor, and the interface.
  *
- * Font, terminal size and weights follow the active theme until the user
- * picks one. Each of those rows says which applies and resets to the theme.
+ * Every row but the file and diff text size follows the active theme until
+ * the user picks a value. Each says which applies and offers Use theme.
  * Sizes stay on this device.
+ *
+ * Fonts: each font row renders `FontFamilyField`, the shared font picker
+ * with bundled fonts, fonts uploaded on this device and a typed list.
+ * Weight rows offer the weights of the font in effect, so they follow a
+ * pick at once.
  */
 export function TextSection({ touch }: { touch: boolean }) {
   const keymap = useKeybindingsStore((s) => s.keymap);
   const zoomIn = shortcutLabel("terminal.zoomIn", keymap);
   const zoomOut = shortcutLabel("terminal.zoomOut", keymap);
   const zoomKeys = !touch && zoomIn && zoomOut ? `${zoomIn} and ${zoomOut}` : null;
+  return (
+    <>
+      <TerminalText zoomKeys={zoomKeys} />
+      <CodeText zoomKeys={zoomKeys} />
+      <InterfaceText />
+    </>
+  );
+}
+
+function TerminalText({ zoomKeys }: { zoomKeys: string | null }) {
+  const fontFamily = useTerminalStore((s) => s.fontFamily);
+  const setFontFamily = useTerminalStore((s) => s.setFontFamily);
   const fontSize = useTerminalStore((s) => s.fontSize);
   const setFontSize = useTerminalStore((s) => s.setFontSize);
-  const terminalWeight = useTerminalStore((s) => s.terminalWeight);
-  const setTerminalWeight = useTerminalStore((s) => s.setTerminalWeight);
-  const codeWeight = useTerminalStore((s) => s.codeWeight);
-  const setCodeWeight = useTerminalStore((s) => s.setCodeWeight);
-  const codeZoom = useTerminalStore((s) => s.codeZoom);
-  const setCodeZoom = useTerminalStore((s) => s.setCodeZoom);
-  const sources = useFontSources();
+  const weight = useTerminalStore((s) => s.terminalWeight);
+  const setWeight = useTerminalStore((s) => s.setTerminalWeight);
+  const boldWeight = useTerminalStore((s) => s.terminalBoldWeight);
+  const setBoldWeight = useTerminalStore((s) => s.setTerminalBoldWeight);
+  const lineHeight = useTerminalStore((s) => s.terminalLineHeight);
+  const setLineHeight = useTerminalStore((s) => s.setTerminalLineHeight);
+  const letterSpacing = useTerminalStore((s) => s.terminalLetterSpacing);
+  const setLetterSpacing = useTerminalStore((s) => s.setTerminalLetterSpacing);
+  const custom = useThemeSettingSources()["terminal.fontFamily"] === "custom";
 
   return (
-    <SettingsSection title="Text">
-      <SettingsRow
-        label="Terminal font"
-        hint={
-          <SourceHint source={sources["terminal.fontFamily"]}>
-            Font names in order, separated by commas. Installed or bundled fonts only.
-          </SourceHint>
-        }
+    <SettingsSection title="Terminal text">
+      <ThemeSettingRow
+        settingKey="terminal.fontFamily"
+        hint="A bundled font, one uploaded on this device, or names installed here."
+        textLabel
+        stacked
       >
         {(ids) => (
-          <div className="flex flex-wrap items-start gap-2">
-            <TerminalFontInput ids={ids} />
-            {sources["terminal.fontFamily"] === "custom" && (
-              <ResetToTheme settingKey="terminal.fontFamily" />
-            )}
-          </div>
+          <FontFamilyField
+            ids={ids}
+            settingKey="terminal.fontFamily"
+            value={custom ? fontFamily : ""}
+            shown={fontFamily}
+            onCommit={setFontFamily}
+          />
         )}
-      </SettingsRow>
-      <SettingsRow
-        label="Terminal font size"
-        hint={
-          <SourceHint source={sources["terminal.fontSize"]}>
-            <DeviceHint>{zoomKeys && `${zoomKeys} also work in the terminal.`}</DeviceHint>
-          </SourceHint>
-        }
+      </ThemeSettingRow>
+      <ThemeSettingRow
+        settingKey="terminal.fontSize"
+        hint={zoomKeys && `${zoomKeys} also work in the terminal.`}
         textLabel
       >
         {(ids) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <Stepper
-              aria-labelledby={ids.labelId}
-              aria-describedby={ids.hintId}
-              noun="terminal font size"
-              value={fontSize}
-              display={`${fontSize}px`}
-              min={8}
-              // The cap depends on the window. See `clampFontSize`.
-              max={clampFontSize(Number.MAX_SAFE_INTEGER)}
-              onChange={(size) => setFontSize(Math.round(size))}
-            />
-            {sources["terminal.fontSize"] === "custom" && (
-              <ResetToTheme settingKey="terminal.fontSize" />
-            )}
-          </div>
+          <Stepper
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
+            noun="terminal font size"
+            value={fontSize}
+            display={`${fontSize}px`}
+            min={8}
+            // The cap depends on the window. See `clampFontSize`.
+            max={clampFontSize(Number.MAX_SAFE_INTEGER)}
+            onChange={(size) => setFontSize(Math.round(size))}
+          />
         )}
-      </SettingsRow>
-      <SettingsRow
-        label="Terminal font weight"
-        hint={
-          <SourceHint source={sources["terminal.fontWeight"]}>
-            At Bold, bold output looks like the rest.
-          </SourceHint>
-        }
+      </ThemeSettingRow>
+      <ThemeSettingRow
+        settingKey="terminal.fontWeight"
+        hint="Keep it lighter than the bold weight, or bold output looks like the rest."
         textLabel
       >
         {(ids) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <WeightPicker ids={ids} value={terminalWeight} onChange={setTerminalWeight} />
-            {sources["terminal.fontWeight"] === "custom" && (
-              <ResetToTheme settingKey="terminal.fontWeight" />
-            )}
-          </div>
+          <WeightSelect ids={ids} family={fontFamily} value={weight} onChange={setWeight} />
         )}
-      </SettingsRow>
+      </ThemeSettingRow>
+      <ThemeSettingRow settingKey="terminal.boldWeight" hint="Bold terminal output." textLabel>
+        {(ids) => (
+          <WeightSelect ids={ids} family={fontFamily} value={boldWeight} onChange={setBoldWeight} />
+        )}
+      </ThemeSettingRow>
+      <ThemeSettingRow
+        settingKey="terminal.lineHeight"
+        hint="A multiple of the font size."
+        textLabel
+      >
+        {(ids) => (
+          <LineHeightStepper
+            ids={ids}
+            noun="terminal line height"
+            value={lineHeight}
+            onChange={setLineHeight}
+          />
+        )}
+      </ThemeSettingRow>
+      <ThemeSettingRow
+        settingKey="terminal.letterSpacing"
+        hint="The terminal rounds it to whole pixels."
+        textLabel
+      >
+        {(ids) => (
+          <LetterSpacingStepper
+            ids={ids}
+            noun="terminal letter spacing"
+            value={letterSpacing}
+            onChange={setLetterSpacing}
+          />
+        )}
+      </ThemeSettingRow>
+    </SettingsSection>
+  );
+}
+
+/** The compiled code font of the scheme on screen: the theme's, with the Code settings over it. */
+function useCompiledCodeFont() {
+  const { resolvedTheme } = useThemeMode();
+  return useThemingStore((s) => s.compiled[resolvedTheme].fonts.code);
+}
+
+function CodeText({ zoomKeys }: { zoomKeys: string | null }) {
+  const code = useCompiledCodeFont();
+  const codeFamily = code.family ?? DEFAULT_CODE_FONT;
+  const weight = useTerminalStore((s) => s.codeWeight);
+  const setWeight = useTerminalStore((s) => s.setCodeWeight);
+  const zoom = useTerminalStore((s) => s.codeZoom);
+  const setZoom = useTerminalStore((s) => s.setCodeZoom);
+  const custom = useThemeSettingSources()["editor.fontFamily"] === "custom";
+
+  return (
+    <SettingsSection title="Code text" description="Files, diffs and the editor.">
+      <ThemeSettingRow
+        settingKey="editor.fontFamily"
+        hint="Names in the sidebar follow it, unless the theme or the interface font gives them their own."
+        textLabel
+        stacked
+      >
+        {(ids) => (
+          <FontFamilyField
+            ids={ids}
+            settingKey="editor.fontFamily"
+            value={custom ? codeFamily : ""}
+            shown={codeFamily}
+            onCommit={(css) => setCompiledSetting("editor.fontFamily", css)}
+          />
+        )}
+      </ThemeSettingRow>
       <SettingsRow
         label="File and diff text size"
-        hint={
-          <DeviceHint>
-            {zoomKeys ? `${zoomKeys} also work in a file or diff.` : "Files, diffs and the editor."}
-          </DeviceHint>
-        }
+        reveal="editor.zoom"
+        hint={<DeviceHint>{zoomKeys && `${zoomKeys} also work in a file or diff.`}</DeviceHint>}
         textLabel
       >
         {(ids) => (
@@ -170,138 +205,225 @@ export function TextSection({ touch }: { touch: boolean }) {
             aria-labelledby={ids.labelId}
             aria-describedby={ids.hintId}
             noun="file and diff text size"
-            value={codeZoom}
-            display={`${Math.round(codeZoom * 100)}%`}
+            value={zoom}
+            display={`${Math.round(zoom * 100)}%`}
             min={CODE_ZOOM_MIN}
             max={CODE_ZOOM_MAX}
             step={CODE_ZOOM_STEP}
-            onChange={setCodeZoom}
+            onChange={setZoom}
           />
         )}
       </SettingsRow>
-      <SettingsRow
-        label="File and diff text weight"
-        hint={
-          <SourceHint source={sources["editor.fontWeight"]}>
-            Files, diffs and the editor.
-          </SourceHint>
-        }
+      <ThemeSettingRow settingKey="editor.fontWeight" textLabel>
+        {(ids) => (
+          <WeightSelect ids={ids} family={codeFamily} value={weight} onChange={setWeight} />
+        )}
+      </ThemeSettingRow>
+      <ThemeSettingRow
+        settingKey="editor.lineHeight"
+        hint="A multiple of the text size. Auto lets each view pick."
         textLabel
       >
         {(ids) => (
-          <div className="flex flex-wrap items-center gap-2">
-            <WeightPicker ids={ids} value={codeWeight} onChange={setCodeWeight} />
-            {sources["editor.fontWeight"] === "custom" && (
-              <ResetToTheme settingKey="editor.fontWeight" />
-            )}
-          </div>
+          <LineHeightStepper
+            ids={ids}
+            noun="code line height"
+            value={code.lineHeight ?? null}
+            onChange={(value) => setCompiledSetting("editor.lineHeight", clampLineHeight(value))}
+          />
         )}
-      </SettingsRow>
+      </ThemeSettingRow>
+      <ThemeSettingRow settingKey="editor.letterSpacing" textLabel>
+        {(ids) => (
+          <LetterSpacingStepper
+            ids={ids}
+            noun="code letter spacing"
+            value={code.letterSpacing ?? 0}
+            onChange={(value) =>
+              setCompiledSetting("editor.letterSpacing", clampLetterSpacing(value))
+            }
+          />
+        )}
+      </ThemeSettingRow>
+      <ThemeSettingRow
+        settingKey="editor.ligatures"
+        hint="Join characters such as -> and != in fonts that draw ligatures."
+      >
+        {(ids) => (
+          <Switch
+            id={ids.controlId}
+            aria-labelledby={ids.labelId}
+            aria-describedby={ids.hintId}
+            checked={code.ligatures ?? true}
+            onCheckedChange={(on) => setCompiledSetting("editor.ligatures", on)}
+          />
+        )}
+      </ThemeSettingRow>
     </SettingsSection>
   );
 }
 
-/**
- * The four weights a setting takes. A theme can set another weight. It
- * shows as a fifth choice while it applies, and picking it changes nothing.
- */
-function WeightPicker({
+function InterfaceText() {
+  const custom = useThemeSettingSources()["appearance.fontFamily"] === "custom";
+  const { resolvedTheme } = useThemeMode();
+  const fonts = useThemingStore((s) => s.compiled[resolvedTheme].fonts);
+  // The setting sets chrome and sans alike. While unset, the button shows
+  // the chrome face, which follows the code face when the theme sets none.
+  const value = custom ? (fonts.sans.family ?? "") : "";
+  const shown = fonts.chrome.family ?? fonts.code.family ?? DEFAULT_FONT_STACKS.code;
+
+  return (
+    <SettingsSection title="Interface text">
+      <ThemeSettingRow
+        settingKey="appearance.fontFamily"
+        hint="Names, labels, buttons and help text. The theme may use one font for names and another for help text."
+        textLabel
+        stacked
+      >
+        {(ids) => (
+          <FontFamilyField
+            ids={ids}
+            settingKey="appearance.fontFamily"
+            value={value}
+            shown={shown}
+            onCommit={(css) => setCompiledSetting("appearance.fontFamily", css)}
+          />
+        )}
+      </ThemeSettingRow>
+    </SettingsSection>
+  );
+}
+
+/** Weights the font in effect draws: from the catalog or its uploaded files, else all nine. */
+function WeightSelect({
   ids,
+  family,
   value,
   onChange,
 }: {
   ids: RowIds;
+  /** The font list in effect for this weight. */
+  family: string;
   value: FontWeight;
-  onChange: (weight: CodeWeight) => void;
+  onChange: (weight: FontWeight) => void;
 }) {
-  const weights: FontWeight[] = isCodeWeight(value)
-    ? [...CODE_WEIGHTS]
-    : [...CODE_WEIGHTS, value].sort((a, b) => a - b);
+  const uploads = useUploadedFontsStore((s) => s.fonts);
   return (
-    <SegmentedControl
-      name={ids.controlId}
-      aria-labelledby={ids.labelId}
+    <Select
+      id={ids.controlId}
+      aria-labelledby={`${ids.labelId} ${ids.controlId}`}
       aria-describedby={ids.hintId}
-      value={value}
-      onChange={(weight) => {
-        if (isCodeWeight(weight)) onChange(weight);
-      }}
-      options={weights.map((weight) => ({
-        value: weight,
-        label: WEIGHT_LABELS[weight],
-        // Each label previews its own weight in the code face.
-        mono: true,
-        style: { fontWeight: weight },
+      size="sm"
+      className="w-40"
+      value={String(value)}
+      onValueChange={(next) => onChange(Number(next) as FontWeight)}
+      options={weightChoices(family, value, uploads).map((weight) => ({
+        value: String(weight),
+        label: `${WEIGHT_NAMES[weight]} ${weight}`,
       }))}
     />
   );
 }
 
-/**
- * Commits on blur or Enter. Empty follows the theme again. The text is
- * read as a font list and stored in our own quoted form, so only font
- * names reach the terminal.
- */
-function TerminalFontInput({ ids }: { ids: RowIds }) {
-  const fontFamily = useTerminalStore((s) => s.fontFamily);
-  const setFontFamily = useTerminalStore((s) => s.setFontFamily);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const errorId = useId();
-
-  const commit = () => {
-    if (draft === null) return;
-    const text = draft.trim();
-    if (text === "") {
-      followThemeFont("terminal.fontFamily");
-      setDraft(null);
-      setError(null);
-      return;
-    }
-    const parsed = parseFontFamily(text);
-    if (!parsed.ok) {
-      setError(`${parsed.reason}.`);
-      return;
-    }
-    if (parsed.value.css !== fontFamily) setFontFamily(parsed.value.css);
-    setDraft(null);
-    setError(null);
-  };
-
+/** A line height from 1 to 2. Null shows Auto. */
+function LineHeightStepper({
+  ids,
+  noun,
+  value,
+  onChange,
+}: {
+  ids: RowIds;
+  noun: string;
+  value: number | null;
+  onChange: (value: number) => void;
+}) {
   return (
-    <div className="w-72 max-w-full space-y-1">
-      <TextInput
-        id={ids.controlId}
-        aria-describedby={
-          [ids.hintId, error ? errorId : undefined].filter(Boolean).join(" ") || undefined
-        }
-        error={error ?? undefined}
-        size="sm"
-        autoComplete="off"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-        maxLength={256}
-        value={draft ?? fontFamily}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setError(null);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-          if (event.key === "Escape" && draft !== null) {
-            event.preventDefault();
-            setDraft(null);
-            setError(null);
-          }
-        }}
-      />
-      {error && (
-        <p id={errorId} role="alert" className="text-ui-sm text-signal-failed">
-          {error}
-        </p>
-      )}
-    </div>
+    <Stepper
+      aria-labelledby={ids.labelId}
+      aria-describedby={ids.hintId}
+      noun={noun}
+      value={value ?? AUTO_LINE_HEIGHT}
+      display={value === null ? "Auto" : value.toFixed(2)}
+      min={THEME_LINE_HEIGHT_MIN}
+      max={THEME_LINE_HEIGHT_MAX}
+      step={LINE_HEIGHT_STEP}
+      onChange={(next) => onChange(clampLineHeight(next))}
+    />
+  );
+}
+
+/** Letter spacing in em. */
+function LetterSpacingStepper({
+  ids,
+  noun,
+  value,
+  onChange,
+}: {
+  ids: RowIds;
+  noun: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <Stepper
+      aria-labelledby={ids.labelId}
+      aria-describedby={ids.hintId}
+      noun={noun}
+      value={value}
+      display={`${value.toFixed(2)} em`}
+      min={THEME_LETTER_SPACING_MIN}
+      max={THEME_LETTER_SPACING_MAX}
+      step={LETTER_SPACING_STEP}
+      onChange={(next) => onChange(clampLetterSpacing(next))}
+    />
+  );
+}
+
+/** The surface each font row's picker lists fonts for and builds its list for. */
+const FONT_ROW_SURFACES = {
+  "terminal.fontFamily": "terminal",
+  "editor.fontFamily": "code",
+  "appearance.fontFamily": "chrome",
+} as const satisfies Record<string, FontSurface>;
+
+type FontRowKey = keyof typeof FONT_ROW_SURFACES;
+
+/**
+ * The font of one Text row: the shared font picker. A pick applies at once.
+ * A typed list applies on blur or Enter, and Escape drops it. The picker
+ * reads the text as a font list in our own quoted form, so only font names
+ * reach CSS, the terminal and the editor. An empty list follows the theme
+ * again, as Use theme does.
+ */
+export function FontFamilyField({
+  ids,
+  settingKey,
+  value,
+  shown,
+  onCommit,
+}: {
+  ids: RowIds;
+  /** The setting an empty list drops, so the theme's font applies. It also names the surface. */
+  settingKey: FontRowKey;
+  /** The user's font list in our quoted form. Empty while the theme decides. */
+  value: string;
+  /** The font list in effect now. */
+  shown: string;
+  /** Gets the list in our quoted form. */
+  onCommit: (css: string) => void;
+}) {
+  return (
+    <FontPicker
+      label={SETTINGS[settingKey].label}
+      labelledBy={ids.labelId}
+      describedBy={ids.hintId}
+      surface={FONT_ROW_SURFACES[settingKey]}
+      value={value}
+      shown={shown}
+      commit="blur"
+      unsetLabel="From theme"
+      onChange={(list) => (list === "" ? followThemeSetting(settingKey) : onCommit(list))}
+      className="w-72 max-w-full"
+    />
   );
 }

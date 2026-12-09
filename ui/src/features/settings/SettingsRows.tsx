@@ -75,10 +75,16 @@ export function SettingsRow({
   hint,
   stacked,
   textLabel,
+  reveal,
   children,
 }: {
   label: string;
   hint?: React.ReactNode;
+  /**
+   * The setting key, for a row a reveal can land on. It must be listed in
+   * `REVEAL_ROW_KEYS` in `settingsReveal.ts`.
+   */
+  reveal?: string;
   /** Control under the text at full width. For grids and chip lists. */
   stacked?: boolean;
   /**
@@ -97,9 +103,14 @@ export function SettingsRow({
   const name = settingsName;
   return (
     <div
+      data-settings-section={reveal}
+      tabIndex={reveal ? -1 : undefined}
       className={cx(
         "flex gap-x-6 gap-y-2.5 px-4 py-3",
         stacked ? "flex-col" : "flex-wrap items-center justify-between",
+        // A reveal focuses the row. The outline stays inside the card.
+        reveal &&
+          "scroll-mt-6 focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
       )}
     >
       <div className={cx("min-w-0 space-y-0.5", !stacked && "flex-1 basis-56")}>
@@ -144,16 +155,19 @@ export function HintLead({ lead, children }: { lead: string; children?: React.Re
 export function SwitchRow({
   label,
   hint,
+  reveal,
   checked,
   onChange,
 }: {
   label: string;
   hint?: React.ReactNode;
+  /** The setting key, for a row a reveal can land on. See `SettingsRow`. */
+  reveal?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <SettingsRow label={label} hint={hint}>
+    <SettingsRow label={label} hint={hint} reveal={reveal}>
       {(ids) => (
         <Switch
           id={ids.controlId}

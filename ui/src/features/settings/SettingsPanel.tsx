@@ -51,9 +51,9 @@ const ThemeBuilder = lazyComponent(
  * shows. Its drafts live in the builder store, so they wait while the
  * phone shows another view.
  *
- * Most settings sync through the server. App and terminal themes, font
- * size, file text size and GPU rendering stay on the device, and their rows
- * say so.
+ * Most settings sync through the server. App and terminal themes, UI
+ * scale, density, font size, file text size and GPU rendering stay on the
+ * device, and their rows say so.
  *
  * Sections read their stores field by field. The phone keeps this page
  * mounted while hidden, and a pinch writes `fontSize` many times a second.
@@ -96,8 +96,8 @@ export function SettingsPanel({
           <h1 className="text-ui-xl text-balance">Settings</h1>
           <p className={settingsHint}>
             Settings sync through the server to every browser you sign in from. App and terminal
-            themes, terminal font size, file and diff text size and GPU rendering stay on this
-            device.
+            themes, UI scale, density, terminal font size, file and diff text size and GPU rendering
+            stay on this device.
           </p>
         </header>
         <Tabs value={tab} onValueChange={showSettingsTab} className="space-y-8">

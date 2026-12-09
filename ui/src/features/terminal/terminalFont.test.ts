@@ -1,5 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
-import { firstFontFace, refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  firstFontFace,
+  fontListFamilies,
+  refreshWhenFontLoads,
+  terminalFontFamily,
+  watchFontFaces,
+  type UploadChanges,
+} from "./terminalFont";
 
 function terminal() {
   return {
@@ -18,6 +25,11 @@ describe("terminal icon font", () => {
   });
   it("replaces previous bundled default with Cascadia Code", () => {
     expect(terminalFontFamily('"IBM Plex Mono", monospace')).toBe(
+      '"Symbols Nerd Font Mono", "Cascadia Code", "IBM Plex Mono", monospace',
+    );
+  });
+  it("replaces the old default in the quoted form settings store", () => {
+    expect(terminalFontFamily('"JetBrains Mono", "Fira Code", "Cascadia Code", monospace')).toBe(
       '"Symbols Nerd Font Mono", "Cascadia Code", "IBM Plex Mono", monospace',
     );
   });
@@ -106,5 +118,100 @@ describe("terminal icon font", () => {
       }),
     ).resolves.toBeUndefined();
     expect(view.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchFontFaces", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A font set that keeps its loadingdone listeners, and an upload event source. */
+  function sources() {
+    const target = new EventTarget();
+    const fonts = {
+      addEventListener: vi.fn(target.addEventListener.bind(target)),
+      removeEventListener: vi.fn(target.removeEventListener.bind(target)),
+    } as unknown as Pick<FontFaceSet, "addEventListener" | "removeEventListener">;
+    const listeners = new Set<(change: { families: readonly string[] }) => void>();
+    const uploads: UploadChanges = (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    const loaded = (...families: string[]) => {
+      const event = new Event("loadingdone") as Event & { fontfaces: { family: string }[] };
+      event.fontfaces = families.map((family) => ({ family }));
+      target.dispatchEvent(event);
+    };
+    const upload = (...families: string[]) => {
+      for (const listener of listeners) listener({ families });
+    };
+    return { fonts, uploads, listeners, loaded, upload };
+  }
+
+  it("reads the named families of a font list", () => {
+    expect([...fontListFamilies("\"Symbols Nerd Font Mono\", 'Fira Code', monospace")]).toEqual([
+      "symbols nerd font mono",
+      "fira code",
+    ]);
+    expect(fontListFamilies("monospace").size).toBe(0);
+    expect(fontListFamilies("url(x)").size).toBe(0);
+  });
+
+  it("refreshes once when a face of the list finishes loading", () => {
+    vi.useFakeTimers();
+    const { fonts, uploads, loaded } = sources();
+    const onChange = vi.fn();
+    watchFontFaces(terminalFontFamily('"Fira Code", monospace'), onChange, fonts, uploads);
+    // Chromium quotes names with spaces.
+    loaded('"Fira Code"');
+    loaded("Fira Code");
+    expect(onChange).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60);
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("ignores faces of other fonts", () => {
+    vi.useFakeTimers();
+    const { fonts, uploads, loaded, upload } = sources();
+    const onChange = vi.fn();
+    watchFontFaces('"Fira Code", monospace', onChange, fonts, uploads);
+    loaded("Inter", '"IBM Plex Sans"');
+    loaded();
+    upload("Other Upload");
+    vi.advanceTimersByTime(60);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("refreshes when an upload of the list comes, goes or loads", () => {
+    vi.useFakeTimers();
+    const { fonts, uploads, upload } = sources();
+    const onChange = vi.fn();
+    watchFontFaces('"My Mono", "Cascadia Code", monospace', onChange, fonts, uploads);
+    upload("my mono");
+    vi.advanceTimersByTime(60);
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("stops listening and drops a pending refresh", () => {
+    vi.useFakeTimers();
+    const { fonts, uploads, listeners, loaded } = sources();
+    const onChange = vi.fn();
+    const stop = watchFontFaces('"Fira Code", monospace', onChange, fonts, uploads);
+    loaded("Fira Code");
+    stop();
+    vi.advanceTimersByTime(60);
+    loaded("Fira Code");
+    vi.advanceTimersByTime(60);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
+    expect(fonts.removeEventListener).toHaveBeenCalledOnce();
+  });
+
+  it("watches nothing for a list of generic families", () => {
+    const { fonts, uploads, listeners } = sources();
+    watchFontFaces("monospace", vi.fn(), fonts, uploads);
+    expect(fonts.addEventListener).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
   });
 });

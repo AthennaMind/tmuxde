@@ -1,15 +1,17 @@
 import { useRef, useState } from "react";
 import { Monitor, Moon, Plus, Sun } from "lucide-react";
-import type { ThemeScheme } from "@/protocol";
-import { Button, Callout, IssueList, SegmentedControl, Select } from "@/shared/ui/kit";
+import { THEME_UI_SCALE_MAX, THEME_UI_SCALE_MIN, ThemeDensity, type ThemeScheme } from "@/protocol";
+import { Button, Callout, IssueList, SegmentedControl, Select, Stepper } from "@/shared/ui/kit";
 import { FontsSection } from "@/features/fonts/FontsSection";
 import { DocumentImport } from "@/features/settings/DocumentImport";
+import { setCompiledSetting } from "@/features/settings/settingsBridge";
 import { exportUserDocument } from "@/features/settings/settingsExport";
 import { THEMING_SECTION } from "@/features/settings/settingsReveal";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { openThemeBuilder } from "@/features/settings/settingsViewStore";
 import { DeviceHint, SettingsRow, SettingsSection } from "@/features/settings/SettingsRows";
 import { TextSection } from "@/features/settings/TextSection";
+import { ThemeSettingRow } from "@/features/settings/ThemeSettingRow";
 import type { ReduceMotion } from "@/theme/reduceMotion";
 import { useThemeMode } from "@/theme/useTheme";
 import type { ThemeLibrary } from "./compileTheme";
@@ -41,6 +43,15 @@ export interface ThemingSectionProps {
   onEditTheme: (themeId: string | null, draft?: ThemeDraft) => void;
 }
 
+const DENSITY_LABELS: Record<ThemeDensity, string> = {
+  compact: "Compact",
+  default: "Default",
+  comfortable: "Comfortable",
+};
+
+/** Step of the UI scale row, 5%. */
+const UI_SCALE_STEP = 0.05;
+
 const REDUCE_MOTION_OPTIONS: { value: ReduceMotion; label: string }[] = [
   { value: "system", label: "System" },
   { value: "on", label: "On" },
@@ -48,8 +59,9 @@ const REDUCE_MOTION_OPTIONS: { value: ReduceMotion; label: string }[] = [
 ];
 
 /**
- * The Theming tab of Settings: mode, color themes, terminal colors, the
- * choice of each device, text, motion and theme files.
+ * The Theming tab of Settings: mode, color themes, terminal colors, UI
+ * scale and density, the choice of each device, text, fonts on this device,
+ * motion and theme files.
  *
  * Sections read their stores field by field, as on the General tab. Theme
  * compiles are shared through `themeChoices.ts`.
@@ -165,7 +177,66 @@ function AppearanceSection({
         </div>
       )}
       {visible && <TerminalThemeRow library={library} scheme={resolvedTheme} />}
+      <UiScaleRow scheme={resolvedTheme} />
+      <DensityRow scheme={resolvedTheme} />
     </SettingsSection>
+  );
+}
+
+/** Size of interface text on this device. The theme's scale until the user picks one. */
+function UiScaleRow({ scheme }: { scheme: ThemeScheme }) {
+  const scale = useThemingStore((s) => s.compiled[scheme].layout.uiScale);
+  return (
+    <ThemeSettingRow
+      settingKey="appearance.uiScale"
+      hint="Interface text and its line heights. Terminal and file text keep their own sizes."
+      textLabel
+    >
+      {(ids) => (
+        <Stepper
+          aria-labelledby={ids.labelId}
+          aria-describedby={ids.hintId}
+          noun="UI scale"
+          value={scale}
+          display={`${Math.round(scale * 100)}%`}
+          min={THEME_UI_SCALE_MIN}
+          max={THEME_UI_SCALE_MAX}
+          step={UI_SCALE_STEP}
+          onChange={(next) =>
+            setCompiledSetting(
+              "appearance.uiScale",
+              Math.min(
+                THEME_UI_SCALE_MAX,
+                Math.max(THEME_UI_SCALE_MIN, Math.round(next * 100) / 100),
+              ),
+            )
+          }
+        />
+      )}
+    </ThemeSettingRow>
+  );
+}
+
+/** Height of rows, buttons and bars on this device. The theme's density until the user picks one. */
+function DensityRow({ scheme }: { scheme: ThemeScheme }) {
+  const density = useThemingStore((s) => s.compiled[scheme].layout.density);
+  return (
+    <ThemeSettingRow
+      settingKey="appearance.density"
+      hint="Rows, buttons and bars. Compact applies with a mouse only. Touch targets stay large."
+      textLabel
+    >
+      {(ids) => (
+        <SegmentedControl
+          name={ids.controlId}
+          aria-labelledby={ids.labelId}
+          aria-describedby={ids.hintId}
+          value={density}
+          onChange={(next) => setCompiledSetting("appearance.density", next)}
+          options={ThemeDensity.options.map((value) => ({ value, label: DENSITY_LABELS[value] }))}
+        />
+      )}
+    </ThemeSettingRow>
   );
 }
 
