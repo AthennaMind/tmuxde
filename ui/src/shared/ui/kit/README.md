@@ -37,11 +37,12 @@ The chrome face (`font-chrome`) sets titles, labels, buttons, fields, menu items
 and keycaps, like the sidebar. The sans face is kept for help text that runs over a line.
 
 Fields, selects and secondary buttons draw their border in `line-control`, and every focus outline
-uses `focus-ring`. A theme can raise either one without darkening dividers or moving the brand. The
-sizes above are the defaults. A theme's UI scale scales the type ramp, its density changes `row`,
-`control` and `bar`, its corners change both radii, and its fonts change the chrome, sans and code
-faces. `touch` stays 44px and phone fields keep 16px text in every theme. So size and round with
-these tokens, never with fixed pixels. Theme files and the full token list are in
+uses `focus-ring` at the `outline-focus` width. A theme can raise either one without darkening
+dividers or moving the brand. The sizes above are the defaults. A theme's UI scale scales the type
+ramp, its density changes `row`, `control` and `bar`, its radius scales every radius, its border
+width reaches every bare `border` utility, its focus width sets `outline-focus`, and its fonts
+change the chrome, sans and code faces. `touch` stays 44px and phone fields keep 16px text in every
+theme. So size and round with these tokens, never with fixed pixels. Theme files and the full token list are in
 [docs/THEMES.md](../../../../../docs/THEMES.md).
 
 ## The one overlay recipe

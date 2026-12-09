@@ -140,6 +140,9 @@ describe("opening a draft", () => {
     const themes = [deepSea];
     const copy = duplicateTheme(deepSea, savedThemeLibrary(themes), themes, ["deepSeaCopy"]);
     expect(copy).toEqual({ ...deepSea, id: "deepSeaCopy2", name: "Deep Sea copy" });
+    // A copy does not take the pair, which still points at the original.
+    const paired = { ...deepSea, pair: "paper" };
+    expect(duplicateTheme(paired, savedThemeLibrary([paired]), [paired]).pair).toBeUndefined();
   });
 });
 
@@ -177,7 +180,8 @@ describe("clean entries and changes", () => {
       colors: { text: "#ffffff", "surface.base": "#000000", "custom.key": "" },
       terminal: { red: "" },
       monaco: { colors: { "editor.background": "" }, rules: [] },
-      fonts: { code: " ", codeWeight: 500 },
+      palette: { bg: " #000000 ", fg: " " },
+      fonts: { code: { family: " ", weight: 500 }, sans: { family: "" }, chrome: {} },
       layout: {},
       shadows: { float: [] },
     };
@@ -185,9 +189,10 @@ describe("clean entries and changes", () => {
       id: "messy",
       name: "Messy",
       scheme: "dark",
+      palette: { bg: "#000000" },
       seeds: { background: "#000000" },
       colors: { "surface.base": "#000000", text: "#ffffff" },
-      fonts: { codeWeight: 500 },
+      fonts: { code: { weight: 500 } },
       shadows: { float: [] },
     });
     // Registry order for colors, so a save writes a tidy file.
@@ -335,8 +340,14 @@ describe("stored drafts", () => {
         scheme: "light",
         colors: ["#fff"],
         terminal: { red: 5, blue: "#00f" },
-        fonts: { code: "Mono", codeWeight: 450 },
-        layout: { density: "huge", uiScale: 1.1 },
+        palette: { bg: "#000", fg: 1 },
+        pair: "paper",
+        fonts: {
+          code: { family: "Mono", weight: 450, ligatures: "yes", features: ["ss01", 2] },
+          terminal: "Mono",
+          codeWeight: 500,
+        },
+        layout: { density: "huge", uiScale: 1.1, radius: 0.5, corners: "round" },
         shadows: { float: [{ x: 1, y: 2, blur: 3, spread: 0, color: "#000" }, { x: "1" }] },
         script: "alert(1)",
       },
@@ -345,9 +356,11 @@ describe("stored drafts", () => {
       id: "odd",
       name: "Odd",
       scheme: "light",
+      pair: "paper",
+      palette: { bg: "#000" },
       terminal: { blue: "#00f" },
-      fonts: { code: "Mono" },
-      layout: { uiScale: 1.1 },
+      fonts: { code: { family: "Mono", weight: 450, features: ["ss01"] } },
+      layout: { uiScale: 1.1, radius: 0.5 },
       shadows: { float: [{ x: 1, y: 2, blur: 3, spread: 0, color: "#000" }] },
     });
   });

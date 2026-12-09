@@ -32,6 +32,12 @@ export type XtermOptions = {
   fontSize: number;
   fontFamily: string;
   fontWeight: number;
+  /** Weight of bold output. Default 700, the variable face's heaviest instance. */
+  fontWeightBold?: number;
+  /** Multiple of the font size. Default 1.15. */
+  lineHeight?: number;
+  /** Whole px between characters. Default 0. */
+  letterSpacing?: number;
   cursorStyle?: "block" | "underline" | "bar";
   cursorBlink?: boolean;
   scrollback?: number;
@@ -105,12 +111,13 @@ export function createXterm(options: XtermOptions): XtermBundle {
     fontSize: options.fontSize,
     fontFamily: terminalFontFamily(options.fontFamily),
     // Same metrics on every device. Weight comes from the Terminal font weight
-    // setting.
-    // Bold is the variable face's heaviest instance. 1.15 keeps descenders
-    // off the next row.
+    // setting. Bold weight, line height and spacing come from the theme.
+    // By default bold is the variable face's heaviest instance and 1.15
+    // keeps descenders off the next row.
     fontWeight: options.fontWeight,
-    fontWeightBold: 700,
-    lineHeight: 1.15,
+    fontWeightBold: options.fontWeightBold ?? 700,
+    lineHeight: options.lineHeight ?? 1.15,
+    letterSpacing: options.letterSpacing ?? 0,
     minimumContrastRatio: 4.5,
     theme: terminalThemeToXterm(options.theme),
     allowProposedApi: true,

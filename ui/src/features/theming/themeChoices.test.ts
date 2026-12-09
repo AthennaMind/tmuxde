@@ -15,6 +15,7 @@ import {
   themesOfScheme,
   updatedLabel,
   warningsText,
+  pairOffer,
 } from "./themeChoices";
 
 const deepSea: ThemeEntry = {
@@ -154,5 +155,32 @@ describe("devices", () => {
     expect(updatedLabel("2026-12-07T12:00:00Z", now)).toBe("Updated 2 days ago");
     expect(updatedLabel("2026-11-01T12:00:00Z", now)).toMatch(/^Updated \S/);
     expect(updatedLabel("never", now)).toBe("Update time unknown");
+  });
+});
+
+describe("pairOffer", () => {
+  const night: ThemeEntry = { id: "night", name: "Night", scheme: "dark", pair: "day" };
+  const day: ThemeEntry = { id: "day", name: "Day", scheme: "light", pair: "night" };
+  const library = savedThemeLibrary([night, day]);
+
+  it("offers the pair for the other scheme", () => {
+    const selection = { darkTheme: TMUXDE_DARK_ID, lightTheme: "solarizedLight" };
+    expect(pairOffer(library, "night", selection)).toEqual({ scheme: "light", themeId: "day" });
+    expect(pairOffer(library, TMUXDE_DARK_ID, selection)).toEqual({
+      scheme: "light",
+      themeId: TMUXDE_LIGHT_ID,
+    });
+  });
+
+  it("offers nothing when the pair shows already or does not count", () => {
+    expect(pairOffer(library, "night", { darkTheme: "night", lightTheme: "day" })).toBeNull();
+    // tmuxde Light shows for an unknown light choice.
+    expect(
+      pairOffer(library, TMUXDE_DARK_ID, { darkTheme: TMUXDE_DARK_ID, lightTheme: "gone" }),
+    ).toBeNull();
+    const oneSided = savedThemeLibrary([night, { ...day, pair: undefined }]);
+    const selection = { darkTheme: "night", lightTheme: TMUXDE_LIGHT_ID };
+    expect(pairOffer(oneSided, "night", selection)).toBeNull();
+    expect(pairOffer(library, "nord", selection)).toBeNull();
   });
 });

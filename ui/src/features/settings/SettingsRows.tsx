@@ -8,11 +8,11 @@ import { Switch, cx } from "@/shared/ui/kit";
  * drops box shadows, so a ring based indicator vanishes there.
  */
 export const settingsFocus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  "focus-visible:outline-focus focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 /** Same indicator on a wrapping label, for visually hidden native inputs. */
 export const settingsLabelFocus =
-  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring";
+  "has-[:focus-visible]:outline-focus has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring";
 
 /** The card that groups the rows of a section, edged like a panel. */
 export const settingsCard =

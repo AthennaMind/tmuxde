@@ -1,8 +1,10 @@
 import {
   THEME_TERMINAL_KEYS,
+  type ThemeDensity,
   type ThemeEntry,
   type ThemeFontWeight,
   type ThemeFonts,
+  type ThemeLayout,
   type ThemeScheme,
   type ThemeTerminal,
 } from "@/protocol";
@@ -51,23 +53,29 @@ const PLEX_SANS = '"IBM Plex Sans", sans-serif';
 
 /**
  * A fonts block. The code face is also the chrome face. The terminal stays
- * on Cascadia Code, whose one variable file serves every weight.
+ * on Cascadia Code, whose one variable file serves every weight. Code and
+ * terminal take the same weight.
  */
 function fonts(code: string, weight: ThemeFontWeight): ThemeFonts {
   return {
-    chrome: code,
-    sans: PLEX_SANS,
-    code,
-    terminal: CASCADIA,
-    codeWeight: weight,
-    terminalWeight: weight,
+    chrome: { family: code },
+    sans: { family: PLEX_SANS },
+    code: { family: code, weight },
+    terminal: { family: CASCADIA, weight },
   };
 }
 
+/** A layout block with today's density and UI scale and the given radius. */
+function layout(radius: number, density: ThemeDensity = "default"): ThemeLayout {
+  return { density, uiScale: 1, radius };
+}
+
+/** The tmuxde pair. Each names the other, so System mode can show them together. */
 const tmuxdeDark: ThemeEntry = {
   id: TMUXDE_DARK_ID,
   name: "tmuxde Dark",
   scheme: "dark",
+  pair: TMUXDE_LIGHT_ID,
   terminal: terminalBlock(terminalThemes.tmuxdeDark!),
 };
 
@@ -75,6 +83,7 @@ const tmuxdeLight: ThemeEntry = {
   id: TMUXDE_LIGHT_ID,
   name: "tmuxde Light",
   scheme: "light",
+  pair: TMUXDE_DARK_ID,
   terminal: terminalBlock(terminalThemes.tmuxdeLight!),
 };
 
@@ -163,7 +172,7 @@ const highContrastDark: ThemeEntry = {
   },
   terminal: terminalBlock(terminalThemes.highContrastDark!),
   fonts: fonts(CASCADIA, 600),
-  layout: { density: "comfortable", corners: "square", uiScale: 1 },
+  layout: layout(0, "comfortable"),
 };
 
 /**
@@ -290,7 +299,7 @@ const tokyoNight: ThemeEntry = {
   },
   terminal: terminalBlock(terminalThemes.tokyoNight!),
   fonts: fonts(CASCADIA, 500),
-  layout: { density: "default", corners: "default", uiScale: 1 },
+  layout: layout(1),
 };
 
 /**
@@ -408,7 +417,9 @@ const catppuccinMocha: ThemeEntry = {
   },
   terminal: terminalBlock(terminalThemes.catppuccin!),
   fonts: fonts(CASCADIA, 500),
-  layout: { density: "default", corners: "round", uiScale: 1 },
+  // The old round corners: 0.875rem base, 0.5rem controls and 0.75rem
+  // panels. 1.4 gives 0.875rem, 0.525rem and 0.7rem, the nearest one scale.
+  layout: layout(1.4),
 };
 
 /**
@@ -535,7 +546,7 @@ const nord: ThemeEntry = {
   },
   terminal: terminalBlock(terminalThemes.nord!),
   fonts: fonts(CASCADIA, 500),
-  layout: { density: "default", corners: "default", uiScale: 1 },
+  layout: layout(1),
 };
 
 /**
@@ -669,7 +680,7 @@ const solarizedLight: ThemeEntry = {
   },
   terminal: terminalBlock(terminalThemes.solarizedLight!),
   fonts: fonts(PLEX_MONO, 500),
-  layout: { density: "default", corners: "default", uiScale: 1 },
+  layout: layout(1),
 };
 
 /**

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ThemeEntry } from "@/protocol";
 import { contrastRatio, formatOklch, parseColor, toHex } from "@/shared/color";
@@ -6,18 +7,20 @@ import { DEFAULT_THEME_META } from "@/theme/themeTokens";
 import tokensCss from "./testTokensCss";
 import { BASE_TOKENS } from "./baseTokens";
 import {
-  CORNER_RADII,
   DEFAULT_FONT_STACKS,
+  DEFAULT_LAYOUT,
   DENSITY_SIZES,
   LAYOUT_VARS,
   MAX_EXTENDS_DEPTH,
   compileThemes,
   createThemeLibrary,
   resolveTerminalPalette,
+  themePair,
   type CompiledScheme,
   type ThemeIssue,
 } from "./compileTheme";
 import { THEME_TOKENS } from "./tokenRegistry";
+import { fontVars } from "./typography";
 
 function theme(entry: Partial<ThemeEntry> & { id: string }): ThemeEntry {
   return { name: entry.id, scheme: "dark", ...entry } as ThemeEntry;
@@ -66,9 +69,13 @@ describe("the tmuxde themes", () => {
       }
       expect(vars[LAYOUT_VARS.uiScale]).toBe("1");
       expect(vars[LAYOUT_VARS.row]).toBe("1.75rem");
-      expect(vars[LAYOUT_VARS.radius]).toBe("0.625rem");
-      expect(vars[LAYOUT_VARS.fontChrome]).toBe(DEFAULT_FONT_STACKS.code);
-      expect(vars[LAYOUT_VARS.fontSans]).toBe(DEFAULT_FONT_STACKS.sans);
+      expect(vars[LAYOUT_VARS.radiusScale]).toBe("1");
+      expect(vars[LAYOUT_VARS.borderWidth]).toBe("1px");
+      expect(vars[LAYOUT_VARS.focusWidth]).toBe("2px");
+      expect(vars[fontVars("chrome").family]).toBe(DEFAULT_FONT_STACKS.code);
+      expect(vars[fontVars("sans").family]).toBe(DEFAULT_FONT_STACKS.sans);
+      expect(vars[fontVars("code").weight]).toBe("initial");
+      expect(vars[fontVars("sans").features]).toBe("initial");
     }
   });
 
@@ -78,27 +85,91 @@ describe("the tmuxde themes", () => {
     expect(result.css).toBe("");
     expect(result.issues).toEqual([]);
   });
+
+  it("compile the same in System mode with both selected, and pair with each other", () => {
+    const result = compileThemes({ darkTheme: "tmuxdeDark", lightTheme: "tmuxdeLight" });
+    expect(result.css).toBe("");
+    expect(result.dark.pair).toBe("tmuxdeLight");
+    expect(result.light.pair).toBe("tmuxdeDark");
+    expect(result.dark.layout).toEqual(DEFAULT_LAYOUT);
+    expect(result.dark.fonts).toEqual({ chrome: {}, sans: {}, code: {}, terminal: {} });
+  });
+
+  it("compile the same through a palette whose values equal tokens.css", () => {
+    const base = BASE_TOKENS.dark;
+    const copy = theme({
+      id: "named",
+      extends: "tmuxdeDark",
+      palette: { bg: base["surface.base"]!.declared, accent: base.brand!.declared },
+      colors: { "surface.base": "$bg", brand: "$accent" },
+    });
+    const result = compileThemes({ themes: [copy], darkTheme: "named" });
+    expect(result.css).toBe("");
+    expect(result.issues).toEqual([]);
+  });
 });
 
 describe("tokens.css and the engine", () => {
   it("read every layout variable with today's value as the fallback", () => {
     const defaults = DENSITY_SIZES.default;
-    const corners = CORNER_RADII.default;
     // Whitespace as a formatter may lay it out, folded to single spaces.
     const compact = tokensCss.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
     for (const text of [
       `--spacing-row: var(${LAYOUT_VARS.row}, ${defaults.row})`,
       `--spacing-control: var(${LAYOUT_VARS.control}, ${defaults.control})`,
       `--spacing-bar: var(${LAYOUT_VARS.bar}, ${defaults.bar})`,
-      `--radius-control: var(${LAYOUT_VARS.radiusControl}, ${corners.control})`,
-      `--radius-panel: var(${LAYOUT_VARS.radiusPanel}, ${corners.panel})`,
-      `--radius: ${corners.radius};`,
+      `--radius-control: calc(0.375rem * var(${LAYOUT_VARS.radiusScale}, 1))`,
+      `--radius-panel: calc(0.5rem * var(${LAYOUT_VARS.radiusScale}, 1))`,
+      `--radius-sm: calc(var(--radius) * 0.5 * var(${LAYOUT_VARS.radiusScale}, 1))`,
+      "--radius: 0.625rem;",
+      `--default-border-width: var(${LAYOUT_VARS.borderWidth}, 1px)`,
+      `--outline-width-focus: var(${LAYOUT_VARS.focusWidth}, 2px)`,
       `--text-ui-md: calc(0.8125rem * var(${LAYOUT_VARS.uiScale}, 1))`,
-      `--font-sans: var(${LAYOUT_VARS.fontSans},`,
-      `--font-mono: var(${LAYOUT_VARS.fontCode},`,
+      `--font-sans: var(${fontVars("sans").family},`,
+      `--font-mono: var(${fontVars("code").family},`,
       "--spacing-touch: 2.75rem;",
     ]) {
       expect(compact, text).toContain(text);
+    }
+  });
+});
+
+describe("globals.css and the engine", () => {
+  const globals = readFileSync(new URL("../../app/globals.css", import.meta.url), "utf8")
+    .replace(/\s+/g, " ")
+    .replace(/\( /g, "(")
+    .replace(/ \)/g, ")");
+
+  it("read every font variable with today's value as the fallback, or none", () => {
+    for (const text of [
+      "font-weight: var(--ui-font-sans-weight, 400)",
+      'font-feature-settings: var(--ui-font-sans-features, "cv02", "cv03", "cv04", "ss01")',
+      "font-variant-ligatures: var(--ui-font-sans-ligatures, normal)",
+      "letter-spacing: var(--ui-font-sans-tracking, -0.003em)",
+      "font-variant-ligatures: var(--ui-font-chrome-ligatures, none)",
+      "letter-spacing: var(--ui-font-chrome-tracking, 0)",
+      "font-weight: var(--ui-font-chrome-weight);",
+      "font-feature-settings: var(--ui-font-chrome-features);",
+      'font-feature-settings: var(--ui-font-code-features, "zero", "ss01")',
+      "font-variant-ligatures: var(--ui-font-code-ligatures);",
+      "font-size: calc(var(--ui-font-code-size, var(--code-size, 0.75rem)) * var(--code-zoom, 1))",
+      "line-height: var(--ui-font-code-leading, var(--code-leading, 1.667))",
+      "font-weight: var(--code-weight, var(--ui-font-code-weight, 400))",
+      "letter-spacing: var(--ui-font-code-tracking, 0)",
+      "outline: var(--ui-focus-width, 2px) solid var(--color-focus-ring)",
+    ]) {
+      expect(globals, text).toContain(text);
+    }
+  });
+
+  it("name only variables the engine writes", () => {
+    const written = new Set<string>(Object.values(LAYOUT_VARS));
+    for (const surface of ["chrome", "sans", "code", "terminal"] as const) {
+      for (const name of Object.values(fontVars(surface))) written.add(name);
+    }
+    const rules = globals.replace(/\/\*.*?\*\//g, "");
+    for (const [name] of rules.matchAll(/--ui-[a-z-]+/g)) {
+      expect(written.has(name), name).toBe(true);
     }
   });
 });
@@ -358,48 +429,266 @@ describe("the library and the selection", () => {
   });
 });
 
+describe("palette references", () => {
+  it("resolve $key and $key/NN in every color block", () => {
+    const compiled = dark([
+      theme({
+        id: "named",
+        palette: { bg: "#0b1220", accent: "#5ec8ff", shade: "#00000080" },
+        seeds: { accent: "$accent" },
+        colors: { "surface.panel": "$bg", "brand.subtle": "$accent/20" },
+        terminal: { background: "$bg", red: "$accent" },
+        monaco: {
+          colors: { "editor.lineHighlightBackground": "$accent/10" },
+          rules: [{ token: "comment", foreground: "$accent", background: "$bg" }],
+        },
+        shadows: { float: [{ x: 0, y: 4, blur: 8, spread: 0, color: "$shade/50" }] },
+      }),
+    ]);
+    expect(compiled.issues).toEqual([]);
+    expect(compiled.hex["surface.panel"]).toBe("#0b1220");
+    expect(compiled.hex["brand.subtle"]).toBe("#5ec8ff33");
+    expect(compiled.terminal.background).toBe("#0b1220");
+    expect(compiled.terminal.red).toBe("#5ec8ff");
+    expect(compiled.monaco.colors["editor.lineHighlightBackground"]).toBe("#5ec8ff1a");
+    expect(compiled.monaco.rules.at(-1)).toEqual({
+      token: "comment",
+      foreground: "#5ec8ff",
+      background: "#0b1220",
+    });
+    // Half of the palette color's own half alpha.
+    expect(compiled.vars["--shadow-float"]).toBe("0px 4px 8px 0px oklch(0 0 0 / 0.251)");
+    expect(compiled.palette.bg).toEqual(parseColor("#0b1220"));
+  });
+
+  it("merge the palette over the chain, the child winning, for parent references too", () => {
+    const parent = theme({
+      id: "parent",
+      palette: { accent: "#ff0000" },
+      colors: { brand: "$accent" },
+    });
+    const child = theme({ id: "child", extends: "parent", palette: { accent: "#00ff00" } });
+    expect(dark([parent, child], "parent").hex.brand).toBe("#ff0000");
+    expect(dark([parent, child], "child").hex.brand).toBe("#00ff00");
+  });
+
+  it("keep the inherited value for an unknown key, with an issue", () => {
+    const compiled = dark([
+      theme({ id: "missing", colors: { brand: "$nope", "surface.panel": "$bad/101" } }),
+    ]);
+    expect(compiled.overrides).toEqual({});
+    expect(compiled.hex.brand).toBe(toHex(BASE_TOKENS.dark.brand!.color!));
+    expect(issueAt(compiled.issues, "missing", "colors.brand")?.message).toBe(
+      "Unknown palette color $nope. The inherited value is used.",
+    );
+    expect(issueAt(compiled.issues, "missing", "colors.surface.panel")?.severity).toBe("error");
+  });
+
+  it("keep the inherited palette value when one does not parse", () => {
+    const parent = theme({ id: "parent", palette: { accent: "#ff0000" } });
+    const child = theme({
+      id: "child",
+      extends: "parent",
+      palette: { accent: "red", other: "$accent", "Bad-key": "#000" },
+      colors: { brand: "$accent" },
+    });
+    const compiled = dark([parent, child], "child");
+    expect(compiled.hex.brand).toBe("#ff0000");
+    expect(compiled.palette).toEqual({ accent: parseColor("#ff0000") });
+    expect(
+      compiled.issues
+        .filter((issue) => issue.themeId === "child")
+        .map((issue) => issue.path)
+        .sort(),
+    ).toEqual(["palette.Bad-key", "palette.accent", "palette.other"]);
+  });
+
+  it("never pass reference text to CSS", () => {
+    const compiled = dark([
+      theme({ id: "odd", palette: { x: "url(a)" }, colors: { brand: "$x;", text: "$x" } }),
+    ]);
+    expect(compiled.overrides).toEqual({});
+    expect(Object.values(compiled.vars).join(" ")).not.toContain("$");
+  });
+});
+
+describe("pairs", () => {
+  const night = (extra: Partial<ThemeEntry> = {}) => theme({ id: "night", pair: "day", ...extra });
+  const day = (extra: Partial<ThemeEntry> = {}) =>
+    theme({ id: "day", scheme: "light", pair: "night", ...extra });
+
+  it("count when both name each other with opposite schemes", () => {
+    const result = compileThemes({
+      themes: [night(), day()],
+      darkTheme: "night",
+      lightTheme: "day",
+    });
+    expect(result.dark.pair).toBe("day");
+    expect(result.light.pair).toBe("night");
+    expect(result.issues.filter((issue) => issue.path === "pair")).toEqual([]);
+    expect(themePair(createThemeLibrary([night(), day()]), night())?.id).toBe("day");
+  });
+
+  it.each([
+    ["one sided", [night(), day({ pair: undefined })], "does not pair back"],
+    ["same scheme", [night(), day({ scheme: "dark" })], "is a dark theme too"],
+    ["missing", [night({ pair: "dusk" })], "is not a theme"],
+    ["itself", [night({ pair: "night" })], "cannot pair with itself"],
+  ])("warn when %s", (_name, themes, text) => {
+    const compiled = dark(themes as ThemeEntry[], "night");
+    expect(compiled.pair).toBeUndefined();
+    const issue = issueAt(compiled.issues, "night", "pair");
+    expect(issue?.severity).toBe("warning");
+    expect(issue?.message).toContain(text);
+  });
+});
+
 describe("fonts", () => {
-  it("quote families, write variables and keep weights", () => {
+  it("quote families, keep every field and write a variable for each", () => {
     const compiled = dark([
       theme({
         id: "typed",
         fonts: {
-          code: "JetBrains Mono, monospace",
-          sans: "'Inter', sans-serif",
-          terminal: '"Fira Code", monospace',
-          codeWeight: 500,
-          terminalWeight: 600,
+          chrome: { weight: 500, letterSpacing: 0.02, ligatures: true, features: ["ss01"] },
+          sans: { family: "'Inter', sans-serif", weight: 300, features: ["cv11", "ss03=0"] },
+          code: {
+            family: "JetBrains Mono, monospace",
+            weight: 500,
+            size: 13.5,
+            lineHeight: 1.6,
+            letterSpacing: -0.01,
+            ligatures: false,
+            features: ["zero", "cv02=3", "zero=0"],
+          },
+          terminal: {
+            family: '"Fira Code", monospace',
+            weight: 400,
+            boldWeight: 800,
+            size: 15,
+            lineHeight: 1.2,
+            letterSpacing: 0.05,
+          },
+        },
+      }),
+    ]);
+    expect(compiled.issues).toEqual([]);
+    expect(compiled.fonts).toEqual({
+      chrome: { weight: 500, letterSpacing: 0.02, ligatures: true, features: ["ss01"] },
+      sans: { family: '"Inter", sans-serif', weight: 300, features: ["cv11", "ss03=0"] },
+      code: {
+        family: '"JetBrains Mono", monospace',
+        weight: 500,
+        size: 13.5,
+        lineHeight: 1.6,
+        letterSpacing: -0.01,
+        ligatures: false,
+        features: ["cv02=3", "zero=0"],
+      },
+      terminal: {
+        family: '"Fira Code", monospace',
+        weight: 400,
+        boldWeight: 800,
+        size: 15,
+        lineHeight: 1.2,
+        letterSpacing: 0.05,
+      },
+    });
+    expect(compiled.overrides).toEqual({
+      "--ui-font-chrome-weight": "500",
+      "--ui-font-chrome-tracking": "0.02em",
+      "--ui-font-chrome-ligatures": "normal",
+      "--ui-font-chrome-features": '"ss01"',
+      "--ui-font-sans": '"Inter", sans-serif',
+      "--ui-font-sans-weight": "300",
+      "--ui-font-sans-features": '"cv11", "ss03" 0',
+      "--ui-font-code": '"JetBrains Mono", monospace',
+      "--ui-font-code-weight": "500",
+      "--ui-font-code-size": "13.5px",
+      "--ui-font-code-leading": "1.6",
+      "--ui-font-code-tracking": "-0.01em",
+      "--ui-font-code-ligatures": "none",
+      "--ui-font-code-features": '"cv02" 3, "zero" 0',
+      "--ui-font-terminal": '"Fira Code", monospace',
+      "--ui-font-terminal-weight": "400",
+      "--ui-font-terminal-bold-weight": "800",
+      "--ui-font-terminal-size": "15px",
+      "--ui-font-terminal-leading": "1.2",
+      "--ui-font-terminal-tracking": "0.05em",
+    });
+    // The chrome follows the code face until set apart.
+    expect(compiled.vars[fontVars("chrome").family]).toBe('"JetBrains Mono", monospace');
+    expect(compiled.vars[fontVars("sans").size]).toBe("initial");
+  });
+
+  it("merge field by field along the chain", () => {
+    const parent = theme({ id: "parent", fonts: { code: { weight: 500, size: 14 } } });
+    const child = theme({ id: "child", extends: "parent", fonts: { code: { size: 12 } } });
+    expect(dark([parent, child], "child").fonts.code).toEqual({ weight: 500, size: 12 });
+  });
+
+  it("clear inherited features with an empty list, and keep them for only bad tags", () => {
+    const parent = theme({ id: "parent", fonts: { code: { features: ["ss01"] } } });
+    const clear = theme({ id: "clear", extends: "parent", fonts: { code: { features: [] } } });
+    const bad = theme({ id: "bad", extends: "parent", fonts: { code: { features: ["SS02"] } } });
+    const cleared = dark([parent, clear, bad], "clear");
+    expect(cleared.fonts.code.features).toEqual([]);
+    expect(cleared.overrides["--ui-font-code-features"]).toBe("normal");
+    const kept = dark([parent, clear, bad], "bad");
+    expect(kept.fonts.code.features).toEqual(["ss01"]);
+    expect(issueAt(kept.issues, "bad", "fonts.code.features[0]")?.severity).toBe("error");
+  });
+
+  it("refuse anything that is not a family list, a weight or a range", () => {
+    const compiled = dark([
+      theme({
+        id: "sneaky",
+        fonts: {
+          code: {
+            family: 'url("x.woff2")',
+            weight: 450 as 400,
+            size: 40,
+            lineHeight: 0.5,
+            features: ["SS01", "ss01;", "ss02"],
+          },
+          chrome: { family: "a;b", ligatures: "yes" as unknown as boolean, size: 12 } as never,
+          terminal: { letterSpacing: 1, features: ["ss01"] } as never,
         },
       }),
     ]);
     expect(compiled.fonts).toEqual({
-      code: '"JetBrains Mono", monospace',
-      sans: '"Inter", sans-serif',
-      terminal: '"Fira Code", monospace',
-      codeWeight: 500,
-      terminalWeight: 600,
+      chrome: {},
+      sans: {},
+      code: { features: ["ss02"] },
+      terminal: {},
     });
-    expect(compiled.overrides[LAYOUT_VARS.fontCode]).toBe('"JetBrains Mono", monospace');
-    expect(compiled.overrides[LAYOUT_VARS.fontSans]).toBe('"Inter", sans-serif');
-    // The chrome follows the code face until set apart.
-    expect(compiled.overrides[LAYOUT_VARS.fontChrome]).toBeUndefined();
-    expect(compiled.vars[LAYOUT_VARS.fontChrome]).toBe('"JetBrains Mono", monospace');
+    expect(compiled.overrides).toEqual({ "--ui-font-code-features": '"ss02"' });
+    expect(compiled.issues.map((issue) => issue.path).sort()).toEqual([
+      "fonts.chrome.family",
+      "fonts.chrome.ligatures",
+      "fonts.chrome.size",
+      "fonts.code.family",
+      "fonts.code.features[0]",
+      "fonts.code.features[1]",
+      "fonts.code.lineHeight",
+      "fonts.code.size",
+      "fonts.code.weight",
+      "fonts.terminal.features",
+      "fonts.terminal.letterSpacing",
+    ]);
   });
 
-  it("refuse anything that is not a family list", () => {
+  it("explain the old flat shape", () => {
     const compiled = dark([
       theme({
-        id: "sneaky",
-        fonts: { code: 'url("x.woff2")', chrome: "a;b", codeWeight: 450 as 400 },
+        id: "old",
+        fonts: { code: '"Cascadia Code", monospace', codeWeight: 500 } as never,
       }),
     ]);
-    expect(compiled.fonts).toEqual({});
     expect(compiled.overrides).toEqual({});
-    expect(compiled.issues.map((issue) => issue.path).sort()).toEqual([
-      "fonts.chrome",
-      "fonts.code",
-      "fonts.codeWeight",
-    ]);
+    expect(issueAt(compiled.issues, "old", "fonts.code")?.message).toContain("is an object now");
+    expect(issueAt(compiled.issues, "old", "fonts.codeWeight")?.message).toBe(
+      "codeWeight is now code.weight. It is ignored.",
+    );
   });
 });
 
@@ -418,13 +707,31 @@ describe("layout and shadows", () => {
     );
   });
 
-  it("write corners", () => {
-    const compiled = dark([theme({ id: "boxy", layout: { corners: "square" } })]);
+  it("write radius, border and focus widths", () => {
+    const compiled = dark([
+      theme({ id: "boxy", layout: { radius: 0, borderWidth: 2, focusWidth: 3 } }),
+    ]);
     expect(compiled.overrides).toEqual({
-      "--radius": "0rem",
-      "--ui-radius-control": "0rem",
-      "--ui-radius-panel": "0rem",
+      "--ui-radius-scale": "0",
+      "--ui-border-width": "2px",
+      "--ui-focus-width": "3px",
     });
+    expect(compiled.layout).toEqual({
+      ...DEFAULT_LAYOUT,
+      radius: 0,
+      borderWidth: 2,
+      focusWidth: 3,
+    });
+  });
+
+  it("write nothing for today's values", () => {
+    const compiled = dark([
+      theme({
+        id: "same",
+        layout: { density: "default", uiScale: 1, radius: 1, borderWidth: 1, focusWidth: 2 },
+      }),
+    ]);
+    expect(compiled.overrides).toEqual({});
   });
 
   it("scale the type ramp and keep inputs at 16px on a coarse pointer", () => {
@@ -443,11 +750,19 @@ describe("layout and shadows", () => {
     const compiled = dark([
       theme({
         id: "huge",
-        layout: { uiScale: 3, density: "tiny" as "compact", corners: "blob" as "round" },
+        layout: {
+          uiScale: 3,
+          density: "tiny" as "compact",
+          radius: 3,
+          borderWidth: 3 as 1,
+          focusWidth: 1.5,
+          corners: "round",
+        } as never,
       }),
     ]);
-    expect(compiled.layout).toEqual({ density: "default", corners: "default", uiScale: 1 });
-    expect(compiled.issues).toHaveLength(3);
+    expect(compiled.layout).toEqual(DEFAULT_LAYOUT);
+    expect(compiled.issues).toHaveLength(6);
+    expect(issueAt(compiled.issues, "huge", "layout.corners")?.severity).toBe("warning");
   });
 
   it("compile shadows from layers", () => {

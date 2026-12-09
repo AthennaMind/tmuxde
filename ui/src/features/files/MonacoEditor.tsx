@@ -8,7 +8,13 @@ import type { OnMount, OnChange } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
-import { applyMonacoTheme, useCodeFont, useMonacoTheme } from "./monacoTheme";
+import {
+  applyMonacoTheme,
+  monacoFontOptions,
+  useCodeFont,
+  useCodeTypography,
+  useMonacoTheme,
+} from "./monacoTheme";
 import { EditorGitChanges } from "./editorGitChanges";
 import { AgentComments } from "./AgentComments";
 import { FileLoading } from "./FileLoading";
@@ -65,9 +71,11 @@ export function MonacoEditor({
   // Weight in effect: the user's setting, else the theme's, else the default.
   const codeWeight = useTerminalStore((s) => s.codeWeight);
   const codeFont = useCodeFont();
-  // Follows the code zoom unless the caller fixes a size.
+  // Size, leading, spacing and ligatures of the theme's code font. The size
+  // follows the code zoom unless the caller fixes it.
+  const codeTypography = useCodeTypography();
   const codeZoom = useTerminalStore((s) => s.codeZoom);
-  const fontSize = fixedFontSize ?? Math.round(14 * codeZoom);
+  const fontOptions = monacoFontOptions(codeTypography, codeZoom, { fixedSize: fixedFontSize });
 
   // The package calls the `onMount` of its first render, once. It only
   // hands the editor over. Everything that reads props runs in effects.
@@ -207,10 +215,9 @@ export function MonacoEditor({
               lineNumbers: "on",
               ...(file && { glyphMargin: true }),
               wordWrap,
-              fontSize,
+              ...fontOptions,
               fontFamily: codeFont,
               fontWeight: String(codeWeight),
-              fontLigatures: true,
               scrollBeyondLastLine: false,
               automaticLayout: true,
               tabSize: 2,

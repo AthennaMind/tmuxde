@@ -95,31 +95,36 @@ describe("BUILTIN_THEMES", () => {
   it.each(NEW_THEMES)("%s names only bundled font faces", (id) => {
     const fonts = builtinTheme(id)!.fonts!;
     for (const key of ["chrome", "sans", "code", "terminal"] as const) {
-      const parsed = parseFontFamily(fonts[key]);
+      const parsed = parseFontFamily(fonts[key]?.family);
       expect(parsed.ok, `${id} fonts.${key}`).toBe(true);
       if (!parsed.ok) continue;
       for (const family of parsed.value.families) {
         expect(BUNDLED_FAMILIES.has(family), `${id} fonts.${key}: ${family}`).toBe(true);
       }
     }
-    expect(fonts.sans).toMatch(/^"IBM Plex Sans"/);
-    expect(fonts.codeWeight).toBeDefined();
-    expect(fonts.terminalWeight).toBeDefined();
+    expect(fonts.sans?.family).toMatch(/^"IBM Plex Sans"/);
+    expect(fonts.code?.weight).toBeDefined();
+    expect(fonts.terminal?.weight).toBe(fonts.code?.weight);
   });
 
   it.each(NEW_THEMES)("%s sets a full layout", (id) => {
     const layout = builtinTheme(id)!.layout;
     expect(layout?.density, id).toBeDefined();
-    expect(layout?.corners, id).toBeDefined();
+    expect(layout?.radius, id).toBeDefined();
     expect(layout?.uiScale, id).toBe(1);
   });
 
   it("give High Contrast Dark square corners and comfortable rows, Catppuccin round ones", () => {
     expect(builtinTheme("highContrastDark")!.layout).toMatchObject({
       density: "comfortable",
-      corners: "square",
+      radius: 0,
     });
-    expect(builtinTheme("catppuccinMocha")!.layout?.corners).toBe("round");
+    expect(builtinTheme("catppuccinMocha")!.layout?.radius).toBe(1.4);
+  });
+
+  it("pair tmuxde Dark and tmuxde Light with each other", () => {
+    expect(builtinTheme("tmuxdeDark")?.pair).toBe("tmuxdeLight");
+    expect(builtinTheme("tmuxdeLight")?.pair).toBe("tmuxdeDark");
   });
 
   it("name a built in default per scheme", () => {

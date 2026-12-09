@@ -29,6 +29,7 @@ import { consumeTerminalInput } from "./terminalInput";
 import { clipboardImage } from "@/features/photos/photoUploadClient";
 import { insertPhoto, photoInsertBlocker } from "@/features/photos/photoInsert";
 import { useTerminalStore } from "./terminalStore";
+import { terminalLetterSpacing } from "@/features/theming/typography";
 import { usePaneStore } from "@/features/panes/paneStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { isMobileViewport } from "@/shared/mobileQuery";
@@ -123,6 +124,12 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
   const fontSize = useTerminalStore((s) => s.fontSize);
   const fontFamily = useTerminalStore((s) => s.fontFamily);
   const terminalWeight = useTerminalStore((s) => s.terminalWeight);
+  const boldWeight = useTerminalStore((s) => s.terminalBoldWeight);
+  const lineHeight = useTerminalStore((s) => s.terminalLineHeight);
+  // Theme spacing is in em. xterm takes whole px at the current size.
+  const letterSpacing = useTerminalStore((s) =>
+    terminalLetterSpacing(s.terminalLetterSpacing, s.fontSize),
+  );
   // The resolved palette. The object changes only when a color does.
   const palette = useTerminalPalette();
   const cursorStyle = useTerminalStore((s) => s.cursorStyle);
@@ -346,6 +353,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       fontSize,
       fontFamily,
       fontWeight: terminalWeight,
+      fontWeightBold: boldWeight,
+      lineHeight,
+      letterSpacing,
       cursorStyle,
       cursorBlink,
       scrollback,
@@ -862,6 +872,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       terminal.options.fontSize = fontSize;
       terminal.options.fontFamily = terminalFontFamily(fontFamily);
       terminal.options.fontWeight = terminalWeight;
+      terminal.options.fontWeightBold = boldWeight;
+      terminal.options.lineHeight = lineHeight;
+      terminal.options.letterSpacing = letterSpacing;
       terminal.options.cursorStyle = cursorStyle;
       terminal.options.cursorBlink = cursorBlink;
       terminal.options.scrollback = scrollback;
@@ -896,7 +909,18 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         });
       }
     });
-  }, [fontSize, fontFamily, terminalWeight, palette, cursorStyle, cursorBlink, scrollback]);
+  }, [
+    fontSize,
+    fontFamily,
+    terminalWeight,
+    boldWeight,
+    lineHeight,
+    letterSpacing,
+    palette,
+    cursorStyle,
+    cursorBlink,
+    scrollback,
+  ]);
 
   useRelaySubscription((msg: ServerMessage) => {
     // NOTE: there is deliberately no auth:success re-attach here. Reconnects

@@ -67,7 +67,7 @@ describe("ThemingSection", () => {
       expect(markup).toContain(`>${title}</h2>`);
     }
     expect(markup).toContain(">Terminal font</label>");
-    expect(markup.match(/From theme\./g)).toHaveLength(3);
+    expect(markup.match(/From theme\./g)).toHaveLength(4);
     expect(markup).not.toContain("Reset to theme");
     expect(markup).toContain(">Reduce motion</span>");
     expect(markup).toContain('aria-label="Import theme"');

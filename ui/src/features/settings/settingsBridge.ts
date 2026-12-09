@@ -1,15 +1,16 @@
 import {
+  DEFAULT_TERMINAL_METRICS,
   clampCodeZoom,
   clampFontSize,
   useTerminalStore,
-  type CodeWeight,
+  type FontWeight,
 } from "@/features/terminal/terminalStore";
 import {
   setThemeSelection,
   useThemingStore,
   type ThemeSelection,
 } from "@/features/theming/themingStore";
-import type { CompiledFonts } from "@/features/theming/compileTheme";
+import type { CompiledFonts } from "@/features/theming/typography";
 import { startDeviceChoicePublishing } from "@/features/theming/themeDevices";
 import { defaultToolbarKeys, mergeToolbarKeys, useSettingsStore } from "./settingsStore";
 import {
@@ -47,9 +48,11 @@ import {
  * `updateSettings`. Device scope keys go to `deviceSettings`. Applying a
  * document yields values that already match, so the loop ends there.
  *
- * Fonts: `terminal.fontFamily`, `terminal.fontWeight` and `editor.fontWeight`
- * apply only when the user set them, on this device or in the document.
- * Otherwise the active theme's font applies, then the default. The theme
+ * Fonts: `terminal.fontFamily`, `terminal.fontSize`, `terminal.fontWeight`
+ * and `editor.fontWeight` apply only when the user set them, on this device
+ * or in the document. Otherwise the active theme's font applies, then the
+ * default. Terminal bold weight, line height and letter spacing come from
+ * the theme alone, until settings for them exist. The theme
  * value is written into the terminal store and recorded as last resolved,
  * so it never goes back as a user setting. It follows the scheme and every
  * compile. A pick is always stored, even one equal to this device's theme
@@ -68,6 +71,7 @@ type Values = Partial<Record<SettingKey, unknown>>;
 /** Settings a theme's fonts can fill when the user did not set them. */
 export const THEME_FONT_SETTING_KEYS = [
   "terminal.fontFamily",
+  "terminal.fontSize",
   "terminal.fontWeight",
   "editor.fontWeight",
 ] as const;
@@ -83,6 +87,7 @@ export type ThemeFontSources = Readonly<Record<ThemeFontSettingKey, ThemeFontSou
 
 const THEME_SOURCES: ThemeFontSources = {
   "terminal.fontFamily": "theme",
+  "terminal.fontSize": "theme",
   "terminal.fontWeight": "theme",
   "editor.fontWeight": "theme",
 };
@@ -174,15 +179,24 @@ function themeFonts(): CompiledFonts {
   return useThemingStore.getState().compiled[resolvedScheme()].fonts;
 }
 
+/** The theme's value for a font key, or undefined when the theme sets none. */
+function themeFontValue(key: FontKey, fonts: CompiledFonts): unknown {
+  switch (key) {
+    case "terminal.fontFamily":
+      return fonts.terminal.family;
+    case "terminal.fontSize":
+      // The setting holds whole px. A theme's 13.5 shows as 14.
+      return fonts.terminal.size === undefined ? undefined : Math.round(fonts.terminal.size);
+    case "terminal.fontWeight":
+      return fonts.terminal.weight;
+    case "editor.fontWeight":
+      return fonts.code.weight;
+  }
+}
+
 /** What a font key applies without a value of its own: the theme's font, else the default. */
 function fontFallback(key: FontKey, fonts: CompiledFonts = themeFonts()): unknown {
-  const fromTheme =
-    key === "terminal.fontFamily"
-      ? fonts.terminal
-      : key === "terminal.fontWeight"
-        ? fonts.terminalWeight
-        : fonts.codeWeight;
-  return fromTheme ?? settingDefault(key);
+  return themeFontValue(key, fonts) ?? settingDefault(key);
 }
 
 function isFontKey(key: SettingKey): key is FontKey {
@@ -230,16 +244,20 @@ function effectiveFonts(settings: Settings, explicit: ReadonlySet<SettingKey>): 
 
 function applyTerminal(settings: Settings, fonts: Values): void {
   const state = useTerminalStore.getState();
+  const terminal = themeFonts().terminal;
   const patch = changedFields<TerminalState>(state, {
-    fontSize: clampFontSize(settings["terminal.fontSize"]),
+    fontSize: clampFontSize(fonts["terminal.fontSize"] as number),
     fontFamily: fonts["terminal.fontFamily"] as string,
-    terminalWeight: fonts["terminal.fontWeight"] as CodeWeight,
+    terminalWeight: fonts["terminal.fontWeight"] as FontWeight,
+    terminalBoldWeight: terminal.boldWeight ?? DEFAULT_TERMINAL_METRICS.boldWeight,
+    terminalLineHeight: terminal.lineHeight ?? DEFAULT_TERMINAL_METRICS.lineHeight,
+    terminalLetterSpacing: terminal.letterSpacing ?? DEFAULT_TERMINAL_METRICS.letterSpacing,
     cursorStyle: settings["terminal.cursorStyle"],
     cursorBlink: settings["terminal.cursorBlink"],
     copyOnSelect: settings["terminal.copyOnSelect"],
     scrollback: settings["terminal.scrollback"],
     gpuRendering: settings["terminal.gpuRendering"],
-    codeWeight: fonts["editor.fontWeight"] as CodeWeight,
+    codeWeight: fonts["editor.fontWeight"] as FontWeight,
     codeZoom: clampCodeZoom(settings["editor.zoom"]),
   });
   if (Object.keys(patch).length > 0) useTerminalStore.setState(patch);
@@ -341,6 +359,11 @@ function writeBack(previous: Values, next: Values): void {
     lastResolved[key] = value;
     if (isDeviceSettingKey(key)) {
       writeDeviceSetting(key, value as Settings[DeviceSettingKey]);
+      // A font size the user picks wins over the theme from now on.
+      if (isFontKey(key)) {
+        lastExplicit.add(key);
+        if (lastSettings) lastSettings = { ...lastSettings, [key]: value } as Settings;
+      }
       continue;
     }
     userKeys += 1;
@@ -362,11 +385,13 @@ function writeBack(previous: Values, next: Values): void {
 
 /**
  * Drop the user's value for a font setting, so the theme's font applies,
- * or the default. The stores follow at once. The document follows after
- * the usual pause.
+ * or the default. The stores follow at once. A device key is dropped from
+ * this device at once and from the document after the usual pause, since
+ * the document's value is the default for new devices.
  */
 export function followThemeFont(key: ThemeFontSettingKey): void {
   lastExplicit.delete(key);
+  if (isDeviceSettingKey(key)) writeDeviceSetting(key, undefined);
   publishFontSources();
   applyThemeFonts();
   useUserDocumentsStore.getState().updateSettings({ [key]: undefined });

@@ -8,6 +8,7 @@ import {
   clampFontSize,
   useTerminalStore,
   type CodeWeight,
+  type FontWeight,
 } from "@/features/terminal/terminalStore";
 import { parseFontFamily } from "@/features/theming/fontFamily";
 import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
@@ -21,18 +22,28 @@ import {
 } from "./settingsBridge";
 import { DeviceHint, HintLead, SettingsRow, SettingsSection, type RowIds } from "./SettingsRows";
 
-const WEIGHT_LABELS: Record<CodeWeight, string> = {
+const WEIGHT_LABELS: Record<FontWeight, string> = {
+  100: "Thin",
+  200: "Extra light",
+  300: "Light",
   400: "Regular",
   500: "Medium",
   600: "Semibold",
   700: "Bold",
+  800: "Extra bold",
+  900: "Black",
 };
 
 const RESET_LABELS: Record<ThemeFontSettingKey, string> = {
   "terminal.fontFamily": "Use the theme's terminal font",
+  "terminal.fontSize": "Use the theme's terminal font size",
   "terminal.fontWeight": "Use the theme's terminal weight",
   "editor.fontWeight": "Use the theme's file and diff weight",
 };
+
+function isCodeWeight(weight: number): weight is CodeWeight {
+  return (CODE_WEIGHTS as readonly number[]).includes(weight);
+}
 
 /** Where each font setting comes from now. Renders only when one changes. */
 function useFontSources() {
@@ -61,9 +72,9 @@ function ResetToTheme({ settingKey }: { settingKey: ThemeFontSettingKey }) {
 /**
  * Terminal and code text: font, sizes and weights.
  *
- * Font and weights follow the active theme until the user picks one. Each
- * of those rows says which applies and resets to the theme. Sizes stay on
- * this device.
+ * Font, terminal size and weights follow the active theme until the user
+ * picks one. Each of those rows says which applies and resets to the theme.
+ * Sizes stay on this device.
  */
 export function TextSection({ touch }: { touch: boolean }) {
   const keymap = useKeybindingsStore((s) => s.keymap);
@@ -101,21 +112,30 @@ export function TextSection({ touch }: { touch: boolean }) {
       </SettingsRow>
       <SettingsRow
         label="Terminal font size"
-        hint={<DeviceHint>{zoomKeys && `${zoomKeys} also work in the terminal.`}</DeviceHint>}
+        hint={
+          <SourceHint source={sources["terminal.fontSize"]}>
+            <DeviceHint>{zoomKeys && `${zoomKeys} also work in the terminal.`}</DeviceHint>
+          </SourceHint>
+        }
         textLabel
       >
         {(ids) => (
-          <Stepper
-            aria-labelledby={ids.labelId}
-            aria-describedby={ids.hintId}
-            noun="terminal font size"
-            value={fontSize}
-            display={`${fontSize}px`}
-            min={8}
-            // The cap depends on the window. See `clampFontSize`.
-            max={clampFontSize(Number.MAX_SAFE_INTEGER)}
-            onChange={setFontSize}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Stepper
+              aria-labelledby={ids.labelId}
+              aria-describedby={ids.hintId}
+              noun="terminal font size"
+              value={fontSize}
+              display={`${fontSize}px`}
+              min={8}
+              // The cap depends on the window. See `clampFontSize`.
+              max={clampFontSize(Number.MAX_SAFE_INTEGER)}
+              onChange={(size) => setFontSize(Math.round(size))}
+            />
+            {sources["terminal.fontSize"] === "custom" && (
+              <ResetToTheme settingKey="terminal.fontSize" />
+            )}
+          </div>
         )}
       </SettingsRow>
       <SettingsRow
@@ -181,23 +201,32 @@ export function TextSection({ touch }: { touch: boolean }) {
   );
 }
 
+/**
+ * The four weights a setting takes. A theme can set another weight. It
+ * shows as a fifth choice while it applies, and picking it changes nothing.
+ */
 function WeightPicker({
   ids,
   value,
   onChange,
 }: {
   ids: RowIds;
-  value: CodeWeight;
+  value: FontWeight;
   onChange: (weight: CodeWeight) => void;
 }) {
+  const weights: FontWeight[] = isCodeWeight(value)
+    ? [...CODE_WEIGHTS]
+    : [...CODE_WEIGHTS, value].sort((a, b) => a - b);
   return (
     <SegmentedControl
       name={ids.controlId}
       aria-labelledby={ids.labelId}
       aria-describedby={ids.hintId}
       value={value}
-      onChange={onChange}
-      options={CODE_WEIGHTS.map((weight) => ({
+      onChange={(weight) => {
+        if (isCodeWeight(weight)) onChange(weight);
+      }}
+      options={weights.map((weight) => ({
         value: weight,
         label: WEIGHT_LABELS[weight],
         // Each label previews its own weight in the code face.

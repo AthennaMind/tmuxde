@@ -4,9 +4,10 @@ import {
   THEME_MONACO_COLORS_MAX,
   THEMES_MAX,
   ThemeEntry,
-  type ThemeCorners,
+  type ThemeCodeFont,
   type ThemeDensity,
-  type ThemeFontWeight,
+  type ThemeFonts,
+  type ThemeLayout,
   type ThemeMonacoRule,
   type ThemeScheme,
   type ThemeShadowLayer,
@@ -31,10 +32,13 @@ import type { ThemeSelection } from "./themingStore";
  */
 
 /** Blocks of a theme that map a key to one color. */
-export type ColorBlock = "seeds" | "colors" | "terminal";
-export type FontFamilyKey = "chrome" | "sans" | "code" | "terminal";
-export type FontWeightKey = "codeWeight" | "terminalWeight";
+export type ColorBlock = "palette" | "seeds" | "colors" | "terminal";
 export type ShadowName = "ambient" | "float";
+export type FontSurfaceKey = keyof ThemeFonts;
+/** Every field any surface takes. A surface takes only some, see `FONT_SURFACE_FIELDS`. */
+export type ThemeFontFields = ThemeCodeFont & {
+  boldWeight?: NonNullable<ThemeFonts["terminal"]>["boldWeight"];
+};
 
 /** Set one color of a block. Empty text unsets it. An empty block goes away. */
 export function withColor(
@@ -52,31 +56,34 @@ export function withColor(
   return out;
 }
 
-/** Set a font family list as typed. Empty text unsets it. */
-export function withFontFamily(theme: ThemeEntry, key: FontFamilyKey, value: string): ThemeEntry {
-  const fonts = { ...theme.fonts };
-  if (value === "") delete fonts[key];
-  else fonts[key] = value;
-  return withBlock(theme, "fonts", fonts);
-}
-
-/** Set a font weight. Undefined unsets it. */
-export function withFontWeight(
+/**
+ * Set one field of a surface's font, such as `code.size`. Undefined, or an
+ * empty family, unsets it. An empty surface and an empty block go away.
+ */
+export function withFont<K extends keyof ThemeFontFields>(
   theme: ThemeEntry,
-  key: FontWeightKey,
-  value: ThemeFontWeight | undefined,
+  surface: FontSurfaceKey,
+  field: K,
+  value: ThemeFontFields[K] | undefined,
 ): ThemeEntry {
-  const fonts = { ...theme.fonts };
-  if (value === undefined) delete fonts[key];
-  else fonts[key] = value;
-  return withBlock(theme, "fonts", fonts);
+  const font: Record<string, unknown> = { ...theme.fonts?.[surface] };
+  if (value === undefined || value === "") delete font[field];
+  else font[field] = value;
+  const fonts: Record<string, unknown> = { ...theme.fonts };
+  if (Object.keys(font).length === 0) delete fonts[surface];
+  else fonts[surface] = font;
+  return withBlock(theme, "fonts", fonts as ThemeFonts);
 }
 
-export interface LayoutValues {
-  density: ThemeDensity;
-  corners: ThemeCorners;
-  uiScale: number;
+/** Set the theme of the other scheme this one pairs with. Undefined unsets it. */
+export function withPair(theme: ThemeEntry, pair: string | undefined): ThemeEntry {
+  const out = { ...theme };
+  if (pair === undefined || pair === "") delete out.pair;
+  else out.pair = pair;
+  return out;
 }
+
+export type LayoutValues = Required<ThemeLayout> & { density: ThemeDensity };
 
 /** Set one layout value. Undefined unsets it. */
 export function withLayout<K extends keyof LayoutValues>(
@@ -87,7 +94,7 @@ export function withLayout<K extends keyof LayoutValues>(
   const layout: Partial<LayoutValues> = { ...theme.layout };
   if (value === undefined) delete layout[key];
   else layout[key] = value;
-  return withBlock(theme, "layout", layout);
+  return withBlock(theme, "layout", layout as ThemeLayout);
 }
 
 /** Set the layers of one shadow. Undefined inherits it. An empty list draws no shadow. */

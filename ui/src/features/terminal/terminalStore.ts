@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ThemeFontWeight } from "@/protocol";
 import { DEFAULT_TERMINAL_THEME } from "./terminalThemes";
 import { DEFAULT_TERMINAL_FONT } from "./terminalFont";
 
@@ -37,13 +38,29 @@ export function clampCodeZoom(zoom: number): number {
 export const CODE_WEIGHTS = [400, 500, 600, 700] as const;
 export type CodeWeight = (typeof CODE_WEIGHTS)[number];
 
+/** A weight in effect. A theme can set any of 100 to 900. */
+export type FontWeight = ThemeFontWeight;
+
+/** Terminal text metrics a theme sets. No setting overrides them yet. */
+export const DEFAULT_TERMINAL_METRICS = {
+  boldWeight: 700,
+  lineHeight: 1.15,
+  letterSpacing: 0,
+} as const;
+
 interface TerminalStore {
   fontSize: number;
   fontFamily: string;
-  /** Text weight in the terminal. Bold output uses 700. */
-  terminalWeight: CodeWeight;
+  /** Text weight in the terminal. */
+  terminalWeight: FontWeight;
+  /** Weight of bold terminal output. */
+  terminalBoldWeight: FontWeight;
+  /** Terminal line height, a multiple of the font size. */
+  terminalLineHeight: number;
+  /** Terminal letter spacing in em. xterm takes whole px, see `terminalLetterSpacing`. */
+  terminalLetterSpacing: number;
   /** Text weight in file and diff views and the editor. */
-  codeWeight: CodeWeight;
+  codeWeight: FontWeight;
   /**
    * Scale of file, diff and editor text. Separate from `fontSize`: the
    * terminal font sets the pty size, so zooming a file must not resize tmux.
@@ -62,8 +79,8 @@ interface TerminalStore {
   gpuRendering: boolean;
   setFontSize: (size: number) => void;
   setFontFamily: (family: string) => void;
-  setTerminalWeight: (weight: CodeWeight) => void;
-  setCodeWeight: (weight: CodeWeight) => void;
+  setTerminalWeight: (weight: FontWeight) => void;
+  setCodeWeight: (weight: FontWeight) => void;
   setCodeZoom: (zoom: number) => void;
   setCursorStyle: (style: "block" | "underline" | "bar") => void;
   setCursorBlink: (blink: boolean) => void;
@@ -112,9 +129,10 @@ export function migrateTerminalStore(persisted: unknown, version: number): Legac
  * document and this device's own values into this store, and writes changes
  * made through the actions back. The setters keep their clamping.
  *
- * Font family and weights hold the values in effect: the user's setting
- * when set, else the active theme's font, else the default. The terminal
- * palette choice lives in the theming store selection.
+ * Font family, size and weights hold the values in effect: the user's
+ * setting when set, else the active theme's font, else the default. Bold
+ * weight, line height and letter spacing come from the theme alone. The
+ * terminal palette choice lives in the theming store selection.
  */
 export const useTerminalStore = create<TerminalStore>()((set) => ({
   fontSize: getDefaultFontSize(),
@@ -122,6 +140,9 @@ export const useTerminalStore = create<TerminalStore>()((set) => ({
   // Heavy, with room left for bold. At 700, bold output would look like
   // everything else.
   terminalWeight: 600,
+  terminalBoldWeight: DEFAULT_TERMINAL_METRICS.boldWeight,
+  terminalLineHeight: DEFAULT_TERMINAL_METRICS.lineHeight,
+  terminalLetterSpacing: DEFAULT_TERMINAL_METRICS.letterSpacing,
   codeWeight: 600,
   codeZoom: 1,
   cursorStyle: "block",

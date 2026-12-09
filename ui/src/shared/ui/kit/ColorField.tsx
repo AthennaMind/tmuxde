@@ -92,7 +92,7 @@ export function ColorField({
             className={cx(
               "relative shrink-0 overflow-hidden rounded-control border bg-surface-sunken",
               view.set ? "border-line-control" : "border-dashed border-line-strong",
-              "has-focus-visible:outline-2 has-focus-visible:outline-offset-2",
+              "has-focus-visible:outline-focus has-focus-visible:outline-offset-2",
               "has-focus-visible:outline-focus-ring",
               disabled && "opacity-50",
               SWATCH[size],

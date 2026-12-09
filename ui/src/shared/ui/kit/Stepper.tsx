@@ -20,7 +20,7 @@ export interface StepperProps {
 const STEP_BUTTON =
   "flex size-7 items-center justify-center rounded text-text-muted transition-colors " +
   "hover:bg-surface-hover hover:text-text-strong disabled:pointer-events-none " +
-  "disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 " +
+  "disabled:opacity-40 focus-visible:outline-focus focus-visible:-outline-offset-2 " +
   "focus-visible:outline-focus-ring pointer-coarse:size-touch";
 
 /** A number with a step down and a step up. The value is announced as it changes. */

@@ -1255,15 +1255,28 @@ browsers can adopt it.
       "name": "Deep Sea",
       "scheme": "dark",
       "extends": "tmuxdeDark",
-      "seeds": { "background": "#0b1220", "foreground": "#d6deeb", "accent": "#5ec8ff" },
-      "colors": { "surface.panel": "#111a2b", "syntax.keyword": "#c792ea" },
-      "terminal": { "background": "#0b1220", "red": "#ff6b6b" },
+      "pair": "paper",
+      "palette": { "bg": "#0b1220", "fg": "#d6deeb", "accent": "#5ec8ff" },
+      "seeds": { "background": "$bg", "foreground": "$fg", "accent": "$accent" },
+      "colors": { "surface.panel": "#111a2b", "brand.subtle": "$accent/15" },
+      "terminal": { "background": "$bg", "red": "#ff6b6b" },
       "monaco": {
         "colors": { "editor.lineHighlightBackground": "#14203a" },
         "rules": [{ "token": "comment", "foreground": "#637777", "fontStyle": "italic" }]
       },
-      "fonts": { "code": "\"Cascadia Code\", monospace", "codeWeight": 500 },
-      "layout": { "density": "default", "corners": "round", "uiScale": 1 },
+      "fonts": {
+        "chrome": { "family": "\"IBM Plex Sans\", sans-serif", "weight": 500 },
+        "code": {
+          "family": "\"Cascadia Code\", monospace",
+          "weight": 500,
+          "size": 13,
+          "lineHeight": 1.6,
+          "ligatures": true,
+          "features": ["ss01", "cv02=3"]
+        },
+        "terminal": { "weight": 500, "boldWeight": 800, "lineHeight": 1.2 }
+      },
+      "layout": { "density": "default", "uiScale": 1, "radius": 1.6, "borderWidth": 1, "focusWidth": 2 },
       "shadows": {
         "float": [{ "x": 0, "y": 24, "blur": 60, "spread": -24, "color": "#00000080" }]
       }
@@ -1289,14 +1302,20 @@ browsers can adopt it.
 | `themes[].name` | Required. 1 to 64 characters |
 | `themes[].scheme` | Required. `dark` or `light` |
 | `themes[].extends` | Optional theme id, same pattern as `id` |
+| `themes[].pair` | Optional theme id, same pattern as `id`: the theme of the other scheme that goes with this one |
+| `themes[].palette` | Optional object of at most 32 colors. Keys match `^[a-z][a-zA-Z0-9]{0,31}$` |
 | `themes[].seeds` | Optional object with optional `background`, `foreground`, `accent` colors |
 | `themes[].colors` | Optional object of at most 200 colors. Keys are at most 128 characters and match `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$` |
 | `themes[].terminal` | Optional object of colors with the keys of a terminal palette: `foreground`, `background`, `cursor`, `cursorAccent`, `selectionBackground`, `selectionForeground`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` and the same eight with a `bright` prefix, such as `brightRed` |
 | `themes[].monaco` | Optional object with `colors` and `rules` |
 | `themes[].monaco.colors` | Optional object of at most 300 colors. Keys are at most 128 characters and match `^[a-zA-Z][a-zA-Z0-9]*([.-][a-zA-Z0-9]+)*$` |
 | `themes[].monaco.rules` | Optional array of at most 200 `{ token, foreground?, background?, fontStyle? }`. `token` matches `^[a-zA-Z0-9.-]{0,64}$`. `fontStyle` is empty or words from `italic`, `bold`, `underline`, `strikethrough` joined by one space |
-| `themes[].fonts` | Optional. `chrome`, `sans`, `code`, `terminal`: font family lists of at most 256 bytes. `codeWeight`, `terminalWeight`: 400, 500, 600 or 700 |
-| `themes[].layout` | Optional. `density`: `compact`, `default` or `comfortable`. `corners`: `square`, `default` or `round`. `uiScale`: a number from 0.85 to 1.3 |
+| `themes[].fonts` | Optional object with optional `chrome`, `sans`, `code` and `terminal` font objects |
+| `themes[].fonts.chrome`, `themes[].fonts.sans` | Optional fields `family`, `weight`, `letterSpacing`, `ligatures`, `features` |
+| `themes[].fonts.code` | Optional fields `family`, `weight`, `size`, `lineHeight`, `letterSpacing`, `ligatures`, `features` |
+| `themes[].fonts.terminal` | Optional fields `family`, `weight`, `boldWeight`, `size`, `lineHeight`, `letterSpacing` |
+| Font fields | `family`: a font family list of at most 256 bytes. `weight`, `boldWeight`: 100 to 900 in steps of 100. `size`: a number from 9 to 28, in px. `lineHeight`: a number from 1 to 2. `letterSpacing`: a number from -0.05 to 0.2, in em. `ligatures`: `true` or `false`. `features`: an array of at most 16 strings that match `^[a-z0-9]{4}(=(0\|[1-9][0-9]?))?$`, such as `ss01` or `cv02=3` |
+| `themes[].layout` | Optional. `density`: `compact`, `default` or `comfortable`. `uiScale`: a number from 0.85 to 1.3. `radius`: a number from 0 to 2. `borderWidth`: 1 or 2. `focusWidth`: an integer from 1 to 4 |
 | `themes[].shadows` | Optional. `ambient`, `float`: arrays of at most 4 layers `{ x, y, blur, spread, color }`, all required. `x`, `y`, `spread` are integers from -64 to 64, `blur` an integer from 0 to 128 |
 | `devices` | Object of at most 32 entries. Keys are 16 lower case hex characters |
 | `devices.*` | `{ name, mode, darkTheme, lightTheme, terminalTheme?, updatedAt }`. `name` is 1 to 64 characters. `mode` is `light`, `dark` or `system`. `darkTheme` and `lightTheme` match the id pattern. `terminalTheme` is 1 to 64 characters of `[a-zA-Z0-9]`. `updatedAt` is an RFC 3339 time of at most 40 characters. `T` and `Z` are upper case, as `Date.toISOString` writes them. A numeric offset such as `+02:00` also passes |
@@ -1305,13 +1324,25 @@ Characters count as JavaScript counts them, in UTF-16 code units. Every
 string value is at most 128 bytes of UTF-8, font family lists 256. No
 string value may contain `;`, `{`, `}`, `<`, `>`, a backslash, or `url(` in
 any case. Object keys are bound by their patterns instead, so a
-`__proto__` key is refused in `colors`, `monaco.colors` and `devices` too.
-Keys of `colors` and `monaco.colors` are also at most 128 characters.
+`__proto__` key is refused in `palette`, `colors`, `monaco.colors` and
+`devices` too. Keys of `colors` and `monaco.colors` are also at most 128
+characters.
 
 A color is any string within these limits. The hub does not parse colors
 or fonts. The browser checks their grammar when it applies a theme and
 falls back per value with an issue, and it never writes a user string into
 CSS. The hub rules are defense in depth.
+
+A color value in `seeds`, `colors`, `terminal`, `monaco.colors`, a Monaco
+rule's `foreground` and `background`, and a shadow layer's `color` may be
+a palette reference: `$key`, or `$key/NN` with NN a whole percent alpha
+from 0 to 100. The browser resolves it against the palette of the theme
+and its parents, the child's keys first. To the hub it is a color string
+like any other. A palette value is a color, not a reference.
+
+`pair` links a dark and a light theme. The browser counts a pair only when
+both themes name each other and their schemes differ. Anything else is a
+warning, never a hub error.
 
 The browser reads a stored themes document that breaks a rule part by
 part: it drops an unknown top level field, a theme without a valid `id`,

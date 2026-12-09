@@ -2,7 +2,13 @@ import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
 import { getMonacoLanguage } from "./fileUtils";
-import { applyMonacoTheme, useCodeFont, useMonacoTheme } from "./monacoTheme";
+import {
+  applyMonacoTheme,
+  monacoFontOptions,
+  useCodeFont,
+  useCodeTypography,
+  useMonacoTheme,
+} from "./monacoTheme";
 import "./monacoWorkers";
 
 export function FileConflict({ path, disk, draft }: { path: string; disk: string; draft: string }) {
@@ -10,8 +16,9 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
   const container = useRef<HTMLDivElement>(null);
   const zoom = useTerminalStore((state) => state.codeZoom);
   const weight = useTerminalStore((state) => state.codeWeight);
-  // The theme's code face, like the editor beside it.
+  // The theme's code face and metrics, like the editor beside it.
   const codeFont = useCodeFont();
+  const typography = useCodeTypography();
 
   useEffect(() => {
     if (!container.current) return;
@@ -26,8 +33,9 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
       automaticLayout: true,
       renderSideBySide: true,
       scrollBeyondLastLine: false,
+      // Monaco's own default here is no ligatures. A theme can turn them on.
+      ...monacoFontOptions(typography, zoom, { ligatures: false }),
       fontFamily: codeFont,
-      fontSize: Math.round(14 * zoom),
       fontWeight: String(weight),
     });
     const viewModel = editor.createViewModel({ original, modified });
@@ -54,7 +62,7 @@ export function FileConflict({ path, disk, draft }: { path: string; disk: string
         modified.dispose();
       });
     };
-  }, [path, disk, draft, zoom, weight, codeFont]);
+  }, [path, disk, draft, zoom, weight, codeFont, typography]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

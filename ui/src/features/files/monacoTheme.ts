@@ -6,11 +6,15 @@ import type { ResolvedTheme } from "@/theme/themeContext";
 import type { CompiledScheme } from "@/features/theming/compileTheme";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { tokenByKey } from "@/features/theming/tokenRegistry";
+import { monacoFontLigatures, roundTo, type CompiledFont } from "@/features/theming/typography";
 
 const THEME = "tmuxde";
 
-/** Same face as terminal and repository views, until a theme sets `fonts.code`. */
+/** Same face as terminal and repository views, until a theme sets `fonts.code.family`. */
 const CODE_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
+
+/** Monaco's size at zoom 1 while the theme sets no code size, in px. */
+export const MONACO_FONT_SIZE = 14;
 
 /**
  * Syntax roles that get a Monaco rule only when the active theme sets them.
@@ -159,8 +163,43 @@ export function useMonacoTheme(): string {
   return THEME;
 }
 
-/** The code font family list: the active theme's `fonts.code`, else today's face. */
+/** The code font family list: the active theme's `fonts.code.family`, else today's face. */
 export function useCodeFont(): string {
   const { resolvedTheme } = useThemeMode();
-  return useThemingStore((state) => state.compiled[resolvedTheme].fonts.code) ?? CODE_FONT;
+  return useThemingStore((state) => state.compiled[resolvedTheme].fonts.code.family) ?? CODE_FONT;
+}
+
+/** The active theme's code font. The object changes only with a compile. */
+export function useCodeTypography(): CompiledFont {
+  const { resolvedTheme } = useThemeMode();
+  return useThemingStore((state) => state.compiled[resolvedTheme].fonts.code);
+}
+
+export interface MonacoFontOptions {
+  fontSize: number;
+  /** A multiple of the size. 0 lets Monaco pick, as before themes. */
+  lineHeight: number;
+  /** In px. */
+  letterSpacing: number;
+  fontLigatures: boolean | string;
+}
+
+/**
+ * Monaco's size, line height, spacing and ligatures from the theme's code
+ * font and the File and diff text size setting. A size the caller fixes
+ * wins. Without a theme value each option keeps today's value, and
+ * ligatures keep the caller's own default.
+ */
+export function monacoFontOptions(
+  font: Pick<CompiledFont, "size" | "lineHeight" | "letterSpacing" | "ligatures" | "features">,
+  zoom: number,
+  { fixedSize, ligatures = true }: { fixedSize?: number; ligatures?: boolean } = {},
+): MonacoFontOptions {
+  const fontSize = fixedSize ?? Math.round((font.size ?? MONACO_FONT_SIZE) * zoom);
+  return {
+    fontSize,
+    lineHeight: font.lineHeight ?? 0,
+    letterSpacing: font.letterSpacing === undefined ? 0 : roundTo(font.letterSpacing * fontSize, 2),
+    fontLigatures: monacoFontLigatures(font, ligatures),
+  };
 }

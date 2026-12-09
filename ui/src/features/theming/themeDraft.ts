@@ -12,6 +12,7 @@ import { BUILTIN_THEMES, isBuiltinThemeId } from "./builtinThemes";
 import type { ThemeLibrary } from "./compileTheme";
 import { shownThemeId } from "./themeChoices";
 import { THEME_TOKENS } from "./tokenRegistry";
+import { FONT_SURFACES, FONT_SURFACE_FIELDS } from "./typography";
 
 /**
  * The theme editor's draft, without React.
@@ -136,7 +137,8 @@ export function customizeTheme(
 
 /**
  * A copy of `source` under a new id and the name "<name> copy". `taken`
- * adds ids beyond the saved themes, such as the draft's own.
+ * adds ids beyond the saved themes, such as the draft's own. The copy
+ * drops `pair`, since the other theme still pairs with the source.
  */
 export function duplicateTheme(
   source: ThemeEntry,
@@ -147,7 +149,8 @@ export function duplicateTheme(
   const name = uniqueThemeName(`${source.name} copy`, themeNames(library));
   const ids = takenThemeIds(themes);
   for (const id of taken) ids.add(id);
-  return { ...structuredClone(cleanTheme(source)), id: themeIdFromName(name, ids), name };
+  const { pair: _pair, ...copy } = structuredClone(cleanTheme(source));
+  return { ...copy, id: themeIdFromName(name, ids), name };
 }
 
 /**
@@ -226,6 +229,45 @@ function cleanRule(rule: ThemeMonacoRule): ThemeMonacoRule {
   return out;
 }
 
+type Fonts = NonNullable<ThemeEntry["fonts"]>;
+type AnyFont = Record<string, unknown>;
+
+/**
+ * One surface's font: the family trimmed, blank text dropped, features
+ * trimmed, fields in schema order. Fields the surface does not take stay,
+ * so the hub's rules can name them. Undefined when nothing is left.
+ */
+function cleanFont(font: AnyFont | undefined, fields: readonly string[]): AnyFont | undefined {
+  if (!font) return undefined;
+  const out: AnyFont = {};
+  const keys = [...fields, ...Object.keys(font).filter((key) => !fields.includes(key))];
+  for (const key of keys) {
+    const value = font[key];
+    if (value === undefined) continue;
+    if (key === "family") {
+      if (typeof value === "string" && value.trim() !== "") out.family = value.trim();
+      else if (typeof value !== "string") out.family = value;
+    } else if (key === "features" && Array.isArray(value)) {
+      out.features = value.map((feature: unknown) =>
+        typeof feature === "string" ? feature.trim() : feature,
+      );
+    } else out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function cleanFonts(fonts: ThemeEntry["fonts"]): Fonts | undefined {
+  if (!fonts) return undefined;
+  const out: Record<string, AnyFont> = {};
+  for (const surface of FONT_SURFACES) {
+    const font = cleanFont(fonts[surface] as AnyFont | undefined, FONT_SURFACE_FIELDS[surface]);
+    if (font) out[surface] = font;
+  }
+  return Object.keys(out).length > 0 ? (out as Fonts) : undefined;
+}
+
+const LAYOUT_KEYS = ["density", "uiScale", "radius", "borderWidth", "focusWidth"] as const;
+
 function cleanLayers(layers: readonly ThemeShadowLayer[]): ThemeShadowLayer[] {
   return layers.map((layer) => ({
     x: layer.x,
@@ -239,11 +281,15 @@ function cleanLayers(layers: readonly ThemeShadowLayer[]): ThemeShadowLayer[] {
 /**
  * The entry a draft stands for: blank values and empty blocks dropped,
  * text trimmed, blocks in the order of the schema and colors in registry
- * order. An empty shadow list stays, since it means no shadow.
+ * order. An empty shadow list stays, since it means no shadow. So does an
+ * empty feature list, since it drops the parent's features.
  */
 export function cleanTheme(theme: ThemeEntry): ThemeEntry {
   const out: ThemeEntry = { id: theme.id, name: theme.name.trim(), scheme: theme.scheme };
   if (theme.extends) out.extends = theme.extends;
+  if (theme.pair) out.pair = theme.pair;
+  const palette = textRecord(theme.palette);
+  if (palette) out.palette = palette;
   const seeds = textRecord(theme.seeds, byListOrder(SEED_KEYS));
   if (seeds) out.seeds = seeds;
   const colors = textRecord(theme.colors, byTokenOrder);
@@ -257,19 +303,13 @@ export function cleanTheme(theme: ThemeEntry): ThemeEntry {
     if (monacoColors) out.monaco.colors = monacoColors;
     if (rules.length > 0) out.monaco.rules = rules;
   }
-  const fonts: NonNullable<ThemeEntry["fonts"]> = {};
-  for (const key of ["chrome", "sans", "code", "terminal"] as const) {
-    const text = theme.fonts?.[key]?.trim();
-    if (text) fonts[key] = text;
+  const fonts = cleanFonts(theme.fonts);
+  if (fonts) out.fonts = fonts;
+  const layout: Record<string, unknown> = {};
+  for (const key of LAYOUT_KEYS) {
+    if (theme.layout?.[key] !== undefined) layout[key] = theme.layout[key];
   }
-  if (theme.fonts?.codeWeight !== undefined) fonts.codeWeight = theme.fonts.codeWeight;
-  if (theme.fonts?.terminalWeight !== undefined) fonts.terminalWeight = theme.fonts.terminalWeight;
-  if (Object.keys(fonts).length > 0) out.fonts = fonts;
-  const layout: NonNullable<ThemeEntry["layout"]> = {};
-  if (theme.layout?.density !== undefined) layout.density = theme.layout.density;
-  if (theme.layout?.corners !== undefined) layout.corners = theme.layout.corners;
-  if (theme.layout?.uiScale !== undefined) layout.uiScale = theme.layout.uiScale;
-  if (Object.keys(layout).length > 0) out.layout = layout;
+  if (Object.keys(layout).length > 0) out.layout = layout as NonNullable<ThemeEntry["layout"]>;
   const shadows: NonNullable<ThemeEntry["shadows"]> = {};
   if (theme.shadows?.ambient) shadows.ambient = cleanLayers(theme.shadows.ambient);
   if (theme.shadows?.float) shadows.float = cleanLayers(theme.shadows.float);
@@ -381,6 +421,7 @@ function readDraftTheme(value: unknown): ThemeEntry | null {
   if (scheme !== "dark" && scheme !== "light") return null;
   const theme: ThemeEntry = { id, name, scheme };
   if (typeof value.extends === "string") theme.extends = value.extends;
+  if (typeof value.pair === "string") theme.pair = value.pair;
   const texts = (block: unknown): Record<string, string> | undefined => {
     if (!isRecord(block)) return undefined;
     const entries = Object.entries(block).filter(
@@ -388,6 +429,8 @@ function readDraftTheme(value: unknown): ThemeEntry | null {
     );
     return entries.length > 0 ? Object.fromEntries(entries) : undefined;
   };
+  const palette = texts(value.palette);
+  if (palette) theme.palette = palette;
   const seeds = texts(value.seeds);
   if (seeds) theme.seeds = seeds;
   const colors = texts(value.colors);
@@ -413,30 +456,34 @@ function readDraftTheme(value: unknown): ThemeEntry | null {
     }
   }
   if (isRecord(value.fonts)) {
-    const fonts: NonNullable<ThemeEntry["fonts"]> = {};
-    for (const key of ["chrome", "sans", "code", "terminal"] as const) {
-      const text = value.fonts[key];
-      if (typeof text === "string") fonts[key] = text;
-    }
-    for (const key of ["codeWeight", "terminalWeight"] as const) {
-      const weight = value.fonts[key];
-      if (weight === 400 || weight === 500 || weight === 600 || weight === 700) {
-        fonts[key] = weight;
+    const fonts: Record<string, AnyFont> = {};
+    for (const surface of FONT_SURFACES) {
+      const raw = value.fonts[surface];
+      if (!isRecord(raw)) continue;
+      const font: AnyFont = {};
+      for (const key of FONT_SURFACE_FIELDS[surface]) {
+        const field = raw[key];
+        if (key === "family" && typeof field === "string") font.family = field;
+        else if (key === "ligatures" && typeof field === "boolean") font.ligatures = field;
+        else if (key === "features" && Array.isArray(field)) {
+          font.features = field.filter((feature): feature is string => typeof feature === "string");
+        } else if (typeof field === "number" && Number.isFinite(field)) font[key] = field;
       }
+      if (Object.keys(font).length > 0) fonts[surface] = font;
     }
-    if (Object.keys(fonts).length > 0) theme.fonts = fonts;
+    if (Object.keys(fonts).length > 0) theme.fonts = fonts as Fonts;
   }
   if (isRecord(value.layout)) {
-    const layout: NonNullable<ThemeEntry["layout"]> = {};
-    const { density, corners, uiScale } = value.layout;
+    const layout: Record<string, unknown> = {};
+    const { density } = value.layout;
     if (density === "compact" || density === "default" || density === "comfortable") {
       layout.density = density;
     }
-    if (corners === "square" || corners === "default" || corners === "round") {
-      layout.corners = corners;
+    for (const key of ["uiScale", "radius", "borderWidth", "focusWidth"] as const) {
+      const number = value.layout[key];
+      if (typeof number === "number" && Number.isFinite(number)) layout[key] = number;
     }
-    if (typeof uiScale === "number" && Number.isFinite(uiScale)) layout.uiScale = uiScale;
-    if (Object.keys(layout).length > 0) theme.layout = layout;
+    if (Object.keys(layout).length > 0) theme.layout = layout as NonNullable<ThemeEntry["layout"]>;
   }
   if (isRecord(value.shadows)) {
     const shadows: NonNullable<ThemeEntry["shadows"]> = {};

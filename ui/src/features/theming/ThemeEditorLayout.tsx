@@ -1,10 +1,14 @@
 import { useState, useSyncExternalStore } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
+  THEME_BORDER_WIDTHS,
+  THEME_FOCUS_WIDTH_MAX,
+  THEME_FOCUS_WIDTH_MIN,
+  THEME_RADIUS_MAX,
+  THEME_RADIUS_MIN,
   THEME_SHADOW_LAYERS_MAX,
   THEME_UI_SCALE_MAX,
   THEME_UI_SCALE_MIN,
-  type ThemeCorners,
   type ThemeDensity,
   type ThemeFontWeight,
   type ThemeShadowLayer,
@@ -22,7 +26,6 @@ import {
   settingsHint,
   settingsName,
 } from "@/features/settings/SettingsRows";
-import { DEFAULT_TERMINAL_FONT } from "@/features/terminal/terminalFont";
 import { DEFAULT_FONT_STACKS } from "./compileTheme";
 import { fontListReport, isFontAvailable } from "./fontAvailability";
 import {
@@ -33,12 +36,10 @@ import {
 } from "./ThemeEditorFields";
 import {
   issueAt,
-  withFontFamily,
-  withFontWeight,
+  withFont,
   withLayout,
   withShadow,
-  type FontFamilyKey,
-  type FontWeightKey,
+  type FontSurfaceKey,
   type ShadowName,
 } from "./themeEditing";
 
@@ -52,8 +53,35 @@ const WEIGHTS: readonly { value: ThemeFontWeight; label: string }[] = [
   { value: 700, label: "Bold" },
 ];
 
+const WEIGHT_NAMES: Readonly<Record<ThemeFontWeight, string>> = {
+  100: "Thin",
+  200: "Extra light",
+  300: "Light",
+  400: "Regular",
+  500: "Medium",
+  600: "Semibold",
+  700: "Bold",
+  800: "Extra bold",
+  900: "Black",
+};
+
+/** The four common weights, and the weight in effect when it is another one. */
+function weightOptions(current: ThemeFontWeight) {
+  const list = WEIGHTS.some((weight) => weight.value === current)
+    ? WEIGHTS
+    : [...WEIGHTS, { value: current, label: WEIGHT_NAMES[current] }].sort(
+        (a, b) => a.value - b.value,
+      );
+  return list.map((weight) => ({
+    value: weight.value,
+    label: weight.label,
+    mono: true,
+    style: { fontWeight: weight.value },
+  }));
+}
+
 const FAMILIES: readonly {
-  key: FontFamilyKey;
+  key: FontSurfaceKey;
   label: string;
   hint: string;
   setting?: ThemeFontSettingKey;
@@ -74,19 +102,19 @@ const FAMILIES: readonly {
 ];
 
 const WEIGHT_ROWS: readonly {
-  key: FontWeightKey;
+  key: "code" | "terminal";
   label: string;
   hint: string;
   setting: ThemeFontSettingKey;
 }[] = [
   {
-    key: "codeWeight",
+    key: "code",
     label: "Code weight",
     hint: "Files, diffs and the editor.",
     setting: "editor.fontWeight",
   },
   {
-    key: "terminalWeight",
+    key: "terminal",
     label: "Terminal weight",
     hint: "Terminal text.",
     setting: "terminal.fontWeight",
@@ -108,12 +136,15 @@ const CUSTOM_WINS = "Your own Text setting wins on this device.";
  */
 export function FontsSection({ theme, edit, parent, issues }: EditorSectionProps) {
   const sources = useFontSources();
-  const inherited: Record<FontFamilyKey, string> = {
+  const inherited: Record<FontSurfaceKey, string> = {
     chrome:
-      parent.fonts.chrome ?? theme.fonts?.code ?? parent.fonts.code ?? DEFAULT_FONT_STACKS.code,
-    sans: parent.fonts.sans ?? DEFAULT_FONT_STACKS.sans,
-    code: parent.fonts.code ?? DEFAULT_FONT_STACKS.code,
-    terminal: parent.fonts.terminal ?? DEFAULT_TERMINAL_FONT,
+      parent.fonts.chrome.family ??
+      theme.fonts?.code?.family ??
+      parent.fonts.code.family ??
+      DEFAULT_FONT_STACKS.code,
+    sans: parent.fonts.sans.family ?? DEFAULT_FONT_STACKS.sans,
+    code: parent.fonts.code.family ?? DEFAULT_FONT_STACKS.code,
+    terminal: parent.fonts.terminal.family ?? DEFAULT_FONT_STACKS.terminal,
   };
 
   return (
@@ -138,18 +169,20 @@ export function FontsSection({ theme, edit, parent, issues }: EditorSectionProps
             <FontFamilyInput
               id={ids.controlId}
               hintId={ids.hintId}
-              value={theme.fonts?.[family.key] ?? ""}
+              value={theme.fonts?.[family.key]?.family ?? ""}
               inherited={inherited[family.key]}
-              issue={issueAt(issues, `fonts.${family.key}`)}
-              onChange={(value) => edit((current) => withFontFamily(current, family.key, value))}
+              issue={issueAt(issues, `fonts.${family.key}.family`)}
+              onChange={(value) =>
+                edit((current) => withFont(current, family.key, "family", value))
+              }
             />
           )}
         </SettingsRow>
       ))}
       {WEIGHT_ROWS.map((row) => {
-        const own = theme.fonts?.[row.key];
-        const from = parent.fonts[row.key] ?? DEFAULT_WEIGHT;
-        const fromLabel = WEIGHTS.find((weight) => weight.value === from)?.label ?? String(from);
+        const own = theme.fonts?.[row.key]?.weight;
+        const from = parent.fonts[row.key].weight ?? DEFAULT_WEIGHT;
+        const fromLabel = WEIGHT_NAMES[from];
         const hint =
           own === undefined ? `${row.hint} Now ${fromLabel}, from ${parent.name}.` : row.hint;
         return (
@@ -172,18 +205,17 @@ export function FontsSection({ theme, edit, parent, issues }: EditorSectionProps
                   aria-labelledby={ids.labelId}
                   aria-describedby={ids.hintId}
                   value={own ?? from}
-                  onChange={(weight) => edit((current) => withFontWeight(current, row.key, weight))}
-                  options={WEIGHTS.map((weight) => ({
-                    value: weight.value,
-                    label: weight.label,
-                    mono: true,
-                    style: { fontWeight: weight.value },
-                  }))}
+                  onChange={(weight) =>
+                    edit((current) => withFont(current, row.key, "weight", weight))
+                  }
+                  options={weightOptions(own ?? from)}
                 />
                 {own !== undefined && (
                   <ResetButton
                     label={`Reset ${row.label}`}
-                    onClick={() => edit((current) => withFontWeight(current, row.key, undefined))}
+                    onClick={() =>
+                      edit((current) => withFont(current, row.key, "weight", undefined))
+                    }
                   />
                 )}
               </div>
@@ -267,20 +299,32 @@ const DENSITIES: readonly { value: ThemeDensity; label: string }[] = [
   { value: "comfortable", label: "Comfortable" },
 ];
 
-const CORNERS: readonly { value: ThemeCorners; label: string }[] = [
-  { value: "square", label: "Square" },
-  { value: "default", label: "Default" },
-  { value: "round", label: "Round" },
-];
+const BORDER_WIDTHS = THEME_BORDER_WIDTHS.map((width) => ({
+  value: width,
+  label: `${width}px`,
+}));
 
 const SCALE_STEP = 0.05;
+const RADIUS_STEP = 0.1;
 
-/** Density, corners and UI scale. Unset values come from the theme it extends. */
+/** A stepper value on its step and in range. */
+function stepped(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value * 100) / 100));
+}
+
+/**
+ * Density, radius, border and focus widths and UI scale. Unset values come
+ * from the theme it extends.
+ */
 export function LayoutSection({ theme, edit, parent }: EditorSectionProps) {
   const density = theme.layout?.density;
-  const corners = theme.layout?.corners;
+  const radius = theme.layout?.radius;
+  const borderWidth = theme.layout?.borderWidth;
+  const focusWidth = theme.layout?.focusWidth;
   const scale = theme.layout?.uiScale;
   const shownScale = scale ?? parent.layout.uiScale;
+  const shownRadius = radius ?? parent.layout.radius;
+  const shownFocus = focusWidth ?? parent.layout.focusWidth;
   const from = `From ${parent.name}.`;
 
   return (
@@ -311,7 +355,38 @@ export function LayoutSection({ theme, edit, parent }: EditorSectionProps) {
       </SettingsRow>
       <SettingsRow
         label="Corners"
-        hint={corners === undefined ? from : "Radius of rows, buttons, fields and panels."}
+        hint={`${radius === undefined ? `${from} ` : ""}Radius of rows, buttons, fields and panels. 0% is square.`}
+        textLabel
+      >
+        {(ids) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <Stepper
+              aria-labelledby={ids.labelId}
+              aria-describedby={ids.hintId}
+              noun="corner radius"
+              value={shownRadius}
+              display={`${Math.round(shownRadius * 100)}%`}
+              min={THEME_RADIUS_MIN}
+              max={THEME_RADIUS_MAX}
+              step={RADIUS_STEP}
+              onChange={(value) =>
+                edit((current) =>
+                  withLayout(current, "radius", stepped(value, THEME_RADIUS_MIN, THEME_RADIUS_MAX)),
+                )
+              }
+            />
+            {radius !== undefined && (
+              <ResetButton
+                label="Reset corners"
+                onClick={() => edit((current) => withLayout(current, "radius", undefined))}
+              />
+            )}
+          </div>
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label="Border width"
+        hint={`${borderWidth === undefined ? `${from} ` : ""}Width of every line and border.`}
         textLabel
       >
         {(ids) => (
@@ -320,14 +395,49 @@ export function LayoutSection({ theme, edit, parent }: EditorSectionProps) {
               name={ids.controlId}
               aria-labelledby={ids.labelId}
               aria-describedby={ids.hintId}
-              value={corners ?? parent.layout.corners}
-              onChange={(value) => edit((current) => withLayout(current, "corners", value))}
-              options={CORNERS}
+              value={borderWidth ?? parent.layout.borderWidth}
+              onChange={(value) => edit((current) => withLayout(current, "borderWidth", value))}
+              options={BORDER_WIDTHS}
             />
-            {corners !== undefined && (
+            {borderWidth !== undefined && (
               <ResetButton
-                label="Reset corners"
-                onClick={() => edit((current) => withLayout(current, "corners", undefined))}
+                label="Reset border width"
+                onClick={() => edit((current) => withLayout(current, "borderWidth", undefined))}
+              />
+            )}
+          </div>
+        )}
+      </SettingsRow>
+      <SettingsRow
+        label="Focus width"
+        hint={`${focusWidth === undefined ? `${from} ` : ""}Width of the keyboard focus outline.`}
+        textLabel
+      >
+        {(ids) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <Stepper
+              aria-labelledby={ids.labelId}
+              aria-describedby={ids.hintId}
+              noun="focus width"
+              value={shownFocus}
+              display={`${shownFocus}px`}
+              min={THEME_FOCUS_WIDTH_MIN}
+              max={THEME_FOCUS_WIDTH_MAX}
+              step={1}
+              onChange={(value) =>
+                edit((current) =>
+                  withLayout(
+                    current,
+                    "focusWidth",
+                    Math.round(stepped(value, THEME_FOCUS_WIDTH_MIN, THEME_FOCUS_WIDTH_MAX)),
+                  ),
+                )
+              }
+            />
+            {focusWidth !== undefined && (
+              <ResetButton
+                label="Reset focus width"
+                onClick={() => edit((current) => withLayout(current, "focusWidth", undefined))}
               />
             )}
           </div>
@@ -354,10 +464,7 @@ export function LayoutSection({ theme, edit, parent }: EditorSectionProps) {
                   withLayout(
                     current,
                     "uiScale",
-                    Math.min(
-                      THEME_UI_SCALE_MAX,
-                      Math.max(THEME_UI_SCALE_MIN, Math.round(value * 100) / 100),
-                    ),
+                    stepped(value, THEME_UI_SCALE_MIN, THEME_UI_SCALE_MAX),
                   ),
                 )
               }

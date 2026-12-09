@@ -5,26 +5,36 @@
       "name": "Deep Sea",
       "scheme": "dark",
       "extends": "tmuxdeDark",
+      "pair": "paper",
+      "palette": {
+        "bg": "#0b1220",
+        "fg": "#d6deeb",
+        "accent": "#5ec8ff",
+        "panel": "oklch(0.25 0.03 250)",
+        "red2": "rgb(255 107 107)"
+      },
       "seeds": {
-        "background": "#0b1220",
-        "foreground": "#d6deeb",
-        "accent": "#5ec8ff"
+        "background": "$bg",
+        "foreground": "$fg",
+        "accent": "$accent/90"
       },
       "colors": {
-        "surface.panel": "#111a2b",
+        "surface.panel": "$panel",
         "syntax.keyword": "#c792ea",
-        "graph.lane1": "#5ec8ff",
+        "graph.lane1": "$accent/100",
         "brand": "oklch(0.82 0.19 135 / 0.9)",
-        "future.token.name2": "rgb(10 20 30 / 50%)"
+        "future.token.name2": "rgb(10 20 30 / 50%)",
+        "brand.subtle": "$accent/0",
+        "text.faint": "$fg/05"
       },
       "terminal": {
-        "background": "#0b1220",
+        "background": "$bg",
         "foreground": "#d6deeb",
-        "red": "#ff6b6b"
+        "red": "$red2"
       },
       "monaco": {
         "colors": {
-          "editor.lineHighlightBackground": "#14203a",
+          "editor.lineHighlightBackground": "$panel/50",
           "editorBracketHighlight.foreground1": "#ffd700",
           "diffEditor.insertedTextBackground": "#9ccc2c33",
           "minimap-slider.background": "#ffffff10"
@@ -37,7 +47,7 @@
           },
           {
             "token": "",
-            "foreground": "#d6deeb"
+            "foreground": "$fg"
           },
           {
             "token": "keyword.control",
@@ -55,17 +65,64 @@
         ]
       },
       "fonts": {
-        "chrome": "\"Cascadia Code\", monospace",
-        "sans": "\"IBM Plex Sans\", sans-serif",
-        "code": "\"Cascadia Code\", monospace",
-        "terminal": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\", x",
-        "codeWeight": 500,
-        "terminalWeight": 500
+        "chrome": {
+          "family": "\"Cascadia Code\", monospace",
+          "weight": 500,
+          "letterSpacing": 0,
+          "ligatures": false,
+          "features": [
+            "ss01",
+            "cv02=3"
+          ]
+        },
+        "sans": {
+          "family": "\"IBM Plex Sans\", sans-serif",
+          "weight": 400,
+          "letterSpacing": -0.05,
+          "ligatures": true,
+          "features": []
+        },
+        "code": {
+          "family": "\"Cascadia Code\", monospace",
+          "weight": 500,
+          "size": 13.5,
+          "lineHeight": 1.6,
+          "letterSpacing": 0.2,
+          "ligatures": true,
+          "features": [
+            "ss01",
+            "ss02",
+            "ss03",
+            "ss04",
+            "ss05",
+            "ss06",
+            "ss07",
+            "ss08",
+            "ss09",
+            "ss10",
+            "zero",
+            "onum",
+            "cv01=0",
+            "cv02=3",
+            "cv11=99",
+            "liga=1"
+          ]
+        },
+        "terminal": {
+          "family": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\", x",
+          "weight": 500,
+          "boldWeight": 800,
+          "size": 28,
+          "lineHeight": 1,
+          "letterSpacing": 0
+        }
       },
       "layout": {
         "density": "default",
-        "corners": "round",
-        "uiScale": 1
+        "uiScale": 1,
+        "radius": 1.6,
+        "borderWidth": 2,
+        "focusWidth": 4
       },
       "shadows": {
         "float": [
@@ -74,7 +131,7 @@
             "y": 24,
             "blur": 60,
             "spread": -24,
-            "color": "#00000080"
+            "color": "$bg/40"
           }
         ],
         "ambient": [
@@ -113,6 +170,7 @@
       "id": "paper",
       "name": "Paper (light)",
       "scheme": "light",
+      "pair": "deepSea",
       "terminal": {
         "foreground": "#000000",
         "background": "#0a0b0c",
@@ -138,13 +196,22 @@
         "brightWhite": "#d2e7fc"
       },
       "fonts": {
-        "codeWeight": 400,
-        "terminalWeight": 700
+        "code": {
+          "weight": 100
+        },
+        "terminal": {
+          "weight": 900,
+          "size": 9,
+          "lineHeight": 2,
+          "letterSpacing": -0.05
+        }
       },
       "layout": {
         "density": "compact",
-        "corners": "square",
-        "uiScale": 0.85
+        "uiScale": 0.85,
+        "radius": 0,
+        "borderWidth": 1,
+        "focusWidth": 1
       }
     },
     {
@@ -152,18 +219,59 @@
       "name": "🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊",
       "scheme": "dark",
       "extends": "deepSea",
+      "pair": "deepSea",
+      "palette": {
+        "c0": "#0000ff",
+        "c1": "#0703fa",
+        "c2": "#0e06f5",
+        "c3": "#1509f0",
+        "c4": "#1c0ceb",
+        "c5": "#230fe6",
+        "c6": "#2a12e1",
+        "c7": "#3115dc",
+        "c8": "#3818d7",
+        "c9": "#3f1bd2",
+        "c10": "#461ecd",
+        "c11": "#4d21c8",
+        "c12": "#5424c3",
+        "c13": "#5b27be",
+        "c14": "#622ab9",
+        "c15": "#692db4",
+        "c16": "#7030af",
+        "c17": "#7733aa",
+        "c18": "#7e36a5",
+        "c19": "#8539a0",
+        "c20": "#8c3c9b",
+        "c21": "#933f96",
+        "c22": "#9a4291",
+        "c23": "#a1458c",
+        "c24": "#a84887",
+        "c25": "#af4b82",
+        "c26": "#b64e7d",
+        "c27": "#bd5178",
+        "c28": "#c45473",
+        "c29": "#cb576e",
+        "c30": "#d25a69",
+        "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "$notAColorButTextIsFine"
+      },
       "seeds": {
         "accent": "hsl(200 90% 60%)"
       },
       "colors": {},
       "monaco": {},
       "fonts": {
-        "codeWeight": 600
+        "chrome": {},
+        "code": {
+          "weight": 600
+        },
+        "terminal": {
+          "boldWeight": 100
+        }
       },
       "layout": {
         "density": "comfortable",
-        "corners": "default",
-        "uiScale": 1.3
+        "uiScale": 1.3,
+        "radius": 2
       },
       "shadows": {
         "float": []

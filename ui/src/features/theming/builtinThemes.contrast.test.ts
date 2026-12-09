@@ -91,7 +91,13 @@ describe("High Contrast Dark", () => {
   });
 
   it("keeps square corners and comfortable rows", () => {
-    expect(compiled.layout).toEqual({ density: "comfortable", corners: "square", uiScale: 1 });
+    expect(compiled.layout).toEqual({
+      density: "comfortable",
+      uiScale: 1,
+      radius: 0,
+      borderWidth: 1,
+      focusWidth: 2,
+    });
   });
 
   it("gives the terminal colors that read on black, and black that reads on them", () => {

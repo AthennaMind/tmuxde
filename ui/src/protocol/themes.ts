@@ -32,6 +32,10 @@ export const THEME_STRING_MAX_BYTES = 128;
 export const THEME_FONT_MAX_BYTES = 256;
 /** Longest `updatedAt`, in characters. */
 export const THEME_UPDATED_AT_MAX_LENGTH = 40;
+/** Most entries in `palette` of one theme. */
+export const THEME_PALETTE_MAX = 32;
+/** Most OpenType features of one font surface. */
+export const THEME_FONT_FEATURES_MAX = 16;
 
 /** A theme id. Also used by `extends` and by device theme choices. */
 export const THEME_ID_PATTERN = /^[a-z][a-zA-Z0-9]{0,47}$/;
@@ -44,6 +48,13 @@ export const THEME_MONACO_TOKEN_PATTERN = /^[a-zA-Z0-9.-]{0,64}$/;
 /** Font style words joined by one space, or empty. */
 export const THEME_FONT_STYLE_PATTERN =
   /^((italic|bold|underline|strikethrough)( (italic|bold|underline|strikethrough))*)?$/;
+/** A palette key, such as `bg` or `accent2`. A color refers to it as `$bg`. */
+export const THEME_PALETTE_KEY_PATTERN = /^[a-z][a-zA-Z0-9]{0,31}$/;
+/**
+ * An OpenType feature of a font surface: a four character tag with an
+ * optional value from 0 to 99, such as `ss01`, `zero` or `cv02=3`.
+ */
+export const THEME_FONT_FEATURE_PATTERN = /^[a-z0-9]{4}(=(0|[1-9][0-9]?))?$/;
 /** A device key: 16 lower case hex characters. */
 export const THEME_DEVICE_KEY_PATTERN = /^[a-f0-9]{16}$/;
 /** A terminal palette name or a user theme id. */
@@ -77,7 +88,10 @@ function themeText(schema: z.ZodString = z.string(), maxBytes = THEME_STRING_MAX
     .refine(isSafeThemeText, { message: "May not contain ; { } < > \\ or url(" });
 }
 
-/** A color string. Its grammar is checked on apply, not here. */
+/**
+ * A color string, or a palette reference such as `$bg` or `$bg/40`. Its
+ * grammar is checked on apply, not here.
+ */
 export const ThemeColor = themeText();
 
 export const ThemeId = themeText(z.string().regex(THEME_ID_PATTERN));
@@ -128,6 +142,19 @@ export const ThemeColors = strictRecord(
     }),
 );
 export type ThemeColors = z.infer<typeof ThemeColors>;
+
+/**
+ * Named colors of a theme. Every other color value can refer to an entry
+ * as `$key`, or `$key/NN` for NN percent alpha.
+ */
+export const ThemePalette = strictRecord(
+  z
+    .record(z.string().regex(THEME_PALETTE_KEY_PATTERN), ThemeColor)
+    .refine((palette) => Object.keys(palette).length <= THEME_PALETTE_MAX, {
+      message: `At most ${THEME_PALETTE_MAX} palette colors`,
+    }),
+);
+export type ThemePalette = z.infer<typeof ThemePalette>;
 
 /** Keys of a theme's `terminal` block, the fields of a terminal palette. */
 export const THEME_TERMINAL_KEYS = [
@@ -202,37 +229,92 @@ export const ThemeMonaco = z.strictObject({
 });
 export type ThemeMonaco = z.infer<typeof ThemeMonaco>;
 
-export const ThemeFontWeight = z.union([
-  z.literal(400),
-  z.literal(500),
-  z.literal(600),
-  z.literal(700),
-]);
-export type ThemeFontWeight = z.infer<typeof ThemeFontWeight>;
+/** Font weights a theme can set, 100 to 900 in steps of 100. */
+export const THEME_FONT_WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
+export const ThemeFontWeight = z.literal(THEME_FONT_WEIGHTS);
+export type ThemeFontWeight = (typeof THEME_FONT_WEIGHTS)[number];
 
+/** Code and terminal font size in px. */
+export const THEME_FONT_SIZE_MIN = 9;
+export const THEME_FONT_SIZE_MAX = 28;
+/** Line height as a multiple of the font size. */
+export const THEME_LINE_HEIGHT_MIN = 1;
+export const THEME_LINE_HEIGHT_MAX = 2;
+/** Letter spacing in em. */
+export const THEME_LETTER_SPACING_MIN = -0.05;
+export const THEME_LETTER_SPACING_MAX = 0.2;
+
+const FontSize = z.number().min(THEME_FONT_SIZE_MIN).max(THEME_FONT_SIZE_MAX);
+const LineHeight = z.number().min(THEME_LINE_HEIGHT_MIN).max(THEME_LINE_HEIGHT_MAX);
+const LetterSpacing = z.number().min(THEME_LETTER_SPACING_MIN).max(THEME_LETTER_SPACING_MAX);
+
+/** One OpenType feature, such as `ss01` or `cv02=3`. */
+export const ThemeFontFeature = themeText(z.string().regex(THEME_FONT_FEATURE_PATTERN));
+const FontFeatures = z.array(ThemeFontFeature).max(THEME_FONT_FEATURES_MAX);
+
+/** The interface font (`chrome`) and the reading font (`sans`). */
+export const ThemeTextFont = z.strictObject({
+  family: FontFamily.optional(),
+  weight: ThemeFontWeight.optional(),
+  letterSpacing: LetterSpacing.optional(),
+  ligatures: z.boolean().optional(),
+  features: FontFeatures.optional(),
+});
+export type ThemeTextFont = z.infer<typeof ThemeTextFont>;
+
+/** The font of files, diffs and the editor. */
+export const ThemeCodeFont = z.strictObject({
+  family: FontFamily.optional(),
+  weight: ThemeFontWeight.optional(),
+  size: FontSize.optional(),
+  lineHeight: LineHeight.optional(),
+  letterSpacing: LetterSpacing.optional(),
+  ligatures: z.boolean().optional(),
+  features: FontFeatures.optional(),
+});
+export type ThemeCodeFont = z.infer<typeof ThemeCodeFont>;
+
+/** The terminal font. */
+export const ThemeTerminalFont = z.strictObject({
+  family: FontFamily.optional(),
+  weight: ThemeFontWeight.optional(),
+  boldWeight: ThemeFontWeight.optional(),
+  size: FontSize.optional(),
+  lineHeight: LineHeight.optional(),
+  letterSpacing: LetterSpacing.optional(),
+});
+export type ThemeTerminalFont = z.infer<typeof ThemeTerminalFont>;
+
+/** Fonts per surface. */
 export const ThemeFonts = z.strictObject({
-  chrome: FontFamily.optional(),
-  sans: FontFamily.optional(),
-  code: FontFamily.optional(),
-  terminal: FontFamily.optional(),
-  codeWeight: ThemeFontWeight.optional(),
-  terminalWeight: ThemeFontWeight.optional(),
+  chrome: ThemeTextFont.optional(),
+  sans: ThemeTextFont.optional(),
+  code: ThemeCodeFont.optional(),
+  terminal: ThemeTerminalFont.optional(),
 });
 export type ThemeFonts = z.infer<typeof ThemeFonts>;
+export type ThemeFontSurface = keyof ThemeFonts;
 
 export const ThemeDensity = z.enum(["compact", "default", "comfortable"]);
 export type ThemeDensity = z.infer<typeof ThemeDensity>;
 
-export const ThemeCorners = z.enum(["square", "default", "round"]);
-export type ThemeCorners = z.infer<typeof ThemeCorners>;
-
 export const THEME_UI_SCALE_MIN = 0.85;
 export const THEME_UI_SCALE_MAX = 1.3;
+/** Multiplier of the radius ramp. 0 is square, 1 today's corners. */
+export const THEME_RADIUS_MIN = 0;
+export const THEME_RADIUS_MAX = 2;
+/** Border widths in px. */
+export const THEME_BORDER_WIDTHS = [1, 2] as const;
+/** Focus outline width in whole px. */
+export const THEME_FOCUS_WIDTH_MIN = 1;
+export const THEME_FOCUS_WIDTH_MAX = 4;
 
 export const ThemeLayout = z.strictObject({
   density: ThemeDensity.optional(),
-  corners: ThemeCorners.optional(),
   uiScale: z.number().min(THEME_UI_SCALE_MIN).max(THEME_UI_SCALE_MAX).optional(),
+  radius: z.number().min(THEME_RADIUS_MIN).max(THEME_RADIUS_MAX).optional(),
+  borderWidth: z.literal(THEME_BORDER_WIDTHS).optional(),
+  focusWidth: z.number().int().min(THEME_FOCUS_WIDTH_MIN).max(THEME_FOCUS_WIDTH_MAX).optional(),
 });
 export type ThemeLayout = z.infer<typeof ThemeLayout>;
 
@@ -259,6 +341,9 @@ export const ThemeEntry = z.strictObject({
   name: ThemeName,
   scheme: ThemeScheme,
   extends: ThemeId.optional(),
+  /** Id of the theme of the other scheme that goes with this one. */
+  pair: ThemeId.optional(),
+  palette: ThemePalette.optional(),
   seeds: ThemeSeeds.optional(),
   colors: ThemeColors.optional(),
   terminal: ThemeTerminal.optional(),

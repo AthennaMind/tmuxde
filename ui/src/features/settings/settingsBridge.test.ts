@@ -238,14 +238,26 @@ const wide: ThemeEntry = {
   id: "wide",
   name: "Wide",
   scheme: "dark",
-  fonts: { terminal: '"Fira Code", monospace', terminalWeight: 500, codeWeight: 400 },
+  fonts: {
+    terminal: { family: '"Fira Code", monospace', weight: 500 },
+    code: { weight: 400 },
+  },
 };
 
 const paper: ThemeEntry = {
   id: "paper",
   name: "Paper",
   scheme: "light",
-  fonts: { codeWeight: 700 },
+  fonts: { code: { weight: 700 } },
+};
+
+const roomy: ThemeEntry = {
+  id: "roomy",
+  name: "Roomy",
+  scheme: "dark",
+  fonts: {
+    terminal: { size: 16, weight: 300, boldWeight: 800, lineHeight: 1.4, letterSpacing: 0.05 },
+  },
 };
 
 /** Compile and apply themes, as the theming sync does at boot. */
@@ -305,9 +317,9 @@ describe("settings bridge, theme fonts", () => {
     const document = { "appearance.darkTheme": "wide" };
     applySettings(resolveSettings(document), explicitSettingKeys(document));
     const fonts = useThemingStore.getState().compiled.dark.fonts;
-    expect(fonts.terminal).toBeTruthy();
+    expect(fonts.terminal.family).toBeTruthy();
     expect(useTerminalStore.getState()).toMatchObject({
-      fontFamily: fonts.terminal,
+      fontFamily: fonts.terminal.family,
       terminalWeight: 500,
       codeWeight: 400,
     });
@@ -402,6 +414,7 @@ describe("settings bridge, theme fonts", () => {
     applySettings(resolveSettings(document), explicitSettingKeys(document));
     expect(getThemeFontSources()).toEqual({
       "terminal.fontFamily": "theme",
+      "terminal.fontSize": "theme",
       "terminal.fontWeight": "custom",
       "editor.fontWeight": "theme",
     });
@@ -418,6 +431,49 @@ describe("settings bridge, theme fonts", () => {
     expect(getThemeFontSources()["terminal.fontWeight"]).toBe("theme");
     expect(listener).toHaveBeenCalledTimes(3);
     stop();
+  });
+
+  it("applies the theme's terminal size, bold weight, line height and spacing", () => {
+    withThemes(roomy);
+    const document = { "appearance.darkTheme": "roomy" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    expect(useTerminalStore.getState()).toMatchObject({
+      fontSize: 16,
+      terminalWeight: 300,
+      terminalBoldWeight: 800,
+      terminalLineHeight: 1.4,
+      terminalLetterSpacing: 0.05,
+    });
+    setThemeSelection({ darkTheme: "tmuxdeDark" });
+    expect(useTerminalStore.getState()).toMatchObject({
+      terminalWeight: 600,
+      terminalBoldWeight: 700,
+      terminalLineHeight: 1.15,
+      terminalLetterSpacing: 0,
+    });
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("lets a terminal size set on this device win, and drops it on request", () => {
+    withThemes(roomy);
+    const device = { "appearance.darkTheme": "roomy", "terminal.fontSize": 13 };
+    applySettings(resolveSettings({}, device), explicitSettingKeys({}, device));
+    expect(useTerminalStore.getState().fontSize).toBe(13);
+    expect(getThemeFontSources()["terminal.fontSize"]).toBe("custom");
+    followThemeFont("terminal.fontSize");
+    expect(useTerminalStore.getState().fontSize).toBe(16);
+    expect(getThemeFontSources()["terminal.fontSize"]).toBe("theme");
+  });
+
+  it("makes a size picked here custom", () => {
+    withThemes(roomy);
+    const document = { "appearance.darkTheme": "roomy" };
+    applySettings(resolveSettings(document), explicitSettingKeys(document));
+    useTerminalStore.getState().setFontSize(12);
+    expect(readDeviceSettings()).toEqual({ "terminal.fontSize": 12 });
+    expect(getThemeFontSources()["terminal.fontSize"]).toBe("custom");
+    setThemeSelection({ darkTheme: "tmuxdeDark" });
+    expect(useTerminalStore.getState().fontSize).toBe(12);
   });
 
   it("applies theme fonts from a document the store delivers", () => {

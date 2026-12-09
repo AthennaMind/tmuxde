@@ -21,12 +21,24 @@ const (
 	maxMonacoRules    = 200
 	maxShadowLayers   = 4
 	maxDevices        = 32
+	maxPalette        = 32
+	maxFontFeatures   = 16
 	maxThemeName      = 64  // UTF-16 code units, as JavaScript counts
 	maxThemeString    = 128 // UTF-8 bytes
 	maxThemeFont      = 256 // UTF-8 bytes
 	maxUpdatedAt      = 40
 	minUIScale        = 0.85
 	maxUIScale        = 1.3
+	minFontSize       = 9
+	maxFontSize       = 28
+	minLineHeight     = 1
+	maxLineHeight     = 2
+	minLetterSpacing  = -0.05
+	maxLetterSpacing  = 0.2
+	minRadius         = 0
+	maxRadius         = 2
+	minFocusWidth     = 1
+	maxFocusWidth     = 4
 	maxShadowOffset   = 64
 	maxShadowBlur     = 128
 	unsafeTextMessage = `may not contain ; { } < > \ or url(`
@@ -40,6 +52,8 @@ var (
 	monacoColorKeyPattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]*([.-][a-zA-Z0-9]+)*$`)
 	monacoTokenPattern    = regexp.MustCompile(`^[a-zA-Z0-9.-]{0,64}$`)
 	fontStylePattern      = regexp.MustCompile(`^((italic|bold|underline|strikethrough)( (italic|bold|underline|strikethrough))*)?$`)
+	paletteKeyPattern     = regexp.MustCompile(`^[a-z][a-zA-Z0-9]{0,31}$`)
+	fontFeaturePattern    = regexp.MustCompile(`^[a-z0-9]{4}(=(0|[1-9][0-9]?))?$`)
 	deviceKeyPattern      = regexp.MustCompile(`^[a-f0-9]{16}$`)
 	terminalThemePattern  = regexp.MustCompile(`^[a-zA-Z0-9]{1,64}$`)
 	updatedAtPattern      = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
@@ -52,24 +66,32 @@ var unsafeThemeText = regexp.MustCompile(`[;{}<>\\]|[uU][rR][lL]\(`)
 
 // Fields of each object in the themes document. Every object is strict.
 var (
-	themesFields   = []string{"themes", "devices"}
-	themeFields    = []string{"id", "name", "scheme", "extends", "seeds", "colors", "terminal", "monaco", "fonts", "layout", "shadows"}
+	themesFields = []string{"themes", "devices"}
+	themeFields  = []string{
+		"id", "name", "scheme", "extends", "pair", "palette", "seeds", "colors",
+		"terminal", "monaco", "fonts", "layout", "shadows",
+	}
 	seedFields     = []string{"background", "foreground", "accent"}
 	monacoFields   = []string{"colors", "rules"}
 	ruleFields     = []string{"token", "foreground", "background", "fontStyle"}
-	fontFields     = []string{"chrome", "sans", "code", "terminal", "codeWeight", "terminalWeight"}
-	layoutFields   = []string{"density", "corners", "uiScale"}
+	fontFields     = []string{"chrome", "sans", "code", "terminal"}
+	layoutFields   = []string{"density", "uiScale", "radius", "borderWidth", "focusWidth"}
 	shadowFields   = []string{"ambient", "float"}
 	layerFields    = []string{"x", "y", "blur", "spread", "color"}
 	deviceFields   = []string{"name", "mode", "darkTheme", "lightTheme", "terminalTheme", "updatedAt"}
-	fontFamilies   = []string{"chrome", "sans", "code", "terminal"}
-	fontWeights    = []float64{400, 500, 600, 700}
 	terminalFields = []string{
 		"foreground", "background", "cursor", "cursorAccent",
 		"selectionBackground", "selectionForeground",
 		"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 		"brightBlack", "brightRed", "brightGreen", "brightYellow",
 		"brightBlue", "brightMagenta", "brightCyan", "brightWhite",
+	}
+	// Fields of each font surface.
+	surfaceFields = map[string][]string{
+		"chrome":   {"family", "weight", "letterSpacing", "ligatures", "features"},
+		"sans":     {"family", "weight", "letterSpacing", "ligatures", "features"},
+		"code":     {"family", "weight", "size", "lineHeight", "letterSpacing", "ligatures", "features"},
+		"terminal": {"family", "weight", "boldWeight", "size", "lineHeight", "letterSpacing"},
 	}
 )
 
@@ -146,6 +168,13 @@ func validateTheme(path string, raw json.RawMessage) (string, error) {
 		{"extends", func(p string, r json.RawMessage) error {
 			_, err := patternText(p, r, themeIDPattern)
 			return err
+		}},
+		{"pair", func(p string, r json.RawMessage) error {
+			_, err := patternText(p, r, themeIDPattern)
+			return err
+		}},
+		{"palette", func(p string, r json.RawMessage) error {
+			return colorMap(p, r, paletteKeyPattern, maxPalette)
 		}},
 		{"seeds", func(p string, r json.RawMessage) error { return colorObject(p, r, seedFields) }},
 		{"colors", func(p string, r json.RawMessage) error {
@@ -227,24 +256,77 @@ func validateFonts(path string, raw json.RawMessage) error {
 	if err := onlyFields(path, fonts, fontFields); err != nil {
 		return err
 	}
-	for _, field := range fontFamilies {
-		if raw, ok := fonts[field]; ok {
-			if _, err := themeText(path+"."+field, raw, maxThemeFont); err != nil {
+	for _, surface := range fontFields {
+		if raw, ok := fonts[surface]; ok {
+			if err := validateFontSurface(path+"."+surface, raw, surfaceFields[surface]); err != nil {
 				return err
 			}
 		}
 	}
-	for _, field := range []string{"codeWeight", "terminalWeight"} {
-		raw, ok := fonts[field]
-		if !ok {
-			continue
+	return nil
+}
+
+// validateFontSurface checks the font of one surface. fields lists what the
+// surface takes; each is optional.
+func validateFontSurface(path string, raw json.RawMessage, fields []string) error {
+	font, err := object(path, raw)
+	if err != nil {
+		return err
+	}
+	if err := onlyFields(path, font, fields); err != nil {
+		return err
+	}
+	for _, field := range slices.Sorted(maps.Keys(font)) {
+		p, raw := path+"."+field, font[field]
+		var err error
+		switch field {
+		case "family":
+			_, err = themeText(p, raw, maxThemeFont)
+		case "weight", "boldWeight":
+			err = fontWeight(p, raw)
+		case "size":
+			err = numberBetween(p, raw, minFontSize, maxFontSize)
+		case "lineHeight":
+			err = numberBetween(p, raw, minLineHeight, maxLineHeight)
+		case "letterSpacing":
+			err = numberBetween(p, raw, minLetterSpacing, maxLetterSpacing)
+		case "ligatures":
+			err = boolean(p, raw)
+		case "features":
+			err = fontFeatures(p, raw)
 		}
-		weight, err := number(path+"."+field, raw)
 		if err != nil {
 			return err
 		}
-		if !slices.Contains(fontWeights, weight) {
-			return invalid(path+"."+field, "must be 400, 500, 600 or 700")
+	}
+	return nil
+}
+
+// fontWeight wants 100 to 900 in steps of 100.
+func fontWeight(path string, raw json.RawMessage) error {
+	weight, err := number(path, raw)
+	if err != nil {
+		return err
+	}
+	if weight != math.Trunc(weight) || weight < 100 || weight > 900 || math.Mod(weight, 100) != 0 {
+		return invalid(path, "must be 100 to 900 in steps of 100")
+	}
+	return nil
+}
+
+// fontFeatures wants at most maxFontFeatures OpenType tags such as ss01 or
+// cv02=3.
+func fontFeatures(path string, raw json.RawMessage) error {
+	items, err := array(path, raw)
+	if err != nil {
+		return err
+	}
+	if len(items) > maxFontFeatures {
+		return invalid(path, fmt.Sprintf("must have at most %d features", maxFontFeatures))
+	}
+	for i, item := range items {
+		if _, err := patternText(fmt.Sprintf("%s[%d]", path, i), item, fontFeaturePattern); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -263,18 +345,28 @@ func validateLayout(path string, raw json.RawMessage) error {
 			return err
 		}
 	}
-	if raw, ok := layout["corners"]; ok {
-		if err := enumText(path+".corners", raw, "square", "default", "round"); err != nil {
+	if raw, ok := layout["uiScale"]; ok {
+		if err := numberBetween(path+".uiScale", raw, minUIScale, maxUIScale); err != nil {
 			return err
 		}
 	}
-	if raw, ok := layout["uiScale"]; ok {
-		scale, err := number(path+".uiScale", raw)
+	if raw, ok := layout["radius"]; ok {
+		if err := numberBetween(path+".radius", raw, minRadius, maxRadius); err != nil {
+			return err
+		}
+	}
+	if raw, ok := layout["borderWidth"]; ok {
+		width, err := number(path+".borderWidth", raw)
 		if err != nil {
 			return err
 		}
-		if scale < minUIScale || scale > maxUIScale {
-			return invalid(path+".uiScale", fmt.Sprintf("must be %v to %v", minUIScale, maxUIScale))
+		if width != 1 && width != 2 {
+			return invalid(path+".borderWidth", "must be 1 or 2")
+		}
+	}
+	if raw, ok := layout["focusWidth"]; ok {
+		if err := integerBetween(path+".focusWidth", raw, minFocusWidth, maxFocusWidth); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -525,6 +617,27 @@ func number(path string, raw json.RawMessage) (float64, error) {
 		return 0, invalid(path, "must be a number")
 	}
 	return f, nil
+}
+
+// numberBetween wants a number from lo to hi.
+func numberBetween(path string, raw json.RawMessage, lo, hi float64) error {
+	f, err := number(path, raw)
+	if err != nil {
+		return err
+	}
+	if f < lo || f > hi {
+		return invalid(path, fmt.Sprintf("must be %v to %v", lo, hi))
+	}
+	return nil
+}
+
+// boolean wants true or false.
+func boolean(path string, raw json.RawMessage) error {
+	switch string(trimmed(raw)) {
+	case "true", "false":
+		return nil
+	}
+	return invalid(path, "must be true or false")
 }
 
 // integerBetween wants a whole number from lo to hi.

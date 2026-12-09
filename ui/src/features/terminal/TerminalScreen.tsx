@@ -21,6 +21,7 @@ export function TerminalScreen({
   const terminal = useRef<Terminal | null>(null);
   const font = useTerminalStore((s) => s.fontFamily);
   const weight = useTerminalStore((s) => s.terminalWeight);
+  const boldWeight = useTerminalStore((s) => s.terminalBoldWeight);
   const theme = useTerminalPalette();
   // The palette the terminal draws with now, so an unchanged one is not set again.
   const applied = useRef<TerminalTheme | null>(null);
@@ -41,7 +42,8 @@ export function TerminalScreen({
       fontFamily: terminalFontFamily(font),
       fontSize: 14,
       fontWeight: weight,
-      fontWeightBold: 700,
+      fontWeightBold: boldWeight,
+      // Previews fit the frame. Line height and spacing stay tight here.
       lineHeight: 1,
       cursorBlink: false,
       theme: initialTheme(),
@@ -82,7 +84,7 @@ export function TerminalScreen({
       term.dispose();
       element.replaceChildren();
     };
-  }, [frame.cols, frame.rows, font, weight, readable]);
+  }, [frame.cols, frame.rows, font, weight, boldWeight, readable]);
 
   // A palette change repaints the cells in place. Overview cards keep their
   // terminals, which matters while a theme draft changes every frame. The

@@ -1,15 +1,26 @@
 import {
+  THEME_BORDER_WIDTHS,
+  THEME_FOCUS_WIDTH_MAX,
+  THEME_FOCUS_WIDTH_MIN,
+  THEME_FONT_FEATURES_MAX,
+  THEME_FONT_SIZE_MAX,
+  THEME_FONT_SIZE_MIN,
   THEME_FONT_STYLE_PATTERN,
   THEME_ID_PATTERN,
+  THEME_LETTER_SPACING_MAX,
+  THEME_LETTER_SPACING_MIN,
+  THEME_LINE_HEIGHT_MAX,
+  THEME_LINE_HEIGHT_MIN,
   THEME_MONACO_COLOR_KEY_PATTERN,
   THEME_MONACO_TOKEN_PATTERN,
+  THEME_PALETTE_KEY_PATTERN,
+  THEME_RADIUS_MAX,
+  THEME_RADIUS_MIN,
   THEME_TERMINAL_KEYS,
   THEME_UI_SCALE_MAX,
   THEME_UI_SCALE_MIN,
-  type ThemeCorners,
   type ThemeDensity,
   type ThemeEntry,
-  type ThemeFontWeight,
   type ThemeScheme,
   type ThemeTerminalKey,
 } from "@/protocol";
@@ -18,13 +29,31 @@ import {
   terminalThemes,
   type TerminalTheme,
 } from "@/features/terminal/terminalThemes";
+import { DEFAULT_TERMINAL_FONT } from "@/features/terminal/terminalFont";
 import { formatOklch, parseColor, toHex, type Oklch } from "@/shared/color";
 import { DEFAULT_THEME_META, type ThemeMeta } from "@/theme/themeTokens";
 import { BASE_TOKENS, type BaseTokens } from "./baseTokens";
 import { BUILTIN_THEMES, DEFAULT_THEME_IDS, isTmuxdeThemeId } from "./builtinThemes";
 import { deriveSeeds, type Seeds } from "./deriveSeeds";
 import { parseFontFamily } from "./fontFamily";
+import { isColorReference, resolveThemeColor, type ResolvedThemeColor } from "./palette";
 import { THEME_TOKENS, tokenByKey } from "./tokenRegistry";
+import {
+  FONT_SURFACES,
+  FONT_SURFACE_FIELDS,
+  emptyFonts,
+  fontCssVars,
+  fontVars,
+  isFontWeight,
+  normalizeFontFeatures,
+  parseFontFeature,
+  roundTo,
+  type CompiledFont,
+  type CompiledFonts,
+  type FontFeature,
+  type FontField,
+  type FontSurface,
+} from "./typography";
 
 /**
  * Compile themes into CSS variables, terminal palettes and a Monaco block.
@@ -33,6 +62,12 @@ import { THEME_TOKENS, tokenByKey } from "./tokenRegistry";
  * parsed and written back in our own form, and a bad value becomes an issue
  * while its token keeps the inherited value. A broken theme never breaks the
  * app.
+ *
+ * Palette references resolve first. The palette merges over the `extends`
+ * chain, the child's keys winning, and every `$key` or `$key/NN` in seeds,
+ * colors, terminal, Monaco and shadows reads from it. An unknown key or a
+ * palette value that does not parse is an issue, and the value keeps what
+ * it inherits.
  *
  * Resolution, most specific first: the theme's own `colors`, then its
  * `seeds` derivation, then its `extends` parent the same way, then
@@ -63,20 +98,15 @@ export interface ThemeIssue {
   path?: string;
 }
 
-export interface CompiledFonts {
-  /** CSS font family lists in our own quoted form. Unset means the default. */
-  chrome?: string;
-  sans?: string;
-  code?: string;
-  terminal?: string;
-  codeWeight?: ThemeFontWeight;
-  terminalWeight?: ThemeFontWeight;
-}
-
 export interface CompiledLayout {
   density: ThemeDensity;
-  corners: ThemeCorners;
   uiScale: number;
+  /** Multiplier of the radius ramp. 0 is square, 1 today's corners. */
+  radius: number;
+  /** Width of every border, in px. */
+  borderWidth: (typeof THEME_BORDER_WIDTHS)[number];
+  /** Width of the focus outline, in px. */
+  focusWidth: number;
 }
 
 export interface CompiledMonacoRule {
@@ -113,6 +143,10 @@ export interface CompiledScheme {
   colors: Record<string, Oklch>;
   /** Resolved colors by public key as `#rrggbb`, or `#rrggbbaa` when not opaque. */
   hex: Record<string, string>;
+  /** The palette merged over the chain, the child's keys first. Only values that parse. */
+  palette: Record<string, Oklch>;
+  /** Id of the paired theme of the other scheme, when both name each other. */
+  pair?: string;
   /** Terminal palette as hex: the theme's block over a palette derived from its tokens. */
   terminal: TerminalTheme;
   monaco: CompiledMonaco;
@@ -132,19 +166,32 @@ export interface CompiledThemes {
   issues: ThemeIssue[];
 }
 
-/** Variables the engine writes beyond the color tokens. `tokens.css` reads each with a fallback. */
+/**
+ * Variables the engine writes beyond the color tokens and the fonts, see
+ * `fontVars`. `tokens.css`, `globals.css` and the kit read each with
+ * today's value as the fallback.
+ */
 export const LAYOUT_VARS = {
   uiScale: "--ui-scale",
   row: "--ui-row",
   control: "--ui-control",
   bar: "--ui-bar",
-  radius: "--radius",
-  radiusControl: "--ui-radius-control",
-  radiusPanel: "--ui-radius-panel",
-  fontChrome: "--ui-font-chrome",
-  fontSans: "--ui-font-sans",
-  fontCode: "--ui-font-code",
+  radiusScale: "--ui-radius-scale",
+  borderWidth: "--ui-border-width",
+  focusWidth: "--ui-focus-width",
 } as const;
+
+/** Layout of a theme that sets none: today's look. */
+export const DEFAULT_LAYOUT: Readonly<CompiledLayout> = {
+  density: "default",
+  uiScale: 1,
+  radius: 1,
+  borderWidth: 1,
+  focusWidth: 2,
+};
+
+/** Radius presets of the editor. The old `corners` values map to these. */
+export const RADIUS_PRESETS = { square: 0, default: 1, round: 1.6 } as const;
 
 /** Row, control and bar heights. The touch target stays 2.75rem in every density. */
 export const DENSITY_SIZES: Readonly<
@@ -155,21 +202,12 @@ export const DENSITY_SIZES: Readonly<
   comfortable: { row: "2rem", control: "2.25rem", bar: "3rem" },
 };
 
-export const CORNER_RADII: Readonly<
-  Record<ThemeCorners, { radius: string; control: string; panel: string }>
-> = {
-  square: { radius: "0rem", control: "0rem", panel: "0rem" },
-  default: { radius: "0.625rem", control: "0.375rem", panel: "0.5rem" },
-  round: { radius: "0.875rem", control: "0.5rem", panel: "0.75rem" },
-};
-
 /** Today's font stacks. The code stack is also the chrome stack. */
 export const DEFAULT_FONT_STACKS = {
   code: '"Cascadia Code", "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace',
   sans: '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif',
+  terminal: DEFAULT_TERMINAL_FONT,
 } as const;
-
-const FONT_WEIGHTS = new Set<number>([400, 500, 600, 700]);
 
 /**
  * Inputs on a coarse pointer under a UI scale other than 1. iOS zooms into
@@ -375,7 +413,11 @@ function resolveChain(
   return chain;
 }
 
-function shadowCss(layers: unknown, report: (message: string) => void): string | null {
+function shadowCss(
+  layers: unknown,
+  readColor: (text: unknown) => ResolvedThemeColor,
+  report: (message: string) => void,
+): string | null {
   if (!Array.isArray(layers)) {
     report("Expected a list of shadow layers. It is ignored.");
     return null;
@@ -402,17 +444,166 @@ function shadowCss(layers: unknown, report: (message: string) => void): string |
       report("Shadow offsets and spread are whole numbers from -64 to 64, blur 0 to 128.");
       return null;
     }
-    const color = parseColor(layer.color);
-    if (!color) {
-      report(`Not a color: ${quote(layer.color)}. The shadow is ignored.`);
+    const color = readColor(layer.color);
+    if (!color.ok) {
+      report(`${color.reason}. The shadow is ignored.`);
       return null;
     }
     parts.push(
-      `${String(x)}px ${String(y)}px ${String(blur)}px ${String(spread)}px ${formatOklch(color)}`,
+      `${String(x)}px ${String(y)}px ${String(blur)}px ${String(spread)}px ${formatOklch(color.color)}`,
     );
   }
   return parts.length === 0 ? "none" : parts.join(", ");
 }
+
+/**
+ * The paired theme of `theme`: the theme its `pair` names, when that theme
+ * names it back and has the other scheme. Null otherwise.
+ */
+export function themePair(library: ThemeLibrary, theme: ThemeEntry): ThemeEntry | null {
+  if (typeof theme.pair !== "string") return null;
+  const other = library.get(theme.pair);
+  if (!other || other.id === theme.id || other.scheme === theme.scheme) return null;
+  return other.pair === theme.id ? other : null;
+}
+
+/** Warnings for a `pair` that does not count. */
+function pairIssues(library: ThemeLibrary, theme: ThemeEntry, issues: ThemeIssue[]): void {
+  if (theme.pair === undefined) return;
+  const at = (message: string) =>
+    issues.push({ severity: "warning", message, themeId: theme.id, path: "pair" });
+  const id: unknown = theme.pair;
+  const other = typeof id === "string" ? library.get(id) : undefined;
+  if (!other) {
+    at(`Pair ${quote(id)} is not a theme. The pair is ignored.`);
+  } else if (other.id === theme.id) {
+    at("A theme cannot pair with itself. The pair is ignored.");
+  } else if (other.scheme === theme.scheme) {
+    at(`${other.name} is a ${other.scheme} theme too. A pair joins a dark and a light theme.`);
+  } else if (other.pair !== theme.id) {
+    at(`${other.name} does not pair back with this theme. Set its pair to ${theme.id}.`);
+  }
+}
+
+type FontReport = (path: string, severity: ThemeIssueSeverity, message: string) => void;
+
+function numberIn(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+/** Features of a surface in our form, or null when the list is not usable at all. */
+function readFeatures(value: unknown, path: string, report: FontReport): string[] | null {
+  if (!Array.isArray(value)) {
+    report(path, "error", "Features are a list of tags, such as ss01 or cv02=3. They are ignored.");
+    return null;
+  }
+  if (value.length > THEME_FONT_FEATURES_MAX) {
+    report(path, "error", `At most ${THEME_FONT_FEATURES_MAX} features. They are ignored.`);
+    return null;
+  }
+  const features: FontFeature[] = [];
+  // An empty list clears the inherited features. A list of only bad tags
+  // keeps them.
+  value.forEach((text: unknown, index) => {
+    const feature = parseFontFeature(text);
+    if (feature) features.push(feature);
+    else {
+      report(
+        `${path}[${index}]`,
+        "error",
+        `Not a font feature: ${quote(text)}. A tag is four lower case letters or digits, with an optional =N from 0 to 99.`,
+      );
+    }
+  });
+  if (value.length > 0 && features.length === 0) return null;
+  return normalizeFontFeatures(features);
+}
+
+/** Merge one surface of a theme's `fonts` into `font`, field by field. */
+function readSurfaceFont(
+  surface: FontSurface,
+  value: unknown,
+  font: CompiledFont,
+  report: FontReport,
+): void {
+  const base = `fonts.${surface}`;
+  if (!isRecord(value)) {
+    report(
+      base,
+      "error",
+      typeof value === "string"
+        ? `A font is an object now, such as { "family": ${quote(value)} }. It is ignored.`
+        : "Expected an object. It is ignored.",
+    );
+    return;
+  }
+  const allowed = new Set<string>(FONT_SURFACE_FIELDS[surface]);
+  for (const [key, field] of Object.entries(value)) {
+    const path = `${base}.${key}`;
+    if (!allowed.has(key)) {
+      report(path, "warning", `The ${surface} font has no field ${quote(key)}. It is ignored.`);
+      continue;
+    }
+    switch (key as FontField) {
+      case "family": {
+        const parsed = parseFontFamily(field);
+        if (parsed.ok) font.family = parsed.value.css;
+        else report(path, "error", `${parsed.reason}. The inherited font is used.`);
+        break;
+      }
+      case "weight":
+      case "boldWeight":
+        if (isFontWeight(field)) font[key as "weight" | "boldWeight"] = field;
+        else report(path, "error", `Weight is 100 to 900 in steps of 100, not ${quote(field)}.`);
+        break;
+      case "size":
+        if (numberIn(field, THEME_FONT_SIZE_MIN, THEME_FONT_SIZE_MAX))
+          font.size = roundTo(field, 2);
+        else {
+          report(
+            path,
+            "error",
+            `Size is ${THEME_FONT_SIZE_MIN} to ${THEME_FONT_SIZE_MAX} px, not ${quote(field)}.`,
+          );
+        }
+        break;
+      case "lineHeight":
+        if (numberIn(field, THEME_LINE_HEIGHT_MIN, THEME_LINE_HEIGHT_MAX)) {
+          font.lineHeight = roundTo(field, 3);
+        } else {
+          report(
+            path,
+            "error",
+            `Line height is ${THEME_LINE_HEIGHT_MIN} to ${THEME_LINE_HEIGHT_MAX}, not ${quote(field)}.`,
+          );
+        }
+        break;
+      case "letterSpacing":
+        if (numberIn(field, THEME_LETTER_SPACING_MIN, THEME_LETTER_SPACING_MAX)) {
+          font.letterSpacing = roundTo(field, 3) || 0;
+        } else {
+          report(
+            path,
+            "error",
+            `Letter spacing is ${THEME_LETTER_SPACING_MIN} to ${THEME_LETTER_SPACING_MAX} em, not ${quote(field)}.`,
+          );
+        }
+        break;
+      case "ligatures":
+        if (typeof field === "boolean") font.ligatures = field;
+        else report(path, "error", `Ligatures is true or false, not ${quote(field)}.`);
+        break;
+      case "features": {
+        const features = readFeatures(field, path, report);
+        if (features) font.features = features;
+        break;
+      }
+    }
+  }
+}
+
+/** Old `fonts` keys, from before fonts were per surface. */
+const RETIRED_FONT_KEYS = new Set(["codeWeight", "terminalWeight"]);
 
 /**
  * Compile one theme for one scheme. `id` must be in the library. An unknown
@@ -450,10 +641,42 @@ export function compileScheme(
   const terminal: Partial<Record<ThemeTerminalKey, string>> = {};
   const monacoColors = new Map<string, string>();
   const monacoRules = new Map<string, CompiledMonacoRule>();
-  const fonts: CompiledFonts = {};
-  const layout: CompiledLayout = { density: "default", corners: "default", uiScale: 1 };
+  const fonts: CompiledFonts = emptyFonts();
+  const layout: CompiledLayout = { ...DEFAULT_LAYOUT };
 
   const chain = resolveChain(library, entry, issues);
+  pairIssues(library, entry, issues);
+
+  // Palette first, root to child, so the child's keys win. Every reference
+  // below reads the merged palette, parents' references included.
+  const palette = new Map<string, Oklch>();
+  for (let index = chain.length - 1; index >= 0; index -= 1) {
+    const theme = chain[index]!;
+    const block: unknown = theme.palette;
+    if (block === undefined) continue;
+    const report = (path: string, message: string) =>
+      issues.push({ severity: "error", message, themeId: theme.id, path });
+    if (!isRecord(block)) {
+      report("palette", "Expected an object. It is ignored.");
+      continue;
+    }
+    for (const [key, text] of Object.entries(block)) {
+      const path = `palette.${key}`;
+      if (!THEME_PALETTE_KEY_PATTERN.test(key)) {
+        report(path, `Not a palette key: ${quote(key)}. It is ignored.`);
+        continue;
+      }
+      if (isColorReference(text)) {
+        report(path, "A palette color is a color, not a reference. The inherited value is used.");
+        continue;
+      }
+      const color = parseColor(text);
+      if (color) palette.set(key, color);
+      else report(path, `Not a color: ${quote(text)}. The inherited value is used.`);
+    }
+  }
+  const readColor = (text: unknown) => resolveThemeColor(text, palette);
+
   for (let index = chain.length - 1; index >= 0; index -= 1) {
     const theme = chain[index]!;
     const report = (path: string, severity: ThemeIssueSeverity, message: string) =>
@@ -474,9 +697,9 @@ export function compileScheme(
           report(`seeds.${name}`, "warning", `Unknown seed ${name}. It is ignored.`);
           continue;
         }
-        const color = parseColor(text);
-        if (color) seeds[name] = color;
-        else report(`seeds.${name}`, "error", `Not a color: ${quote(text)}. The seed is ignored.`);
+        const color = readColor(text);
+        if (color.ok) seeds[name] = color.color;
+        else report(`seeds.${name}`, "error", `${color.reason}. The seed is ignored.`);
       }
       const light = seeds.background ? seeds.background.l >= 0.5 : scheme === "light";
       if (light !== (scheme === "light")) {
@@ -505,12 +728,12 @@ export function compileScheme(
           report(path, "error", `${key} is a shadow. Set it under shadows.`);
           continue;
         }
-        const color = parseColor(text);
-        if (!color) {
-          report(path, "error", `Not a color: ${quote(text)}. The inherited value is used.`);
+        const color = readColor(text);
+        if (!color.ok) {
+          report(path, "error", `${color.reason}. The inherited value is used.`);
           continue;
         }
-        state.set(key, { color });
+        state.set(key, { color: color.color });
         set.add(key);
       }
     }
@@ -526,9 +749,10 @@ export function compileScheme(
           report(path, "warning", `Unknown terminal color ${quote(key)}. It is ignored.`);
           continue;
         }
-        const color = parseColor(text);
-        if (color) terminal[key as ThemeTerminalKey] = toHex(color, color.alpha < 1);
-        else report(path, "error", `Not a color: ${quote(text)}. The inherited value is used.`);
+        const color = readColor(text);
+        if (color.ok) {
+          terminal[key as ThemeTerminalKey] = toHex(color.color, color.color.alpha < 1);
+        } else report(path, "error", `${color.reason}. The inherited value is used.`);
       }
     }
 
@@ -546,9 +770,9 @@ export function compileScheme(
           report(path, "error", `Not a Monaco color id: ${quote(key)}. It is ignored.`);
           continue;
         }
-        const color = parseColor(text);
-        if (color) monacoColors.set(key, toHex(color, color.alpha < 1));
-        else report(path, "error", `Not a color: ${quote(text)}. It is ignored.`);
+        const color = readColor(text);
+        if (color.ok) monacoColors.set(key, toHex(color.color, color.color.alpha < 1));
+        else report(path, "error", `${color.reason}. It is ignored.`);
       }
       const rules: unknown = monacoBlock.rules;
       if (rules !== undefined && !Array.isArray(rules)) {
@@ -571,14 +795,9 @@ export function compileScheme(
         const out: CompiledMonacoRule = { token: rule.token };
         for (const field of ["foreground", "background"] as const) {
           if (rule[field] === undefined) continue;
-          const color = parseColor(rule[field]);
-          if (color) out[field] = toHex(color);
-          else
-            report(
-              `${path}.${field}`,
-              "error",
-              `Not a color: ${quote(rule[field])}. It is ignored.`,
-            );
+          const color = readColor(rule[field]);
+          if (color.ok) out[field] = toHex(color.color);
+          else report(`${path}.${field}`, "error", `${color.reason}. It is ignored.`);
         }
         if (rule.fontStyle !== undefined) {
           if (typeof rule.fontStyle === "string" && THEME_FONT_STYLE_PATTERN.test(rule.fontStyle)) {
@@ -596,16 +815,14 @@ export function compileScheme(
     const fontBlock = objectAt("fonts", theme.fonts);
     for (const [key, value] of Object.entries(fontBlock ?? {})) {
       const path = `fonts.${key}`;
-      if (key === "chrome" || key === "sans" || key === "code" || key === "terminal") {
-        const parsed = parseFontFamily(value);
-        if (parsed.ok) fonts[key] = parsed.value.css;
-        else report(path, "error", `${parsed.reason}. The inherited font is used.`);
-      } else if (key === "codeWeight" || key === "terminalWeight") {
-        if (typeof value === "number" && FONT_WEIGHTS.has(value)) {
-          fonts[key] = value as ThemeFontWeight;
-        } else {
-          report(path, "error", `Weight must be 400, 500, 600 or 700, not ${quote(value)}.`);
-        }
+      if ((FONT_SURFACES as readonly string[]).includes(key)) {
+        readSurfaceFont(key as FontSurface, value, fonts[key as FontSurface], report);
+      } else if (RETIRED_FONT_KEYS.has(key)) {
+        report(
+          path,
+          "warning",
+          `${key} is now ${key === "codeWeight" ? "code" : "terminal"}.weight. It is ignored.`,
+        );
       } else {
         report(path, "warning", `Unknown font field ${quote(key)}. It is ignored.`);
       }
@@ -619,18 +836,9 @@ export function compileScheme(
           layout.density = value as ThemeDensity;
         } else
           report(path, "error", `Density is compact, default or comfortable, not ${quote(value)}.`);
-      } else if (key === "corners") {
-        if (typeof value === "string" && Object.hasOwn(CORNER_RADII, value)) {
-          layout.corners = value as ThemeCorners;
-        } else report(path, "error", `Corners are square, default or round, not ${quote(value)}.`);
       } else if (key === "uiScale") {
-        if (
-          typeof value === "number" &&
-          Number.isFinite(value) &&
-          value >= THEME_UI_SCALE_MIN &&
-          value <= THEME_UI_SCALE_MAX
-        ) {
-          layout.uiScale = Math.round(value * 1000) / 1000;
+        if (numberIn(value, THEME_UI_SCALE_MIN, THEME_UI_SCALE_MAX)) {
+          layout.uiScale = roundTo(value, 3);
         } else {
           report(
             path,
@@ -638,6 +846,37 @@ export function compileScheme(
             `UI scale is a number from ${THEME_UI_SCALE_MIN} to ${THEME_UI_SCALE_MAX}, not ${quote(value)}.`,
           );
         }
+      } else if (key === "radius") {
+        if (numberIn(value, THEME_RADIUS_MIN, THEME_RADIUS_MAX)) layout.radius = roundTo(value, 3);
+        else {
+          report(
+            path,
+            "error",
+            `Radius is a number from ${THEME_RADIUS_MIN} to ${THEME_RADIUS_MAX}, not ${quote(value)}.`,
+          );
+        }
+      } else if (key === "borderWidth") {
+        if (value === 1 || value === 2) layout.borderWidth = value;
+        else report(path, "error", `Border width is 1 or 2, not ${quote(value)}.`);
+      } else if (key === "focusWidth") {
+        if (
+          Number.isInteger(value) &&
+          numberIn(value, THEME_FOCUS_WIDTH_MIN, THEME_FOCUS_WIDTH_MAX)
+        ) {
+          layout.focusWidth = value;
+        } else {
+          report(
+            path,
+            "error",
+            `Focus width is a whole number from ${THEME_FOCUS_WIDTH_MIN} to ${THEME_FOCUS_WIDTH_MAX}, not ${quote(value)}.`,
+          );
+        }
+      } else if (key === "corners") {
+        report(
+          path,
+          "warning",
+          `Corners are now radius: ${RADIUS_PRESETS.square} square, ${RADIUS_PRESETS.default} default, ${RADIUS_PRESETS.round} round. It is ignored.`,
+        );
       } else {
         report(path, "warning", `Unknown layout field ${quote(key)}. It is ignored.`);
       }
@@ -650,7 +889,7 @@ export function compileScheme(
         report(path, "warning", `Unknown shadow ${quote(key)}. It is ignored.`);
         continue;
       }
-      const css = shadowCss(value, (message) => report(path, "error", message));
+      const css = shadowCss(value, readColor, (message) => report(path, "error", message));
       if (css !== null) shadows[key] = css;
     }
   }
@@ -681,20 +920,15 @@ export function compileScheme(
   }
 
   const density = DENSITY_SIZES[layout.density];
-  const corners = CORNER_RADII[layout.corners];
   const scale = String(layout.uiScale);
   Object.assign(vars, {
     [LAYOUT_VARS.uiScale]: scale,
     [LAYOUT_VARS.row]: density.row,
     [LAYOUT_VARS.control]: density.control,
     [LAYOUT_VARS.bar]: density.bar,
-    [LAYOUT_VARS.radius]: corners.radius,
-    [LAYOUT_VARS.radiusControl]: corners.control,
-    [LAYOUT_VARS.radiusPanel]: corners.panel,
-    [LAYOUT_VARS.fontCode]: fonts.code ?? DEFAULT_FONT_STACKS.code,
-    // Chrome follows the code face until a theme sets it apart.
-    [LAYOUT_VARS.fontChrome]: fonts.chrome ?? fonts.code ?? DEFAULT_FONT_STACKS.code,
-    [LAYOUT_VARS.fontSans]: fonts.sans ?? DEFAULT_FONT_STACKS.sans,
+    [LAYOUT_VARS.radiusScale]: String(layout.radius),
+    [LAYOUT_VARS.borderWidth]: `${String(layout.borderWidth)}px`,
+    [LAYOUT_VARS.focusWidth]: `${String(layout.focusWidth)}px`,
   });
   if (layout.uiScale !== 1) overrides[LAYOUT_VARS.uiScale] = scale;
   if (layout.density !== "default") {
@@ -704,21 +938,39 @@ export function compileScheme(
     target[LAYOUT_VARS.control] = density.control;
     target[LAYOUT_VARS.bar] = density.bar;
   }
-  if (layout.corners !== "default") {
-    overrides[LAYOUT_VARS.radius] = corners.radius;
-    overrides[LAYOUT_VARS.radiusControl] = corners.control;
-    overrides[LAYOUT_VARS.radiusPanel] = corners.panel;
+  if (layout.radius !== DEFAULT_LAYOUT.radius) {
+    overrides[LAYOUT_VARS.radiusScale] = String(layout.radius);
   }
-  if (fonts.code) overrides[LAYOUT_VARS.fontCode] = fonts.code;
-  if (fonts.chrome) overrides[LAYOUT_VARS.fontChrome] = fonts.chrome;
-  if (fonts.sans) overrides[LAYOUT_VARS.fontSans] = fonts.sans;
+  if (layout.borderWidth !== DEFAULT_LAYOUT.borderWidth) {
+    overrides[LAYOUT_VARS.borderWidth] = `${String(layout.borderWidth)}px`;
+  }
+  if (layout.focusWidth !== DEFAULT_LAYOUT.focusWidth) {
+    overrides[LAYOUT_VARS.focusWidth] = `${String(layout.focusWidth)}px`;
+  }
 
-  const palette = { name: entry.name } as TerminalTheme;
+  // Fonts: set fields override, unset ones keep today's CSS. A scoped
+  // preview resets every unset field to `initial`, so CSS falls back to
+  // today's value there too, not to the theme on the page.
+  for (const surface of FONT_SURFACES) {
+    const own = fontCssVars(surface, fonts[surface]);
+    Object.assign(overrides, own);
+    for (const name of Object.values(fontVars(surface))) vars[name] = own[name] ?? "initial";
+  }
+  // The family is always written into a preview. Chrome follows the code
+  // face until a theme sets it apart.
+  vars[fontVars("code").family] = fonts.code.family ?? DEFAULT_FONT_STACKS.code;
+  vars[fontVars("chrome").family] =
+    fonts.chrome.family ?? fonts.code.family ?? DEFAULT_FONT_STACKS.code;
+  vars[fontVars("sans").family] = fonts.sans.family ?? DEFAULT_FONT_STACKS.sans;
+  vars[fontVars("terminal").family] = fonts.terminal.family ?? DEFAULT_FONT_STACKS.terminal;
+
+  const terminalPalette = { name: entry.name } as TerminalTheme;
   for (const key of THEME_TERMINAL_KEYS) {
     const source = DERIVED_PALETTE[scheme][key];
     const fixed = source.startsWith("oklch(") ? parseColor(source) : null;
-    palette[key] = terminal[key] ?? toHex(fixed ?? resolve(source));
+    terminalPalette[key] = terminal[key] ?? toHex(fixed ?? resolve(source));
   }
+  const pair = themePair(library, entry);
 
   return {
     scheme,
@@ -729,7 +981,9 @@ export function compileScheme(
     fineOverrides,
     colors,
     hex,
-    terminal: palette,
+    palette: Object.fromEntries(palette),
+    ...(pair ? { pair: pair.id } : {}),
+    terminal: terminalPalette,
     monaco: { colors: Object.fromEntries(monacoColors), rules: [...monacoRules.values()] },
     fonts,
     layout,

@@ -21,8 +21,8 @@ import {
   themesFailureToast,
   upsertTheme,
   withColor,
-  withFontFamily,
-  withFontWeight,
+  withFont,
+  withPair,
   withLayout,
   withMonacoColors,
   withMonacoRules,
@@ -55,17 +55,26 @@ describe("edits", () => {
     expect("colors" in withColor(back, "colors", "text", "")).toBe(false);
     expect(withColor(paper, "seeds", "accent", "#5ec8ff").seeds).toEqual({ accent: "#5ec8ff" });
     expect(withColor(paper, "terminal", "red", "#ff0000").terminal).toEqual({ red: "#ff0000" });
+    expect(withColor(paper, "palette", "bg", "#000000").palette).toEqual({ bg: "#000000" });
+  });
+
+  it("sets and unsets the pair", () => {
+    expect(withPair(paper, "deepSea").pair).toBe("deepSea");
+    expect("pair" in withPair(withPair(paper, "deepSea"), undefined)).toBe(false);
   });
 
   it("sets fonts, layout and shadows and drops empty blocks", () => {
-    const fonts = withFontWeight(withFontFamily(paper, "code", "Mono"), "codeWeight", 500);
-    expect(fonts.fonts).toEqual({ code: "Mono", codeWeight: 500 });
-    const cleared = withFontWeight(withFontFamily(fonts, "code", ""), "codeWeight", undefined);
+    const fonts = withFont(withFont(paper, "code", "family", "Mono"), "code", "weight", 500);
+    expect(fonts.fonts).toEqual({ code: { family: "Mono", weight: 500 } });
+    const both = withFont(fonts, "terminal", "features", undefined);
+    expect(both.fonts).toEqual({ code: { family: "Mono", weight: 500 } });
+    const cleared = withFont(withFont(fonts, "code", "family", ""), "code", "weight", undefined);
     expect("fonts" in cleared).toBe(false);
 
-    const layout = withLayout(paper, "uiScale", 1.1);
-    expect(layout.layout).toEqual({ uiScale: 1.1 });
-    expect("layout" in withLayout(layout, "uiScale", undefined)).toBe(false);
+    const layout = withLayout(withLayout(paper, "uiScale", 1.1), "radius", 0);
+    expect(layout.layout).toEqual({ uiScale: 1.1, radius: 0 });
+    const unset = withLayout(withLayout(layout, "uiScale", undefined), "radius", undefined);
+    expect("layout" in unset).toBe(false);
 
     const none = withShadow(paper, "float", []);
     expect(none.shadows).toEqual({ float: [] });

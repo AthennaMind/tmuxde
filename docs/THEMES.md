@@ -1,6 +1,6 @@
 # TmuxDE themes
 
-A theme sets the look of the whole IDE. It covers app colors, the terminal palette, the code editor, file and diff views, the commit graph, Markdown and Mermaid. It can also set fonts, density, corners, UI scale and shadows. The desktop app window and the phone status bar follow it.
+A theme sets the look of the whole IDE. It covers app colors, the terminal palette, the code editor, file and diff views, the commit graph, Markdown and Mermaid. It can also name its colors in a palette, set fonts per surface, density, corners, border and focus widths, UI scale and shadows. The desktop app window and the phone status bar follow it.
 
 Each device picks its own mode and themes. Themes themselves live in one file on the server, so every device sees the same library. The default look is tmuxde Dark and tmuxde Light, the same as before themes existed.
 
@@ -41,7 +41,7 @@ Settings > General > Settings files also has a Themes row with Export, Import an
 | Tokens | Every color token by group. Each row shows the inherited value until you set one, and resets to it |
 | Terminal | The 22 terminal colors over a live prompt, and **Import terminal colors** |
 | Fonts | Interface, reading, code and terminal font with an availability check. Code and terminal weight |
-| Layout | Density, corners and UI scale |
+| Layout | Density, corners, border and focus widths and UI scale |
 | Shadows | Ambient and float shadows as layers |
 | Advanced | **Show Monaco options**: editor color ids and token rules |
 | JSON | **Edit JSON**: the theme as text. Apply takes it once it is valid |
@@ -66,20 +66,20 @@ The file is a JSON object with two optional keys. `themes` is a list of your the
       "name": "Deep Sea",
       "scheme": "dark",
       "extends": "tmuxdeDark",
-      "seeds": { "background": "#0b1220", "foreground": "#d6deeb", "accent": "#5ec8ff" },
+      "palette": { "bg": "#0b1220", "fg": "#d6deeb", "accent": "#5ec8ff", "purple": "#c792ea" },
+      "seeds": { "background": "$bg", "foreground": "$fg", "accent": "$accent" },
       "colors": {
         "surface.panel": "#111a2b",
-        "syntax.keyword": "#c792ea",
-        "graph.lane1": "#5ec8ff"
+        "syntax.keyword": "$purple",
+        "graph.lane1": "$accent",
+        "brand.subtle": "$accent/15"
       },
-      "terminal": { "background": "#0b1220", "foreground": "#d6deeb", "red": "#ff6b6b" },
+      "terminal": { "background": "$bg", "foreground": "$fg", "red": "#ff6b6b" },
       "fonts": {
-        "code": "\"IBM Plex Mono\", monospace",
-        "terminal": "\"Cascadia Code\", monospace",
-        "codeWeight": 500,
-        "terminalWeight": 500
+        "code": { "family": "\"IBM Plex Mono\", monospace", "weight": 500, "lineHeight": 1.6 },
+        "terminal": { "family": "\"Cascadia Code\", monospace", "weight": 500, "boldWeight": 800 }
       },
-      "layout": { "density": "comfortable", "corners": "round", "uiScale": 1.05 }
+      "layout": { "density": "comfortable", "radius": 1.6, "uiScale": 1.05 }
     }
   ],
   "devices": {
@@ -103,12 +103,14 @@ A theme lists only what differs from the theme it extends. `id`, `name` and `sch
 | `name` | Name shown in the gallery and the palette |
 | `scheme` | `dark` or `light`. A theme shows only in its own scheme |
 | `extends` | Parent theme id. Everything left unset comes from it |
+| `pair` | Id of the theme of the other scheme that goes with this one, see [Pairs](#pairs) |
+| `palette` | Named colors. Other colors can refer to them, see [Palette](#palette) |
 | `seeds` | `background`, `foreground` and `accent`. The engine derives surfaces, lines, text and brand from them |
 | `colors` | Token keys to colors, see [Tokens](#tokens) |
 | `terminal` | Terminal palette, see [Terminal colors](#terminal-colors) |
 | `monaco` | Editor overrides, see [Monaco overrides](#monaco-overrides) |
-| `fonts` | Font lists and weights, see [Fonts](#fonts) |
-| `layout` | Density, corners and UI scale, see [Layout](#layout) |
+| `fonts` | Fonts per surface, see [Fonts](#fonts) |
+| `layout` | Density, corners, border and focus widths and UI scale, see [Layout](#layout) |
 | `shadows` | Ambient and float shadows, see [Shadows](#shadows) |
 
 The devices map is keyed by a random device id. Each entry holds the device's `name`, `mode`, `darkTheme`, `lightTheme`, optional `terminalTheme` and `updatedAt`. The app writes these entries. You rarely need to touch them.
@@ -125,10 +127,12 @@ The server refuses a file that breaks any of these rules. Every object is strict
 | Theme id | `^[a-z][a-zA-Z0-9]{0,47}$`: a lower case letter, then letters and digits, 48 characters at most. Unique in the file. `extends`, `darkTheme` and `lightTheme` use the same pattern |
 | Names | Theme and device names are 1 to 64 characters |
 | String values | At most 128 bytes of UTF-8. Font lists at most 256 bytes |
+| `palette` | At most 32 colors. Keys are a lower case letter, then letters and digits, 32 characters at most, such as `bg` or `accent2` |
 | `colors` | At most 200 keys. Keys at most 128 characters, dotted lower camel case such as `surface.panel` |
 | `monaco.colors` | At most 300 keys. Keys at most 128 characters, such as `editor.lineHighlightBackground` |
 | `monaco.rules` | At most 200 rules |
 | Shadows | At most 4 layers each |
+| Font features | At most 16 per surface |
 | `terminalTheme` | 1 to 64 letters and digits |
 | `updatedAt` | RFC 3339 time, at most 40 characters |
 
@@ -149,6 +153,25 @@ A color is one of these forms:
 
 Named colors other than `transparent`, `var()`, `calc()` and every other CSS function are refused.
 
+Any color in `seeds`, `colors`, `terminal`, `monaco` and `shadows` can also be a palette reference, see [Palette](#palette).
+
+### Palette
+
+`palette` names the colors of a theme. Every other color can then point at one:
+
+- `$accent` takes the palette color `accent`.
+- `$accent/40` takes it at 40 percent of its alpha. The number is a whole percent from 0 to 100.
+
+The palette merges along the `extends` chain, and the child's colors win. A parent's references read the merged palette too. So a theme that extends a palette driven theme and changes only `bg` repaints everything its parent drew with `$bg`.
+
+A palette value is a color, never another reference. A reference to a missing key, or to a palette value that does not parse, keeps the inherited value and shows a problem. The server stores references as plain text.
+
+A theme built around a palette uses these keys, so tools and the default role map can read it: `bg`, `bgAlt`, `surface`, `raised`, `line`, `lineStrong`, `text`, `textMuted`, `textFaint`, `accent`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple` and `pink`. Other keys are fine too.
+
+### Pairs
+
+`pair` links a dark theme and a light theme that go together, such as tmuxde Dark and tmuxde Light. A pair counts only when both themes name each other and their schemes differ. A one sided pair, a pair of the same scheme or a missing theme is a warning. A duplicate drops `pair`, since the other theme still names the original.
+
 ### Editing by hand
 
 Browsers read the file when they connect. Reload open pages after a hand edit.
@@ -166,8 +189,8 @@ A hand edit can break a rule. The server still serves the file, and the browser 
 1. **Device choice.** Mode, dark theme, light theme and terminal palette are device settings. This device's value wins. Then the value in `settings.json`, the default for new devices. Then the built in default: mode Dark, `tmuxdeDark`, `tmuxdeLight` and terminal palette `tmuxde`.
 2. **Scheme.** Mode Light or Dark is the scheme. System follows the device. The scheme picks the dark or the light theme.
 3. **Fallback.** An unknown id, an ignored theme or a theme of the other scheme falls back to tmuxde Dark or tmuxde Light, with a warning in the Theming tab.
-4. **Chain.** Most specific first: the theme's own `colors`, then what its `seeds` derive, then its parent the same way, then the base tokens of tmuxde. A theme extends at most 4 levels deep. A loop or a missing parent is cut with a problem. Fonts, layout, shadows, terminal and Monaco blocks merge key by key along the same chain.
-5. **Fonts.** Your own terminal font, terminal weight and file and diff weight in Settings win over the theme. Without them the theme's value applies, then the default.
+4. **Chain.** Palette references resolve first, against the palette merged along the chain. Then, most specific first: the theme's own `colors`, then what its `seeds` derive, then its parent the same way, then the base tokens of tmuxde. A theme extends at most 4 levels deep. A loop or a missing parent is cut with a problem. Fonts, layout, shadows, terminal and Monaco blocks merge key by key along the same chain. Fonts merge field by field within each surface.
+5. **Fonts.** Your own terminal font, terminal font size, terminal weight and file and diff weight in Settings win over the theme. Without them the theme's value applies, then the default. The File and diff text size setting scales the theme's code size.
 6. **Terminal palette.** See [Terminal colors](#terminal-colors).
 
 Seeds work like this:
@@ -318,16 +341,31 @@ Monaco is the code editor. Its colors and token rules come from the theme's toke
 
 ## Fonts
 
-| Key | Sets | Default |
-| --- | --- | --- |
-| `chrome` | Interface font: titles, labels, buttons, tabs and the sidebar | The code font |
-| `sans` | Reading font: help text and other prose | IBM Plex Sans |
-| `code` | Files, diffs and the editor | Cascadia Code, then IBM Plex Mono |
-| `terminal` | Terminal text | Cascadia Code, then IBM Plex Mono |
-| `codeWeight` | Weight in files, diffs and the editor | 600 |
-| `terminalWeight` | Weight in the terminal | 600 |
+`fonts` has one object per surface. Each field is optional, and an unset field keeps the default.
 
-Weights are 400, 500, 600 or 700. A font list is written as CSS writes it, such as `"IBM Plex Mono", monospace`. At most 12 families. Each name is quoted, or plain words, or a generic family such as `monospace` or `system-ui`.
+| Surface | Sets | Fields |
+| --- | --- | --- |
+| `chrome` | Interface font: titles, labels, buttons, tabs and the sidebar | `family`, `weight`, `letterSpacing`, `ligatures`, `features` |
+| `sans` | Reading font: body text, help text and other prose | `family`, `weight`, `letterSpacing`, `ligatures`, `features` |
+| `code` | Files, diffs and the code editor | `family`, `weight`, `size`, `lineHeight`, `letterSpacing`, `ligatures`, `features` |
+| `terminal` | Terminal text | `family`, `weight`, `boldWeight`, `size`, `lineHeight`, `letterSpacing` |
+
+| Field | Values | Default |
+| --- | --- | --- |
+| `family` | A font list, see below | Chrome: the code font. Sans: IBM Plex Sans. Code and terminal: Cascadia Code, then IBM Plex Mono |
+| `weight` | 100 to 900 in steps of 100 | Chrome: as the element sets it. Sans: 400. Code and terminal: 600 |
+| `boldWeight` | 100 to 900 in steps of 100 | 700 |
+| `size` | 9 to 28, in px | Code: 12px on a phone, 13px in desktop file tabs, 14px in the editor. Terminal: the Terminal font size setting |
+| `lineHeight` | 1 to 2, a multiple of the size | Code: 1.667 on a phone, 1.6 in desktop file tabs, the editor's own. Terminal: 1.15 |
+| `letterSpacing` | -0.05 to 0.2, in em | Sans: -0.003. Others: 0 |
+| `ligatures` | `true` or `false` | Chrome: off. Sans and code: as the font draws them. The editor: on |
+| `features` | At most 16 OpenType features | Sans: `cv02`, `cv03`, `cv04`, `ss01`. Code elements: `zero`, `ss01` |
+
+A font list is written as CSS writes it, such as `"IBM Plex Mono", monospace`. At most 12 families. Each name is quoted, or plain words, or a generic family such as `monospace` or `system-ui`.
+
+A feature is a four character OpenType tag in lower case letters and digits, such as `ss01`, `zero` or `cv02`. `=N` picks a variant from 0 to 99, such as `cv02=3`. `=0` turns a feature off. The same tag twice keeps the last one. A theme's list replaces its parent's, and an empty list turns off the default features too.
+
+The terminal takes whole pixels. It rounds the size and turns letter spacing into whole pixels at the size in use.
 
 TmuxDE bundles these faces, so they work on every device:
 
@@ -338,14 +376,16 @@ TmuxDE bundles these faces, so they work on every device:
 
 Any other font must be installed on the device. The editor checks each name on this device and lists the missing ones. A missing font falls through to the next name in the list, so end the list with a generic family. Devices check their own fonts. A font present on your laptop may be missing on your phone.
 
-Your own terminal font and weights in Settings > Theming > Text win over the theme, see [How a theme resolves](#how-a-theme-resolves).
+Your own terminal font, terminal font size and weights in Settings > Theming > Text win over the theme, see [How a theme resolves](#how-a-theme-resolves).
 
 ## Layout
 
 | Key | Values | Effect |
 | --- | --- | --- |
 | `density` | `compact`, `default`, `comfortable` | Height of rows, controls and header bars. Compact 24, 28 and 40px. Default 28, 32 and 44px. Comfortable 32, 36 and 48px |
-| `corners` | `square`, `default`, `round` | Radius of controls and panels. Square 0. Default 6 and 8px. Round 8 and 12px |
+| `radius` | 0 to 2, default 1 | Scales the radius of rows, controls and panels. 0 is square. 1 is 6px on controls and 8px on panels. 1.6 is round |
+| `borderWidth` | 1 or 2, default 1 | Width of lines and borders, in px |
+| `focusWidth` | 1 to 4, default 2 | Width of the keyboard focus outline, in whole px |
 | `uiScale` | 0.85 to 1.3, default 1 | Size of interface text |
 
 Compact density applies only with a mouse or trackpad. Touch targets stay 44px in every density. Under any UI scale, fields on a phone keep 16px text, so iOS does not zoom into them. The terminal and the code editor keep their own font sizes.
@@ -366,11 +406,11 @@ Compact density applies only with a mouse or trackpad. Touch targets stay 44px i
 
 | Id | Name | Scheme | Look |
 | --- | --- | --- | --- |
-| `tmuxdeDark` | tmuxde Dark | dark | The default dark look |
-| `tmuxdeLight` | tmuxde Light | light | The default light look |
-| `highContrastDark` | High Contrast Dark | dark | Pure black, white text, strong lines and control borders, an orange focus ring. Comfortable density, square corners, code and terminal weight 600 |
+| `tmuxdeDark` | tmuxde Dark | dark | The default dark look. Pairs with tmuxde Light |
+| `tmuxdeLight` | tmuxde Light | light | The default light look. Pairs with tmuxde Dark |
+| `highContrastDark` | High Contrast Dark | dark | Pure black, white text, strong lines and control borders, an orange focus ring. Comfortable density, radius 0, code and terminal weight 600 |
 | `tokyoNight` | Tokyo Night | dark | Blue violet night variant with its terminal palette |
-| `catppuccinMocha` | Catppuccin Mocha | dark | Soft pastels with mauve accent and round corners, with its terminal palette |
+| `catppuccinMocha` | Catppuccin Mocha | dark | Soft pastels with mauve accent and rounder corners (radius 1.4), with its terminal palette |
 | `nord` | Nord | dark | Arctic blue grey with its terminal palette |
 | `solarizedLight` | Solarized Light | light | Warm paper with darker inks for contrast, IBM Plex Mono for code, with its terminal palette |
 
@@ -420,8 +460,8 @@ The desktop app window follows the theme. Its background takes `surface.base`. I
 
 Themes are untrusted input. A theme can come from another person, a file you import or a hand edit on the server. The app parses every value and writes its own output.
 
-- **Colors** go through one parser. Only its output, in `oklch()` or hex form, reaches CSS, the terminal and Monaco.
-- **Fonts** are split into family names, and each name is checked and quoted. No `url()`, `local()` or `@font-face` comes from a theme. Only installed and bundled fonts load.
+- **Colors** go through one parser. Only its output, in `oklch()` or hex form, reaches CSS, the terminal and Monaco. A palette reference is read by its own small grammar and replaced by the parsed palette color.
+- **Fonts** are split into family names, and each name is checked and quoted. No `url()`, `local()` or `@font-face` comes from a theme. Only installed and bundled fonts load. Font features are checked tag by tag and written back in our own form. Sizes, weights and spacing are numbers in fixed ranges.
 - **Shadows** are numbers and colors, not CSS text.
 - **No custom CSS**, images or gradients. Custom CSS would bypass every rule above, so it stays out.
 - **The server** refuses `;`, `{`, `}`, `<`, `>`, a backslash and `url(` in every string, as a second line of defense.

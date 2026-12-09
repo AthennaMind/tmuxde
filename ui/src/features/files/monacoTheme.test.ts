@@ -10,7 +10,7 @@ import {
   setThemeSelection,
   startTheming,
 } from "@/features/theming/themingStore";
-import { applyMonacoTheme, monacoThemeData } from "./monacoTheme";
+import { applyMonacoTheme, monacoFontOptions, monacoThemeData } from "./monacoTheme";
 
 vi.mock("monaco-editor", () => ({ editor: { defineTheme: vi.fn(), setTheme: vi.fn() } }));
 vi.mock("@/theme/themeTokens", async (importOriginal) => ({
@@ -135,5 +135,37 @@ describe("applyMonacoTheme", () => {
     const [, fallback] = define.mock.calls.at(-1)!;
     expect(fallback.base).toBe("vs-dark");
     expect(fallback.colors["editor.foreground"]).toBe("#d6deeb");
+  });
+});
+
+describe("monacoFontOptions", () => {
+  it("keeps today's options while the theme sets none", () => {
+    expect(monacoFontOptions({}, 1)).toEqual({
+      fontSize: 14,
+      lineHeight: 0,
+      letterSpacing: 0,
+      fontLigatures: true,
+    });
+    expect(monacoFontOptions({}, 1.5, { ligatures: false })).toMatchObject({
+      fontSize: 21,
+      fontLigatures: false,
+    });
+  });
+
+  it("takes the theme's size, leading, spacing and features, zoomed", () => {
+    const font = { size: 13, lineHeight: 1.6, letterSpacing: 0.05, features: ["ss01", "cv02=3"] };
+    expect(monacoFontOptions(font, 2)).toEqual({
+      fontSize: 26,
+      lineHeight: 1.6,
+      letterSpacing: 1.3,
+      fontLigatures: '"ss01", "cv02" 3',
+    });
+    expect(monacoFontOptions({ ...font, ligatures: false }, 1).fontLigatures).toBe(
+      '"ss01", "cv02" 3, "liga" 0, "calt" 0',
+    );
+  });
+
+  it("lets a fixed size win over the theme and the zoom", () => {
+    expect(monacoFontOptions({ size: 20 }, 2, { fixedSize: 12 }).fontSize).toBe(12);
   });
 });

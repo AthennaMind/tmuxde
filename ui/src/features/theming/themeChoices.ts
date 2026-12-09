@@ -15,6 +15,7 @@ import { DEFAULT_THEME_IDS, isBuiltinThemeId } from "./builtinThemes";
 import {
   compileScheme,
   createThemeLibrary,
+  themePair,
   type CompiledScheme,
   type ThemeLibrary,
 } from "./compileTheme";
@@ -217,6 +218,26 @@ export function deviceChoiceSummary(
       ? ""
       : `. Terminal colors ${terminalPaletteName(terminal, library)}`;
   return `${MODE_NAMES[entry.mode]}, ${themes}${palette}`;
+}
+
+/**
+ * What picking `id` offers for the other scheme: its pair, when the pair
+ * counts and the other scheme shows something else now. Null otherwise.
+ */
+export function pairOffer(
+  library: ThemeLibrary,
+  id: string,
+  selection: { darkTheme: string; lightTheme: string },
+): { scheme: ThemeScheme; themeId: string } | null {
+  const theme = library.get(id);
+  const pair = theme ? themePair(library, theme) : null;
+  if (!pair) return null;
+  const shown = shownThemeId(
+    library,
+    pair.scheme,
+    pair.scheme === "dark" ? selection.darkTheme : selection.lightTheme,
+  );
+  return shown === pair.id ? null : { scheme: pair.scheme, themeId: pair.id };
 }
 
 /** The schemes a device shows in its mode, for its small preview. */

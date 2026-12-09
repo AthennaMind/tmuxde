@@ -110,7 +110,7 @@ export function TerminalSection({
         }
       >
         <div className="space-y-3 px-4 py-3">
-          <TerminalPreview palette={compiled.terminal} font={compiled.fonts.terminal} />
+          <TerminalPreview palette={compiled.terminal} font={compiled.fonts.terminal.family} />
           {!followsApp && (
             <Callout tone="info">
               Your terminal uses the {terminalPaletteName(terminalTheme, savedThemeLibrary(themes))}{" "}

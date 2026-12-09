@@ -64,7 +64,7 @@ export function TabList<T extends string>({ items, className, ...aria }: TabList
             "flex min-h-7 items-center justify-center rounded px-2.5 font-chrome text-ui-md",
             "font-medium text-text-muted transition-colors hover:text-text-strong",
             "pointer-coarse:min-h-touch data-active:bg-surface-hover data-active:text-text-strong",
-            "data-active:ring-1 data-active:ring-brand focus-visible:outline-2",
+            "data-active:ring-1 data-active:ring-brand focus-visible:outline-focus",
             "focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
           )}
         >
@@ -88,7 +88,7 @@ export function TabPanel({ value, children, className }: TabPanelProps) {
     <BaseTabs.Panel
       value={value}
       className={cx(
-        "outline-none focus-visible:outline-2 focus-visible:outline-focus-ring",
+        "outline-none focus-visible:outline-focus focus-visible:outline-focus-ring",
         className,
       )}
     >

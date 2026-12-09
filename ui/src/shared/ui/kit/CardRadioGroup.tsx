@@ -66,7 +66,7 @@ export function CardRadioGroup<T extends string>({
             "group flex min-w-0 flex-col rounded-panel border border-line bg-surface-base p-1",
             "transition-colors hover:border-line-strong motion-reduce:transition-none",
             "has-checked:border-brand has-checked:ring-1 has-checked:ring-brand",
-            "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2",
+            "has-[input:focus-visible]:outline-focus has-[input:focus-visible]:outline-offset-2",
             "has-[input:focus-visible]:outline-focus-ring",
           )}
         >
