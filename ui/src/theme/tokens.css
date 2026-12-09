@@ -253,7 +253,7 @@
   --z-toast: 70; /* kit toasts, above dialogs so a failure inside one shows */
 }
 
-/* Font family names. The @font-face rules live in app/globals.css. */
+/* Font family names. The @font-face rules live in app/fonts.css. */
 :root {
   --font-cascadia-code: "Cascadia Code";
   --font-plex-sans: "IBM Plex Sans";
