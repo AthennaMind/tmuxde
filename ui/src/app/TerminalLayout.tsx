@@ -155,7 +155,7 @@ function TerminalLayoutInner() {
       // xterm's selection is mouse-driven and a long press on its canvas
       // produces nothing. Pointing at the thing that does work beats repeating
       // advice that has never been true on a phone.
-      useAlertStore.getState().push("info", "Nothing selected — use Copy Mode to copy the pane");
+      useAlertStore.getState().push("info", "Nothing selected. Use Copy Mode to copy the pane.");
       return;
     }
     if (await copyText(selection)) {

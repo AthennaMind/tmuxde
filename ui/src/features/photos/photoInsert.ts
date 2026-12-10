@@ -91,7 +91,7 @@ export async function insertPhoto(file: File): Promise<PhotoInsertResult | null>
     }
     useTerminalInput.getState().reset();
     terminal.paste(photoPathText(path));
-    alerts.push("success", "Photo path inserted. Add your question, then press Enter.");
+    alerts.push("success", "Photo path inserted");
     return { path, inserted: true };
   } catch (error) {
     alerts.push("error", error instanceof Error ? error.message : "Photo upload failed");

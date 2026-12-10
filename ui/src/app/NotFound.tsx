@@ -15,9 +15,6 @@ export function NotFound() {
         <Compass className="h-6 w-6 text-text-muted" aria-hidden />
       </div>
       <h1 className="mt-4 text-xl font-semibold tracking-tight text-text">There is no page here</h1>
-      <p className="mt-2 max-w-md text-sm text-text-muted">
-        The link may be old, or the address may have a typo in it.
-      </p>
       <Button to="/login" variant="primary" size="lg" className="mt-6">
         Go to TmuxDE
       </Button>

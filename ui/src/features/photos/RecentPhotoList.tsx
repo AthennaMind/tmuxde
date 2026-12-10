@@ -91,9 +91,7 @@ export function RecentPhotoList({
         paste: (text) => terminal.paste(text),
       });
       onReused?.();
-      useAlertStore
-        .getState()
-        .push("success", "Photo path inserted. Add your question, then press Enter.");
+      useAlertStore.getState().push("success", "Photo path inserted");
     } catch (reason) {
       if (!abort.signal.aborted) {
         setError(
@@ -125,9 +123,7 @@ export function RecentPhotoList({
         </p>
       )}
       {paths.length === 0 ? (
-        <p className="text-sm text-text-muted">
-          No photos yet. Upload or paste one and it shows up here.
-        </p>
+        <p className="text-sm text-text-muted">No photos yet</p>
       ) : (
         <ul className="space-y-2">
           {paths.map((path) => (

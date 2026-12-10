@@ -4,7 +4,6 @@ import {
   Button,
   Callout,
   Dialog,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -86,17 +85,13 @@ function AddDeviceContent({ onClose }: { onClose: () => void }) {
   const copy = async () => {
     if (!made) return;
     if (await copyText(made.code)) toast.success("Pairing code copied");
-    else toast.error("Could not copy the code. Select it and copy it by hand.");
+    else toast.error("Could not copy the code");
   };
 
   return (
     <>
       <DialogHeader>
         <DialogTitle>Add a device</DialogTitle>
-        <DialogDescription>
-          One code pairs a new browser with the server. It then opens every machine the server
-          lists.
-        </DialogDescription>
       </DialogHeader>
       {error ? (
         <Callout tone="danger">{error}</Callout>
@@ -123,12 +118,8 @@ function AddDeviceContent({ onClose }: { onClose: () => void }) {
             <p className="font-mono text-ui-lg break-all text-text-strong">{made.fingerprint}</p>
           </div>
           <ol className="list-decimal space-y-2 ps-5 text-ui-md text-text">
-            <li>On the new browser, sign in to this server.</li>
-            <li>Choose Pair with the server and enter the code above.</li>
-            <li>
-              Check that the fingerprint it shows matches the one above. If it does not, choose It
-              does not match.
-            </li>
+            <li>On the new browser, sign in, choose Pair with the server and enter the code.</li>
+            <li>Check that it shows the fingerprint above. If not, choose It does not match.</li>
           </ol>
           <Callout tone="info">Keep the code private. It lets one browser in.</Callout>
         </>

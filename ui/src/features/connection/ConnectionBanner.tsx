@@ -44,8 +44,8 @@ export function ConnectionBanner() {
       )}
       <span className="truncate">
         {reconnecting
-          ? `Reconnecting${reconnectCount > 0 ? ` (attempt ${reconnectCount})` : "…"} — input paused`
-          : "Disconnected — input paused"}
+          ? `Reconnecting${reconnectCount > 0 ? ` (attempt ${reconnectCount})` : ""}. Input paused`
+          : "Disconnected. Input paused"}
       </span>
 
       <BannerButton onClick={() => getRelayClient()?.connect()}>Retry now</BannerButton>

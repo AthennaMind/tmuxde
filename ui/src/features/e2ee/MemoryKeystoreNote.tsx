@@ -10,8 +10,7 @@ export function MemoryKeystoreNote({ className }: { className?: string }) {
   if (!defaultKeystore().inMemory) return null;
   return (
     <Callout tone="warning" className={className}>
-      This browser cannot store keys. A reload loses this device key and its pairings, so each
-      machine must be paired again after one.
+      This browser cannot store keys. After a reload, pair it again.
     </Callout>
   );
 }

@@ -26,7 +26,7 @@ export async function copyText(text: string): Promise<boolean> {
 /** Why a copy failed, in words a user can do something about. */
 export function copyFailureReason(): string {
   if (typeof window !== "undefined" && !window.isSecureContext) {
-    return "Copying needs a secure connection — open the invite link instead of the LAN address";
+    return "Copying needs HTTPS or localhost";
   }
   return "Couldn't copy to the clipboard";
 }

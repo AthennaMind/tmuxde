@@ -28,8 +28,8 @@ import { closePairDialog, usePairDialogStore } from "./pairDialogStore";
 
 const NAME_MAX = 64;
 const CODE_PLACEHOLDER = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
-const MALFORMED = "This is not a pair code. A code has 30 letters and digits, in groups of five.";
-const GENERIC = "Pairing failed. Run tmuxde pair on the server host for a new code and try again.";
+const MALFORMED = "Not a pair code. A code has 30 letters and digits.";
+const GENERIC = "Pairing failed. Get a new code and try again.";
 
 /**
  * Pairs this browser with the server. The server then shares it with every
@@ -72,7 +72,7 @@ function describeFailure(error: unknown): Failure {
         code: true,
         message:
           error.alert === Alert.badCode
-            ? "The server refused this code. It is wrong, expired or already used. Run tmuxde pair for a new one."
+            ? "The server refused this code. It is wrong, expired or already used."
             : MALFORMED,
       };
     case "busy":
@@ -80,7 +80,7 @@ function describeFailure(error: unknown): Failure {
     case "connection":
       return {
         code: false,
-        message: "Could not reach the server. Check the connection, then try again.",
+        message: "Could not reach the server. Try again.",
       };
     case "timeout":
       return { code: false, message: "The server did not answer in time. Try again." };
@@ -89,8 +89,7 @@ function describeFailure(error: unknown): Failure {
     case "pin-conflict":
       return {
         code: false,
-        message:
-          "This browser already pins the server's key for another machine. One key cannot belong to two machines.",
+        message: "This browser already pins this key for another machine.",
       };
     case "unsupported":
       return {
@@ -105,8 +104,7 @@ function describeFailure(error: unknown): Failure {
     case "device-key":
       return {
         code: false,
-        message:
-          "This browser cannot read its own device key. Close this dialog and reset the device key first.",
+        message: "This browser cannot read its device key. Close this dialog and reset it.",
       };
     default:
       return { code: false, message: GENERIC };
@@ -165,7 +163,7 @@ function PairContent({
     const typed = code.replace(/^\s*code:\s*/i, "").trim();
     setError(null);
     if (!typed) {
-      setCodeError("Enter the code that tmuxde pair printed.");
+      setCodeError("Enter a pair code.");
       return;
     }
     const parsed = parsePairCode(typed);
@@ -223,18 +221,15 @@ function PairContent({
       <>
         <DialogHeader>
           <DialogTitle>Not paired with the server</DialogTitle>
-          <DialogDescription>
-            This browser saved no key for the server and does not connect to it.
-          </DialogDescription>
+          <DialogDescription>This browser saved no key and does not connect.</DialogDescription>
         </DialogHeader>
         <Callout tone="warning">
           The server may now list a device you do not know. On the server&apos;s host, run{" "}
-          <Command>tmuxde devices list</Command> and revoke every device you do not recognize with{" "}
+          <Command>tmuxde devices list</Command> and revoke unknown devices with{" "}
           <Command>tmuxde devices revoke &lt;id&gt;</Command>.
         </Callout>
         <p className="text-ui-sm text-pretty text-text-muted">
-          This browser would be device <span className="font-mono">{rejected.deviceId}</span>. Pair
-          again only once the fingerprints match.
+          This browser would be device <span className="font-mono">{rejected.deviceId}</span>.
         </p>
         <DialogFooter>
           <Button variant="primary" onClick={closePairDialog}>
@@ -251,24 +246,16 @@ function PairContent({
       <>
         <DialogHeader>
           <DialogTitle>Compare fingerprints</DialogTitle>
-          <DialogDescription>
-            This browser connects to the server and its machines only after you confirm the
-            fingerprint.
-          </DialogDescription>
         </DialogHeader>
         <div className="space-y-1">
           <p className="font-chrome text-ui-sm text-text-muted">Server fingerprint</p>
           <p className="font-mono text-ui-lg break-all text-text-strong">{pending.fingerprint}</p>
-          <p className="text-ui-sm text-pretty text-text-muted">
-            {nodeName ? (
-              <>
-                The server calls itself{" "}
-                <span className="font-medium break-all text-text">{nodeName}</span>.
-              </>
-            ) : (
-              "The server sent no name."
-            )}
-          </p>
+          {nodeName && (
+            <p className="text-ui-sm text-pretty text-text-muted">
+              The server calls itself{" "}
+              <span className="font-medium break-all text-text">{nodeName}</span>.
+            </p>
+          )}
         </div>
         {serverLabel && nodeNameDiffers(pending.nodeName, serverLabel) && (
           <Callout tone="warning">
@@ -277,8 +264,8 @@ function PairContent({
           </Callout>
         )}
         <Callout tone="info">
-          Check that it matches the Fingerprint line from <Command>tmuxde pair</Command>. If it does
-          not, something between this browser and the server interfered.
+          Check that it matches the fingerprint from <Command>tmuxde pair</Command> or Add device. A
+          mismatch means something interfered.
         </Callout>
         {error && <Callout tone="danger">{error}</Callout>}
         <DialogFooter align="between">
@@ -303,22 +290,18 @@ function PairContent({
     >
       <DialogHeader>
         <DialogTitle>Pair with the server</DialogTitle>
-        <DialogDescription>
-          {trust === "unknown-device"
-            ? "The server no longer knows this browser. It was removed, or the server lost its device list. Pair again with a new code."
-            : "This browser needs one code from the server. After that it opens every machine the server lists."}
-        </DialogDescription>
+        {trust === "unknown-device" && (
+          <DialogDescription>
+            The server no longer knows this browser. Pair again with a new code.
+          </DialogDescription>
+        )}
       </DialogHeader>
-      <ol className="list-decimal space-y-2 ps-5 text-ui-md text-text">
-        <li>
-          On the server&apos;s host, run <Command>tmuxde pair</Command> as the user that runs
-          TmuxDE.
-          <span className="mt-1 block text-text-muted">
-            In Docker: <Command>docker exec &lt;container&gt; tmuxde pair</Command>
-          </span>
-        </li>
-        <li>Enter the code it prints. A code works once, for 10 minutes.</li>
-      </ol>
+      <p className="text-ui-md text-pretty text-text">
+        On the server&apos;s host, run <Command>tmuxde pair</Command> as the user that runs TmuxDE.
+        <span className="mt-1 block text-text-muted">
+          In Docker: <Command>docker exec &lt;container&gt; tmuxde pair</Command>
+        </span>
+      </p>
       <TextInput
         id={codeId}
         label="Pair code"
@@ -338,7 +321,7 @@ function PairContent({
       <TextInput
         id={nameId}
         label="Device name"
-        hint="Optional. The server lists this browser under it."
+        hint="Optional"
         value={deviceName}
         onChange={(event) => {
           setDeviceName(event.target.value);
@@ -352,8 +335,7 @@ function PairContent({
       />
       {error && <Callout tone="danger">{error}</Callout>}
       <p className="text-ui-sm text-pretty text-text-muted">
-        Another browser of yours is paired already? Under Settings, Devices, Add device, it shows a
-        code too.
+        A paired browser also makes codes under Settings, Devices, Add device.
       </p>
       <DialogFooter>
         <Button type="button" disabled={busy} onClick={closePairDialog}>
