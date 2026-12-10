@@ -246,7 +246,7 @@ describe("inspect", () => {
   it("keeps the phone scene full width and opens no column", () => {
     store().open({ kind: "new" });
     const markup = render({ layout: "phone", inspecting: true });
-    expect(markup).toContain("Tap a part to see its colors.");
+    expect(markup).toContain("Tap a part.");
     expect(markup).not.toContain('aria-label="Inspector"');
   });
 

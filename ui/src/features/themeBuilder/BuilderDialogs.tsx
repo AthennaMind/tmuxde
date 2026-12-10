@@ -20,8 +20,7 @@ export function RepairList({
   return (
     <div className="space-y-2">
       <p className="text-ui-md leading-5 text-pretty text-text-muted">
-        The themes file on the server has parts the hub refuses. They are ignored now. {action}{" "}
-        writes the file without them.
+        The themes file on the server has broken parts. {action} drops them.
       </p>
       <IssueList
         issues={issues}
@@ -74,7 +73,7 @@ export function BuilderDialogs({
   onConfirmOpen,
   onCancelOpen,
 }: BuilderDialogsProps) {
-  const both = paired ? `${name} and its pair go` : `${name} goes`;
+  const both = paired ? `${name} and its pair go back to how they` : `${name} goes back to how it`;
   return (
     <>
       <ConfirmDialog
@@ -83,8 +82,8 @@ export function BuilderDialogs({
         title="Discard changes?"
         description={
           unsaved
-            ? `${both} back to how they opened. Undo brings the changes back.`
-            : `${both} back to how they were saved. Undo brings the changes back.`
+            ? `${both} opened. Undo brings the changes back.`
+            : `${both} ${paired ? "were" : "was"} saved. Undo brings the changes back.`
         }
         confirmLabel="Discard changes"
         tone="danger"
@@ -96,8 +95,8 @@ export function BuilderDialogs({
         title={`Delete ${name}?`}
         description={
           childCount > 0
-            ? `It goes from your themes on every device. ${childCount === 1 ? "One theme extends it and loses" : `${childCount} themes extend it and lose`} what it sets.`
-            : "It goes from your themes on every device. Devices that use it switch to another theme."
+            ? `It goes from every device. ${childCount === 1 ? "One theme extends it and loses" : `${childCount} themes extend it and lose`} what it sets.`
+            : "It goes from every device. Devices that use it switch to another theme."
         }
         confirmLabel={deleting ? "Deleting…" : "Delete theme"}
         tone="danger"
@@ -111,7 +110,7 @@ export function BuilderDialogs({
         open={confirm?.kind === "overwrite"}
         onOpenChange={(open) => !open && onDismiss()}
         title="Replace the newer version?"
-        description={`${conflicts.length > 0 ? conflicts.join(" and ") : name} changed in another browser after you opened it. Saving puts your version in its place.`}
+        description={`${conflicts.length > 0 ? conflicts.join(" and ") : name} changed in another browser. Saving replaces that version with yours.`}
         confirmLabel="Save mine"
         tone="danger"
         onConfirm={() => onSave({ overwrite: true })}
@@ -132,7 +131,7 @@ export function BuilderDialogs({
         open={pendingOpen}
         onOpenChange={(open) => !open && onCancelOpen()}
         title="Drop unsaved changes?"
-        description={`Your changes to ${name} are not saved. Opening another theme drops them.`}
+        description={`Opening another theme drops your unsaved changes to ${name}.`}
         confirmLabel="Drop changes"
         tone="danger"
         onConfirm={onConfirmOpen}

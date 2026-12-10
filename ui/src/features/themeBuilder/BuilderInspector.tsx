@@ -7,15 +7,7 @@ import { compileWithout, issueAt } from "@/features/theming/themeEditing";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { tokenByKey } from "@/features/theming/tokenRegistry";
 import { parseColor, toHex } from "@/shared/color";
-import {
-  Button,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  IconButton,
-  Sheet,
-  cx,
-} from "@/shared/ui/kit";
+import { Button, DialogHeader, DialogTitle, IconButton, Sheet, cx } from "@/shared/ui/kit";
 import { Swatch } from "@/shared/ui/kit/Swatch";
 import { ColorRoleEditor } from "./BuilderPanelFields";
 import type { BuilderTheme } from "./builderTheme";
@@ -74,8 +66,8 @@ function goTo(layout: BuilderLayout, panel: BuilderPanelId, token?: string): voi
 
 function usesText(others: number): string {
   if (others === 0) return "Only this part uses it.";
-  if (others === 1) return "One other part uses it. It has an outline.";
-  return `${String(others)} other parts use it. They have an outline.`;
+  if (others === 1) return "1 other part uses it, outlined.";
+  return `${String(others)} other parts use it, outlined.`;
 }
 
 /** A compile of the draft without one block, as JSON so an edit elsewhere keeps it. */
@@ -268,9 +260,7 @@ function ColorRow({
         onChange={write}
         emptyPalette={
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 flex-1 basis-40 text-ui-sm text-text-muted">
-              This theme has no palette yet. Add colors in the Palette panel, or pick a color.
-            </p>
+            <p className="min-w-0 flex-1 basis-40 text-ui-sm text-text-muted">No palette yet.</p>
             <Button size="sm" onClick={() => goTo(layout, "palette")}>
               Open Palette
             </Button>
@@ -305,9 +295,6 @@ function ShadowRow({ tokenKey, view, layout, others, active, onActive }: RowProp
           />
         }
       />
-      <p className="text-ui-sm text-text-muted">
-        A shadow has layers of its own. The Shadows panel edits them.
-      </p>
       <p className="text-ui-sm text-text-muted">{usesText(others)}</p>
     </li>
   );
@@ -368,7 +355,7 @@ function NearbyParts({ inspected }: { inspected: InspectedElement }) {
   if (nearby.length < 2) return null;
   return (
     <div role="group" aria-label="Parts near your tap" className="space-y-1.5">
-      <p className="text-ui-sm text-text-muted">Parts near your tap. Pick the one you meant.</p>
+      <p className="text-ui-sm text-text-muted">Parts near your tap</p>
       <div className="flex flex-wrap gap-1.5">
         {nearby.map((label) => {
           const part = partByLabel(label);
@@ -433,9 +420,6 @@ export function BuilderInspector({
       >
         <DialogHeader>
           <DialogTitle>{inspected?.label ?? "Inspect"}</DialogTitle>
-          <DialogDescription>
-            The colors that paint this part. Remap one here, or go to its panel.
-          </DialogDescription>
         </DialogHeader>
         <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">{body}</div>
       </Sheet>
@@ -462,8 +446,7 @@ export function BuilderInspector({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
         {body ?? (
           <p className="text-ui-sm leading-5 text-pretty text-text-muted">
-            Click a part of the preview to see the colors that paint it. Arrow keys move between
-            parts, Enter picks one and Tab comes here. Escape leaves inspect mode.
+            Click a part of the preview, or use the arrow keys and Enter.
           </p>
         )}
       </div>

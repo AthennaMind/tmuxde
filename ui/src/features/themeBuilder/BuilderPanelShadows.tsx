@@ -19,13 +19,13 @@ const SHADOWS: readonly { name: ShadowName; label: string; hint: string; cssVar:
   {
     name: "ambient",
     label: "Ambient shadow",
-    hint: "Soft shadow under cards.",
+    hint: "Under cards.",
     cssVar: "--shadow-ambient",
   },
   {
     name: "float",
     label: "Float shadow",
-    hint: "Deep shadow under menus and dialogs.",
+    hint: "Under menus and dialogs.",
     cssVar: "--shadow-float",
   },
 ];
@@ -66,7 +66,7 @@ export function BuilderPanelShadows({ theme, compiled, parent, issues, edit }: P
               {layers === undefined
                 ? `From ${parent.name}.`
                 : layers.length === 0
-                  ? "This theme draws none."
+                  ? "No shadow."
                   : ""}
             </p>
             <div

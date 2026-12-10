@@ -41,8 +41,8 @@ function defaultSeeds(themes: readonly ThemeEntry[]): Record<ThemeScheme, Seeds>
 /** Tell how a start went, and what a twin still fails. */
 function announce(name: string, made: MakePairResult | null, twin: boolean): void {
   if (!twin || !made) {
-    toast.success(`Started ${name}. Undo goes back.`);
-    if (twin) toast.warning("Couldn't make the twin. Make pair in the header tries again.");
+    toast.success(`Started ${name}.`);
+    if (twin) toast.warning("Couldn't make the twin. Try Make pair.");
     return;
   }
   const twinName =
@@ -116,9 +116,7 @@ export function BuilderPanelStart({ scheme, themes }: PanelProps) {
 
   return (
     <div className="space-y-5">
-      <p className={panelHint}>
-        Each start replaces the open draft with a new theme. Undo brings the draft back.
-      </p>
+      <p className={panelHint}>A start replaces the open draft. Undo brings it back.</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label htmlFor={twinId} className="font-chrome text-ui-md text-text">
           Also make the light or dark twin
@@ -161,10 +159,6 @@ export function BuilderPanelStart({ scheme, themes }: PanelProps) {
             />
           ))}
         </div>
-        <p className={panelHint}>
-          Makes a palette of surfaces, text, accent and eight hues, then points every token at it.
-          Every contrast pair passes.
-        </p>
         <Button
           size="sm"
           variant="primary"
@@ -207,10 +201,7 @@ export function BuilderPanelStart({ scheme, themes }: PanelProps) {
         <h4 id={`${schemeId}-terminal`} className="font-chrome text-ui-md font-medium text-text">
           From terminal colors
         </h4>
-        <p className={panelHint}>
-          A Windows Terminal scheme or settings file, an iTerm2 .itermcolors file or a base16 YAML
-          file.
-        </p>
+        <p className={panelHint}>Windows Terminal, iTerm2 or base16.</p>
         <Button ref={importRef} size="sm" icon={FileUp} onClick={() => setImporting(true)}>
           Import terminal colors
         </Button>
@@ -221,8 +212,7 @@ export function BuilderPanelStart({ scheme, themes }: PanelProps) {
           From an image
         </h4>
         <p className={panelHint}>
-          Reads the main colors of a picture in this browser. The image is not kept or sent
-          anywhere. Uses the scheme chosen above.
+          Read in this browser, never kept or sent. Uses the scheme chosen above.
         </p>
         <input
           ref={fileRef}
@@ -255,7 +245,6 @@ export function BuilderPanelStart({ scheme, themes }: PanelProps) {
         onOpenChange={setImporting}
         finalFocus={importRef}
         title="Start from terminal colors"
-        description="A new theme takes the terminal colors from the file."
         confirmLabel="Start theme"
         offerTint
         onImport={(palette, options) => {

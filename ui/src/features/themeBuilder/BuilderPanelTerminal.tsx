@@ -9,7 +9,7 @@ import { issueAt, withColor } from "@/features/theming/themeEditing";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { Badge, Button, Callout, toast } from "@/shared/ui/kit";
 import { Disclosure } from "@/shared/ui/kit/Disclosure";
-import { ColorRoleRow, PanelIssues, panelHint, type PanelProps } from "./BuilderPanelFields";
+import { ColorRoleRow, PanelIssues, type PanelProps } from "./BuilderPanelFields";
 import { TERMINAL_GROUPS, TERMINAL_LABELS, panelIssues } from "./panelModel";
 import { useThemeBuilderStore } from "./themeBuilderStore";
 
@@ -49,7 +49,7 @@ export function BuilderPanelTerminal({ theme, shown, compiled, themes, issues, e
       {!followsApp && (
         <Callout tone="info">
           Your terminal uses the {terminalPaletteName(terminalTheme, savedThemeLibrary(themes))}{" "}
-          colors. Pick Match app under Terminal theme to see these there.
+          colors. Pick Match app to see these there.
         </Callout>
       )}
       <div className="flex flex-wrap gap-2">
@@ -117,7 +117,6 @@ export function BuilderPanelTerminal({ theme, shown, compiled, themes, issues, e
         onOpenChange={setImporting}
         finalFocus={importRef}
         title="Import terminal colors"
-        description="This theme's terminal colors come from the file. Save keeps them."
         confirmLabel="Use these colors"
         targetScheme={shown.scheme}
         notice={
@@ -133,12 +132,9 @@ export function BuilderPanelTerminal({ theme, shown, compiled, themes, issues, e
           // The importer writes our own hex, so the block takes it as is.
           edit((current) => ({ ...current, terminal: { ...palette.terminal } }));
           setImporting(false);
-          toast.success(`Terminal colors from ${palette.name}. Save to keep them.`);
+          toast.success(`Terminal colors from ${palette.name}`);
         }}
       />
-      <p className={panelHint}>
-        Unset colors come from the parent, or from this theme&apos;s tokens.
-      </p>
     </div>
   );
 }

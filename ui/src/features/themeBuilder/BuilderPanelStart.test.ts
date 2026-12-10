@@ -14,9 +14,7 @@ describe("BuilderPanelStart", () => {
     const props = { scheme: "dark", themes: [] } as unknown as PanelProps;
     const markup = renderToStaticMarkup(createElement(BuilderPanelStart, props));
     // `TerminalImportFormat` in `theming/terminalImport.ts`.
-    expect(markup).toContain(
-      "A Windows Terminal scheme or settings file, an iTerm2 .itermcolors file or a base16 YAML file.",
-    );
+    expect(markup).toContain("Windows Terminal, iTerm2 or base16.");
     for (const other of ["Alacritty", "kitty", "Ghostty", "and others"]) {
       expect(markup).not.toContain(other);
     }

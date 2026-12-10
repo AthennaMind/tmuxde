@@ -16,18 +16,17 @@ const SEEDS = [
   { key: "accent", label: "Accent", token: "brand.fill" },
 ] as const;
 
-const GROUPS: readonly { id: RoleGroupId; label: string; description: string }[] = [
+const GROUPS: readonly { id: RoleGroupId; label: string; description?: string }[] = [
   {
     id: "seeds",
     label: "Seeds",
-    description: "Tokens without a role of their own are made from these three.",
+    description: "Unset tokens are made from these three.",
   },
   ...TOKEN_GROUPS.filter((group) => group.id !== "elevation").map((group) => ({
     id: group.id as RoleGroupId,
     label: group.label,
-    description: group.description,
   })),
-  { id: "terminal", label: "Terminal", description: "The 16 terminal colors, text and cursor." },
+  { id: "terminal", label: "Terminal" },
 ];
 
 /** Roles every value of a group can take, and how many the theme sets. */
@@ -125,9 +124,7 @@ export function BuilderPanelRoles(props: PanelProps) {
           Auto map all
         </Button>
         <p className={panelHint}>
-          {hasPalette
-            ? "Points every token and terminal color at the palette. Undo brings yours back."
-            : "Add a palette first."}
+          {hasPalette ? "Replaces every role. Undo brings yours back." : "Add a palette first."}
         </p>
       </div>
       <div className="-mx-2">
@@ -144,7 +141,7 @@ export function BuilderPanelRoles(props: PanelProps) {
               onOpenChange={(next) => setGroup(group.id, next)}
               badge={set > 0 ? <Badge size="sm">{set} set</Badge> : undefined}
             >
-              <p className={`${panelHint} pb-2`}>{group.description}</p>
+              {group.description && <p className={`${panelHint} pb-2`}>{group.description}</p>}
               <div className="space-y-1">
                 {keys.map((key) => {
                   const token = THEME_TOKENS.find((entry) => entry.key === key);

@@ -50,7 +50,7 @@ export function PanelIssues({ issues }: { issues: readonly DocumentIssue[] }) {
 export function PairWideNote() {
   const linked = useThemeBuilderStore((s) => s.linked);
   if (!linked) return null;
-  return <p className={panelHint}>Changes here apply to both the dark and the light theme.</p>;
+  return <p className={panelHint}>Applies to both dark and light.</p>;
 }
 
 /** A small Reset for a value the theme sets itself. */
@@ -197,9 +197,7 @@ export function ColorRoleEditor({
           ))}
         </div>
       ) : (
-        (emptyPalette ?? (
-          <p className={panelHint}>The palette is empty. Add colors in the Palette panel.</p>
-        ))
+        (emptyPalette ?? <p className={panelHint}>No palette yet.</p>)
       )}
       {role.kind === "palette" && (
         <Slider
