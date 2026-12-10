@@ -229,7 +229,8 @@ function PairContent({
           <Command>tmuxde devices revoke &lt;id&gt;</Command>.
         </Callout>
         <p className="text-ui-sm text-pretty text-text-muted">
-          This browser would be device <span className="font-mono">{rejected.deviceId}</span>.
+          This browser would be device <span className="font-mono">{rejected.deviceId}</span>. Pair
+          again only once the fingerprints match.
         </p>
         <DialogFooter>
           <Button variant="primary" onClick={closePairDialog}>
@@ -316,6 +317,7 @@ function PairContent({
         autoCorrect="off"
         spellCheck={false}
         disabled={busy}
+        hint="Works once, for 10 minutes."
         error={codeError}
       />
       <TextInput
