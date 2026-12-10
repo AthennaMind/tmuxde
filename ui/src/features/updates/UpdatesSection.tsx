@@ -140,10 +140,7 @@ export function UpdatesSection() {
   );
 
   return (
-    <SettingsSection
-      title="Updates"
-      description="Check and install updates when you choose. No automatic checks or downloads."
-    >
+    <SettingsSection title="Updates">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <Button size="sm" disabled={busy || active} onClick={() => void check()}>
           {checking ? "Checking…" : "Check for updates"}
@@ -225,7 +222,7 @@ export function UpdatesSection() {
                     {component.reason ||
                       (component.eligible
                         ? `${(component.size / 1048576).toFixed(1)} MB download`
-                        : "Check for updates to see available version")}
+                        : "Not checked yet")}
                   </span>
                   {item && (
                     <span className="block text-ui-sm">
@@ -263,8 +260,7 @@ export function UpdatesSection() {
               .filter((component) => confirm.includes(component.id))
               .map((component) => component.name)
               .join(", ")}{" "}
-            will restart. Connections briefly disconnect while terminal sessions keep running.
-            Speech updates pause dictation.
+            will restart. Connections drop briefly. Terminal sessions keep running.
           </>
         }
         confirmLabel="Update"

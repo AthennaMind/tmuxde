@@ -39,9 +39,7 @@ import {
 /** Text each font draws in its own face. */
 const SAMPLE = "The quick brown fox 0O 1lI {} => !=";
 
-const LIMITS =
-  "WOFF2, TTF or OTF files, up to 10 MB each. This device keeps up to " +
-  `${UPLOADED_FONTS_MAX} fonts.`;
+const LIMITS = "WOFF2, TTF or OTF, up to 10 MB each.";
 
 const UNAVAILABLE = "This browser does not let TmuxDE keep fonts. Private windows often block it.";
 
@@ -149,7 +147,7 @@ export function FontsList({
     >
       <SettingsSection
         title="Fonts on this device"
-        description="Add font files to use them in themes and Text settings here. They stay in this browser and are not synced or sent to the server. Other devices show the next font in the list."
+        description="Kept in this browser. Not synced or sent to the server."
         action={
           <Button
             ref={addRef}
@@ -174,7 +172,7 @@ export function FontsList({
               {LIMITS} {used}
             </p>
             <p className={cx(settingsHint, "pointer-coarse:hidden")}>
-              {full ? "Remove a font to add another." : "Drop font files here, or use Add fonts."}
+              {full ? "Remove a font to add another." : "Drop font files here."}
             </p>
           </div>
           <input
@@ -201,9 +199,7 @@ export function FontsList({
           </div>
         )}
         {status !== "loading" && !unavailable && fonts.length === 0 && (
-          <p className={cx(settingsHint, "px-4 py-3")}>
-            No fonts yet. Fonts you add show here and in every font picker on this device.
-          </p>
+          <p className={cx(settingsHint, "px-4 py-3")}>No fonts yet.</p>
         )}
         {fonts.map((font) => (
           <FontRow
@@ -231,7 +227,7 @@ export function FontsList({
           if (!open && !removing) setConfirming(false);
         }}
         title={`Remove ${target?.family ?? "this font"}?`}
-        description="The file is deleted from this browser. Themes and settings that name this font show the next font in their list."
+        description="The file is deleted from this browser. Themes that use it show the next font in their list."
         confirmLabel={removing ? "Removing…" : "Remove font"}
         tone="danger"
         busy={removing}
@@ -391,7 +387,6 @@ function RenameDialog({
         </DialogHeader>
         <TextInput
           label="Family name"
-          hint="Themes and settings name the font by it. Letters, digits, spaces and . _ + & -."
           value={name}
           maxLength={64}
           autoComplete="off"

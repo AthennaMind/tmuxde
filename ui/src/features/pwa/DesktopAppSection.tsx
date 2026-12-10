@@ -36,7 +36,7 @@ export function DesktopAppSection() {
       {mac && (
         <SwitchRow
           label="Native title bar"
-          hint="Shows the macOS title bar above TmuxDE. Off puts tabs next to the window buttons. The window reopens to apply, and sessions keep running."
+          hint="The window reopens to apply."
           checked={native}
           onChange={(checked) => {
             setNative(checked);
@@ -55,18 +55,14 @@ export function DesktopAppSection() {
         <>
           <SwitchRow
             label="Check for updates automatically"
-            hint="Asks GitHub for a new version once a day. Off by default, so the app makes no requests outside your server by itself."
+            hint="Asks GitHub once a day."
             checked={state.autoUpdate}
             onChange={(checked) => {
               setState({ ...state, autoUpdate: checked });
               setAutoUpdateInShell(checked);
             }}
           />
-          <SettingsRow
-            label="Updates"
-            hint="Looks for a newer release and installs it after you confirm."
-            textLabel
-          >
+          <SettingsRow label="Updates" textLabel>
             {() => (
               <Button size="sm" onClick={() => checkForUpdatesInShell()}>
                 Check now

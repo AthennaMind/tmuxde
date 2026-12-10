@@ -22,7 +22,7 @@ export function ThemeDraftNotice() {
     <>
       <Callout tone="info">
         <div className="space-y-2">
-          <p>Unsaved changes to {name} are waiting in the theme builder.</p>
+          <p>Unsaved changes to {name}.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => openThemeBuilder()}>
               Open in builder

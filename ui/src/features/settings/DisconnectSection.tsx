@@ -32,11 +32,7 @@ export function DisconnectSection() {
 
   return (
     <SettingsSection title="Connection">
-      <SettingsRow
-        label="Disconnect"
-        hint="Signs this browser out. You sign in again with the relay token. Your tmux sessions keep running. This browser stays paired with the server."
-        textLabel
-      >
+      <SettingsRow label="Disconnect" hint="Signs out. This browser stays paired." textLabel>
         {() => (
           <Button size="sm" onClick={() => setConfirming(true)}>
             Disconnect
@@ -51,7 +47,7 @@ export function DisconnectSection() {
           if (!open && !leaving) setConfirming(false);
         }}
         title="Disconnect this browser?"
-        description="The relay token is removed from this browser. You need it to sign in again. Your tmux sessions keep running."
+        description="You need the relay token to sign in again. Your tmux sessions keep running."
         confirmLabel={leaving ? "Disconnecting…" : "Disconnect"}
         busy={leaving}
         // Stay open while it runs. The page navigates away after.
@@ -103,7 +99,7 @@ function ForgetDeviceRow() {
     <>
       <SettingsRow
         label="Forget this device"
-        hint="Removes this browser from the server, deletes its device key and pins, then signs out. You pair it again from the start."
+        hint="Unpairs this browser, deletes its device key and pins, then signs out."
         textLabel
       >
         {() => (
@@ -124,7 +120,7 @@ function ForgetDeviceRow() {
         description={
           result
             ? "Its device key and pins are deleted. The server still lists it, but no key can use that entry."
-            : "The server removes this browser and tells every machine. Then its device key and pins are deleted and it signs out. Your tmux sessions keep running."
+            : "The server and every machine drop this browser. Its device key and pins are deleted, then it signs out. Your tmux sessions keep running."
         }
         confirmLabel={result ? "Sign out" : forgetting ? "Forgetting…" : "Forget this device"}
         cancelLabel={result ? "Stay signed in" : "Cancel"}

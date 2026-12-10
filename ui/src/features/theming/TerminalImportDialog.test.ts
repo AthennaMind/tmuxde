@@ -19,7 +19,7 @@ describe("TerminalImportDialog", () => {
     expect(markup).toBe("");
   });
 
-  it("sums up a palette and says where the rest come from", () => {
+  it("sums up a palette", () => {
     expect(
       paletteSummary({
         name: "Paper",
@@ -27,6 +27,6 @@ describe("TerminalImportDialog", () => {
         terminal: { background: "#fdf6e3", foreground: "#333333" },
         warnings: [],
       }),
-    ).toBe("Paper. Light colors, 2 of 22 set. The rest come from the theme.");
+    ).toBe("Paper. Light colors, 2 of 22 set.");
   });
 });

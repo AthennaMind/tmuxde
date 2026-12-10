@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Switch, cx } from "@/shared/ui/kit";
+import { Badge, Switch, cx, type BadgeVariant } from "@/shared/ui/kit";
 
 /**
  * Focus indicator for raw controls on this page.
@@ -42,7 +42,14 @@ export function SettingsSection({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="space-y-2.5">
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div
+        className={cx(
+          "flex flex-wrap justify-between gap-x-4 gap-y-2",
+          // A lone heading centers on the action. With a description below it,
+          // the action lines up with the bottom of the text.
+          description ? "items-end" : "items-center",
+        )}
+      >
         <div className="min-w-0 flex-1 basis-56 space-y-1">
           <h2 id={headingId} className="text-ui-lg text-balance">
             {title}
@@ -141,16 +148,27 @@ export function SettingsRow({
   );
 }
 
-/** "This device." first, then the row's own hint. For settings kept per device. */
+/** A This device marker first, then the row's own hint. For settings kept per device. */
 export function DeviceHint({ children }: { children?: React.ReactNode }) {
-  return <HintLead lead="This device.">{children}</HintLead>;
+  return <HintLead lead="This device">{children}</HintLead>;
 }
 
-/** A bold lead sentence, then the rest of a row's hint. */
-export function HintLead({ lead, children }: { lead: string; children?: React.ReactNode }) {
+/** A short state marker, then the rest of a row's hint. */
+export function HintLead({
+  lead,
+  variant = "outline",
+  children,
+}: {
+  lead: string;
+  /** `soft` fills the marker, for a value the user set. */
+  variant?: BadgeVariant;
+  children?: React.ReactNode;
+}) {
   return (
     <>
-      <span className="font-medium text-text">{lead}</span>
+      <Badge variant={variant} size="sm" className="mr-1">
+        {lead}
+      </Badge>
       {children ? <> {children}</> : null}
     </>
   );

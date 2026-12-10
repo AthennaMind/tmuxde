@@ -62,11 +62,8 @@ export function DevicesThemeList({ library }: { library: ThemeLibrary }) {
 
   return (
     <>
-      <SettingsSection
-        title="Devices"
-        description="Each device keeps its own mode and themes. Use another device's choice here, or make this one the default."
-      >
-        <SettingsRow label="This device" hint="Other devices list your choice under this name.">
+      <SettingsSection title="Devices">
+        <SettingsRow label="This device">
           {(ids) => <DeviceNameInput key={identity.name} ids={ids} name={identity.name} />}
         </SettingsRow>
         {others.map(([id, entry]) => (
@@ -82,15 +79,9 @@ export function DevicesThemeList({ library }: { library: ThemeLibrary }) {
           />
         ))}
         {others.length === 0 && (
-          <p className={cx("px-4 py-3", settingsHint)}>
-            Other devices show here once they pick their own theme or name.
-          </p>
+          <p className={cx("px-4 py-3", settingsHint)}>No other devices yet.</p>
         )}
-        <SettingsRow
-          label="Default for new devices"
-          hint="Devices that never chose use this device's mode, themes and terminal colors."
-          textLabel
-        >
+        <SettingsRow label="Default for new devices" textLabel>
           {() => (
             <Button
               size="sm"
@@ -108,7 +99,7 @@ export function DevicesThemeList({ library }: { library: ThemeLibrary }) {
         open={confirming}
         onOpenChange={(open) => !open && !busy && setConfirming(false)}
         title={`Remove ${target?.name ?? "device"}?`}
-        description="It goes from this list on every device. It comes back if that device opens TmuxDE again with its own theme or name."
+        description="It goes from this list on every device. It comes back if that device opens TmuxDE again."
         confirmLabel={busy ? "Removing…" : "Remove device"}
         tone="danger"
         busy={busy}

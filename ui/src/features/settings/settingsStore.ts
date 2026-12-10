@@ -63,7 +63,7 @@ const defaultToolbarKeys: ToolbarKey[] = [
     key: "",
     visible: true,
     group: "core",
-    hint: "Sticky — press, then a letter",
+    hint: "Sticky. Press, then a letter",
   },
   {
     id: "alt",
@@ -71,7 +71,7 @@ const defaultToolbarKeys: ToolbarKey[] = [
     key: "",
     visible: true,
     group: "core",
-    hint: "Sticky — press, then a key",
+    hint: "Sticky. Press, then a key",
   },
   { id: "up", label: "↑", key: "\x1b[A", visible: true, group: "core" },
   { id: "down", label: "↓", key: "\x1b[B", visible: true, group: "core" },
@@ -125,7 +125,7 @@ const defaultToolbarKeys: ToolbarKey[] = [
     key: "\x1b\r",
     visible: false,
     group: "agent",
-    hint: "Same sequence as ⌥⏎ — what most terminals send for Shift+Enter",
+    hint: "Same as ⌥⏎, what most terminals send for Shift+Enter",
   },
 
   // Moving around.

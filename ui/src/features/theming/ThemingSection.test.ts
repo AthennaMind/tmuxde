@@ -14,9 +14,7 @@ vi.mock("@/features/connection/userDocumentsApi", () => ({
 // A server render reads initial store state: no user themes and no
 // devices, the dark scheme and the tmuxde themes.
 function render(visible: boolean): string {
-  return renderToStaticMarkup(
-    createElement(ThemingSection, { touch: false, visible, onEditTheme: () => {} }),
-  );
+  return renderToStaticMarkup(createElement(ThemingSection, { visible, onEditTheme: () => {} }));
 }
 
 /** Visible labels of the buttons, in order. */
@@ -57,7 +55,7 @@ describe("ThemingSection", () => {
     expect(markup).toContain('aria-label="Customize tmuxde Dark"');
     expect(markup).toContain(">Terminal theme</span>");
     expect(markup).toContain(">Match app</span>");
-    expect(markup).toContain("Other devices show here");
+    expect(markup).toContain("No other devices yet.");
     expect(markup).toContain(">Make default for new devices</button>");
     // The theme builder starts from here.
     expect(buttons(markup)).toContain("New theme");
@@ -93,10 +91,10 @@ describe("ThemingSection", () => {
     }
     expect(markup).toContain(">Code ligatures</label>");
     // Font rows use the shared picker, named by the row and following the theme.
-    expect(markup.match(/>From theme</g)).toHaveLength(3);
+    expect(markup.match(/text-text-muted">From theme</g)).toHaveLength(3);
     expect(markup).toContain(">Add fonts</button>");
-    // Every row a theme fills says so, and none offers Use theme yet.
-    expect(markup.match(/From theme\./g)).toHaveLength(14);
+    // Every row a theme fills says so with a marker, and none offers Use theme yet.
+    expect(markup.match(/>From theme</g)).toHaveLength(3 + 14);
     expect(markup).not.toContain("Use theme");
     // Each of them is a reveal target.
     expect(markup).toContain('data-settings-section="appearance.uiScale"');

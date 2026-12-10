@@ -70,11 +70,9 @@ describe("font choices", () => {
   });
 
   it("says which names are missing, or that an upload stays here", () => {
-    expect(fontListStatus(["Menlo"], "Menlo", [])).toBe(
-      "Not on this device: Menlo. The next font in the list shows.",
-    );
+    expect(fontListStatus(["Menlo"], "Menlo", [])).toBe("Not on this device: Menlo.");
     expect(fontListStatus([], "my mono", ["My Mono"])).toBe(
-      "my mono is uploaded on this device. Other devices show the next font in the list.",
+      "my mono is uploaded on this device only.",
     );
     expect(fontListStatus([], "Hack", ["My Mono"])).toBeNull();
     expect(fontListStatus([], null, ["My Mono"])).toBeNull();

@@ -392,9 +392,9 @@ function themesDescription(
   const devices = themes?.devices ? " Device choices in the file are left out." : "";
   const repair =
     storedProblems > 0
-      ? " Your themes file on the server has parts the hub refuses, listed below. The import writes the file without them."
+      ? " Parts of your themes file the hub refuses are listed below. The import drops them."
       : "";
-  return `${found}${replaces} Themes sync to every browser.${devices}${repair}`;
+  return `${found}${replaces}${devices}${repair}`;
 }
 
 /**
@@ -425,7 +425,7 @@ export function importMessage(
     case "settings":
       return {
         title: "Import settings?",
-        description: `${found} It replaces your synced settings on every browser. Settings marked This device stay as they are.`,
+        description: `${found} It replaces your synced settings on every browser.`,
       };
     case "keybindings":
       return {

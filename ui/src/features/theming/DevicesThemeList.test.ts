@@ -65,6 +65,6 @@ describe("DevicesThemeList", () => {
     shown.devices = {};
     const markup = render();
     expect(markup).not.toContain('aria-label="Remove');
-    expect(markup).toContain("Other devices show here once they pick their own theme or name.");
+    expect(markup).toContain("No other devices yet.");
   });
 });
