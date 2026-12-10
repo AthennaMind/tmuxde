@@ -152,22 +152,22 @@ const TRUST_NOTICE: Record<ListedTrustView, { icon: IconType; title: string; bod
   "server-key-changed": {
     icon: ShieldAlert,
     title: "Key changed",
-    body: "The server did not prove its pinned key. The key changed or the connection was interfered with.",
+    body: "The server did not prove its pinned key.",
   },
   "agent-key-changed": {
     icon: ShieldAlert,
     title: "Key check failed",
-    body: "The machine did not prove the key the server shared. Something on the path may interfere.",
+    body: "The machine did not prove the key the server shared.",
   },
   "device-key": {
     icon: ShieldAlert,
     title: "Device key damaged",
-    body: "This browser cannot read its own device key. Reset it, then pair with the server again.",
+    body: "This browser cannot read its device key. Reset it, then pair again.",
   },
   unsupported: {
     icon: ShieldOff,
     title: "Browser unsupported",
-    body: "This browser cannot encrypt. Use HTTPS or localhost in a current browser.",
+    body: "This browser cannot encrypt. Use HTTPS or localhost.",
   },
 };
 
@@ -400,8 +400,7 @@ export function SessionTree({
   const killPane = (session: string, pane: PaneInfo) =>
     setConfirm({
       title: `Kill pane ${pane.index}?`,
-      description:
-        "The pane and every process running in it are terminated. This cannot be undone.",
+      description: "All its processes end. This cannot be undone.",
       action: "Kill pane",
       run: () => inSession(session, [{ type: "pane:kill", id: pane.id }]),
     });
@@ -555,8 +554,7 @@ export function SessionTree({
               onSelect: () =>
                 setConfirm({
                   title: `Kill session "${name}"?`,
-                  description:
-                    "The session and every process in it are terminated. This cannot be undone.",
+                  description: "All its windows, panes and processes end. This cannot be undone.",
                   action: "Kill session",
                   run: () => sendClient()?.send({ type: "session:kill", name }),
                 }),
@@ -752,8 +750,7 @@ export function SessionTree({
                 onSelect: () =>
                   setConfirm({
                     title: `Kill window ${w.index} "${w.name}"?`,
-                    description:
-                      "The window, its panes and every process in them are terminated. This cannot be undone.",
+                    description: "All its panes and processes end. This cannot be undone.",
                     action: "Kill window",
                     run: () => inSession(name, [{ type: "window:kill", id: w.id }]),
                   }),
@@ -1223,12 +1220,7 @@ export function SessionTree({
         ) : unreachable ? (
           <div className="flex flex-col items-start gap-3 px-2 py-6">
             <PlugZap className="h-5 w-5 text-text-muted" aria-hidden />
-            <div>
-              <p className="text-sm font-medium">Can&apos;t reach this machine</p>
-              <p className="mt-1 text-sm text-text-muted">
-                Sessions keep running in tmux while the connection is down.
-              </p>
-            </div>
+            <p className="text-sm font-medium">Can&apos;t reach this machine</p>
             <Button size="sm" icon={RefreshCw} onClick={() => sendClient()?.connect()}>
               Try again
             </Button>
@@ -1241,12 +1233,7 @@ export function SessionTree({
         ) : sessions.length === 0 ? (
           <div className="flex flex-col items-start gap-3 px-2 py-6">
             <SquareTerminal className="h-5 w-5 text-text-muted" aria-hidden />
-            <div>
-              <p className="text-sm font-medium">No sessions yet</p>
-              <p className="mt-1 text-sm text-text-muted">
-                Create one to start a shell on this machine.
-              </p>
-            </div>
+            <p className="text-sm font-medium">No sessions yet</p>
             {!readOnly && (
               <Button
                 size="sm"

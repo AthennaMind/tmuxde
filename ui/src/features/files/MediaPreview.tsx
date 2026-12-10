@@ -101,7 +101,7 @@ function LoadGate({
   return (
     <div className="flex flex-col items-start gap-3 px-4 py-6">
       <p role="status" className="text-sm leading-relaxed text-text-muted">
-        {`This ${noun} is ${formatFileSize(size)}. The preview downloads the whole file first.`}
+        {`This ${noun} is ${formatFileSize(size)}.`}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => setConfirmed(true)}>
@@ -156,8 +156,7 @@ function ImagePreview({ path, target }: { path: string; target?: string }) {
   if (error || decodeError)
     return (
       <PreviewFailure path={path} target={target}>
-        Unable to show this image. The file may be missing, or in a format this browser does not
-        decode.
+        Unable to show this image.
       </PreviewFailure>
     );
   if (loading || !url) return <Notice>Loading image...</Notice>;
@@ -247,8 +246,7 @@ function VideoPreview({ path, target }: { path: string; target?: string }) {
   if (media.error || media.failed)
     return (
       <PreviewFailure path={path} target={target}>
-        Unable to play this video. This browser may not support its codec. Download it to play it in
-        another app.
+        Unable to play this video.
       </PreviewFailure>
     );
   return (
@@ -284,8 +282,7 @@ function AudioPreview({ path, target }: { path: string; target?: string }) {
   if (media.error || media.failed)
     return (
       <PreviewFailure path={path} target={target}>
-        Unable to play this audio file. This browser may not support its codec. Download it to play
-        it in another app.
+        Unable to play this audio file.
       </PreviewFailure>
     );
   return (
@@ -317,13 +314,7 @@ function browserShowsPdf(): boolean {
 
 function PdfPreview({ path, target }: { path: string; target?: string }) {
   if (!browserShowsPdf())
-    return (
-      <BinaryPreview
-        path={path}
-        target={target}
-        note="This browser has no PDF viewer. Download the file to open it in another app."
-      />
-    );
+    return <BinaryPreview path={path} target={target} note="This browser has no PDF viewer." />;
   return <PdfFrame path={path} target={target} />;
 }
 
@@ -333,7 +324,7 @@ function PdfFrame({ path, target }: { path: string; target?: string }) {
   if (error)
     return (
       <PreviewFailure path={path} target={target}>
-        Unable to open this PDF. Download it to open it in another app.
+        Unable to open this PDF.
       </PreviewFailure>
     );
   if (loading || !url) return <Notice>Loading PDF...</Notice>;
@@ -379,8 +370,7 @@ function FontPreview({ path, target }: { path: string; target?: string }) {
   if (error || (face?.url === url && face.status === "failed"))
     return (
       <PreviewFailure path={path} target={target}>
-        Unable to load this font. The file may be damaged, or in a format this browser does not
-        read.
+        Unable to load this font.
       </PreviewFailure>
     );
   if (loading || !url || face?.url !== url) return <Notice>Loading font...</Notice>;

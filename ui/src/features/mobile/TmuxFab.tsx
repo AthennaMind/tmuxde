@@ -135,8 +135,7 @@ export function TmuxFab() {
         if (!activePaneId || panes.length < 2) return;
         setPendingConfirm({
           title: "Kill this pane?",
-          description:
-            "The pane and every process running in it are terminated. This cannot be undone.",
+          description: "All its processes end. This cannot be undone.",
           confirmLabel: "Kill Pane",
           run: () => getRelayClient()?.send({ type: "pane:kill", id: activePaneId }),
         });
@@ -164,8 +163,7 @@ export function TmuxFab() {
         const name = windows.find((w) => w.id === activeWindowId)?.name;
         setPendingConfirm({
           title: name ? `Kill window "${name}"?` : "Kill this window?",
-          description:
-            "The window, all of its panes and every process in them are terminated. This cannot be undone.",
+          description: "All its panes and processes end. This cannot be undone.",
           confirmLabel: "Kill Window",
           run: () => getRelayClient()?.send({ type: "window:kill", id: activeWindowId }),
         });

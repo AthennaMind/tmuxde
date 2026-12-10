@@ -103,8 +103,7 @@ export function UploadControl({
             <br />
             <span className="break-all font-mono">{destination.path}</span>
             <br />
-            Existing files with matching names will be replaced after upload completes. Limit:{" "}
-            {limitLabel} per file.
+            Files with the same name are replaced.
           </>
         }
         confirmLabel="Upload"

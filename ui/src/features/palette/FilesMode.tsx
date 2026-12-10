@@ -97,9 +97,9 @@ function FilesModeContent({
         ? ""
         : term
           ? result?.truncated
-            ? "No matches in scanned files. Narrow the search."
+            ? "No matches. Search was partial."
             : `No files match “${term}”.`
-          : "Type to find a file. Files you open appear here.");
+          : "No recent files.");
   const count = paths.length
     ? `${paths.length} ${term ? (paths.length === 1 ? "match" : "matches") : "recent"}${result?.truncated ? " · partial" : ""}`
     : "";

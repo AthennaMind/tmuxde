@@ -34,8 +34,8 @@ export function ChangeDiscardDialog({
       title={deleting ? `Delete ${label}?` : `Discard changes to ${label}?`}
       description={
         deleting
-          ? "Selected untracked files will be permanently deleted. Git cannot recover them."
-          : "Unstaged changes will be lost. Files will return to their staged versions. Staged changes will be kept."
+          ? "Git cannot recover untracked files."
+          : "Unstaged changes will be lost. Staged changes stay."
       }
       cancelLabel={error ? "Close" : "Cancel"}
       confirmLabel={

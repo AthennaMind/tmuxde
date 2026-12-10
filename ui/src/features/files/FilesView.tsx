@@ -564,11 +564,9 @@ export function FilesView({ repo }: { repo: RepositoryState }) {
         <div className="space-y-3 px-3 py-4 text-sm">
           <div role="alert" className="space-y-2">
             <p className="break-words text-signal-failed">{repo.error}</p>
-            <p className="text-text-muted">
-              {repo.error === "Access denied: path outside allowed directories"
-                ? "Files follow active pane. Select a pane in an allowed folder from Sessions, or ask machine owner to allow this folder."
-                : "Try refreshing files. If this keeps failing, select another pane from Sessions."}
-            </p>
+            {repo.error === "Access denied: path outside allowed directories" && (
+              <p className="text-text-muted">Select a pane in an allowed folder.</p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button

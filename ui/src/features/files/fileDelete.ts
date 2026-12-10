@@ -11,9 +11,7 @@ function assertDeletable(machine: string, path: string) {
       (draft) => draft.machine === machine && pathWithin(draft.path, path) && draftProtected(draft),
     )
   )
-    throw new Error(
-      "Save or close unsaved files before deleting. Files may also be saving or moving.",
-    );
+    throw new Error("Save or close unsaved files before deleting.");
   const overlay = useFileStore.getState().editorFile;
   if (overlay && pathWithin(overlay, path))
     throw new Error("Close overlay editor before deleting this file.");

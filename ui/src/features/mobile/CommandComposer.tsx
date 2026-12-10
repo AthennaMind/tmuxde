@@ -271,6 +271,6 @@ function ComposerBody({
 }
 
 function emptyStateFor(tab: Tab): string {
-  if (tab === "snippets") return "No snippets yet. Save one from the palette.";
-  return "Nothing yet — commands you send appear here.";
+  if (tab === "snippets") return "No snippets yet.";
+  return "No recent commands.";
 }

@@ -1,4 +1,4 @@
-import { DialogDescription, DialogHeader, DialogTitle, ScrollArea, Sheet } from "@/shared/ui/kit";
+import { DialogHeader, DialogTitle, ScrollArea, Sheet } from "@/shared/ui/kit";
 import { useSettingsStore } from "@/features/settings/settingsStore";
 import { cheatsheetFor } from "./gestureCheatsheet";
 
@@ -25,7 +25,6 @@ export function GestureHelpSheet({
     <Sheet open={open} onOpenChange={onOpenChange} className="h-[70vh]">
       <DialogHeader>
         <DialogTitle>Gestures</DialogTitle>
-        <DialogDescription>What this screen does that it does not say out loud.</DialogDescription>
       </DialogHeader>
 
       <ScrollArea className="-mx-4 h-0 flex-1 px-4">
@@ -54,10 +53,6 @@ export function GestureHelpSheet({
               </ul>
             </section>
           ))}
-
-          <p className="text-ui-sm text-text-muted">
-            Every gesture here can be switched off in Settings › Gestures.
-          </p>
         </div>
       </ScrollArea>
     </Sheet>

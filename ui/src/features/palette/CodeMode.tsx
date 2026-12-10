@@ -101,12 +101,12 @@ function CodeResults({
       : context.result && !root
         ? "This folder is outside a Git repository."
         : !query.trim()
-          ? "Find text in files on disk. Unsaved edits are not searched."
+          ? "Unsaved edits are not searched."
           : busy
             ? "Searching…"
             : !result?.matches.length
               ? result?.truncated
-                ? "No matches in scanned files. Search is partial. Narrow file filters."
+                ? "No matches. Search was partial."
                 : "No matching lines."
               : null);
   useEffect(() => {
@@ -178,8 +178,7 @@ function CodeResults({
           />
         ))}
         <p className="col-span-2 font-sans text-ui-sm text-text-muted">
-          Comma-separated patterns. * matches names. ** includes folders. Untracked files follow Git
-          ignore rules.
+          Untracked files follow Git ignore rules.
         </p>
       </div>
       <CommandList aria-busy={busy} aria-label="Repository matches">
@@ -211,8 +210,7 @@ function CodeResults({
         )}
         {result?.truncated && !!result.matches.length && (
           <p role="status" className="px-2 py-2 text-ui-sm text-text-muted">
-            Partial results. Scan limits or skipped files left content unsearched. Narrow file
-            filters.
+            Partial results. Narrow file filters.
           </p>
         )}
       </CommandList>

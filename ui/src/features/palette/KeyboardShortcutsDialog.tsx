@@ -1,13 +1,5 @@
 import { useId, useRef } from "react";
-import {
-  Button,
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Kbd,
-} from "@/shared/ui/kit";
+import { Button, Dialog, DialogFooter, DialogHeader, DialogTitle, Kbd } from "@/shared/ui/kit";
 import { formatChord, parseChord, type Chord } from "@/features/keybindings/chord";
 import { chordSpeech } from "@/features/keybindings/chordSpeech";
 import { COMMAND_GROUPS, COMMAND_IDS, COMMAND_INFO } from "@/features/keybindings/commandIds";
@@ -41,7 +33,7 @@ const fixedKeys = [
   { chords: ["ctrl+d"], description: "Send EOF, in the terminal" },
   { chords: ["ctrl+l"], description: "Clear terminal" },
   { chords: ["ctrl+z"], description: "Suspend process" },
-  { chords: ["mod+enter"], description: "Run typed text in the terminal, from the palette" },
+  { chords: ["mod+enter"], description: "Run palette text in the terminal" },
   { chords: ["mod+v"], description: "Paste a screenshot as a photo" },
 ];
 
@@ -166,9 +158,6 @@ export function KeyboardShortcutsDialog() {
     >
       <DialogHeader>
         <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <DialogDescription>
-          Shortcuts sync to every browser. Change them in Settings.
-        </DialogDescription>
       </DialogHeader>
       <div>
         <section aria-labelledby={`${base}agent`}>

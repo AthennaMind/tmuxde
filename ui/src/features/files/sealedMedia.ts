@@ -29,7 +29,7 @@ const SEALED_PATH = "/_sealed/";
  * The blob holds the whole file in memory.
  */
 export const MEDIA_BLOB_LIMIT = 512 * 1024 * 1024;
-export const MEDIA_TOO_LARGE_TEXT = "File too large to preview here. Download it instead.";
+export const MEDIA_TOO_LARGE_TEXT = "File too large to preview.";
 
 /** One file the worker serves. */
 export interface SealedMedia {

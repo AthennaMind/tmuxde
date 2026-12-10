@@ -70,12 +70,7 @@ export function PaneListPanel() {
         <DialogHeader>
           <DialogTitle>Panes</DialogTitle>
         </DialogHeader>
-        <EmptyState
-          icon={LayoutGrid}
-          title="No panes available"
-          body="Attach to a session to see panes"
-          className="flex-1"
-        />
+        <EmptyState icon={LayoutGrid} title="No panes available" className="flex-1" />
       </Sheet>
     );
   }
@@ -213,7 +208,7 @@ export function PaneListPanel() {
           if (!open) setKilling(null);
         }}
         title={killingPane ? `Kill pane ${killingPane.index}?` : "Kill this pane?"}
-        description="The pane and every process running in it are terminated. This cannot be undone."
+        description="All its processes end. This cannot be undone."
         confirmLabel="Kill pane"
         tone="danger"
         onConfirm={() => {

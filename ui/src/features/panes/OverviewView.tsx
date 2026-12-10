@@ -146,19 +146,11 @@ export function OverviewView({ className }: { className?: string }) {
           <PreviewControls size={previewSize} setSize={setPreviewSize} />
         </header>
         {error && !machines.length ? (
-          <EmptyState
-            icon={PlugZap}
-            title="Server unavailable"
-            body="Waiting for connection. Retrying automatically."
-          />
+          <EmptyState icon={PlugZap} title="Server unavailable" body="Reconnecting…" />
         ) : !loaded ? (
           <Loading label="Loading machines" />
         ) : !machines.length ? (
-          <EmptyState
-            icon={SquareTerminal}
-            title="No machines registered"
-            body="Connected machines appear here."
-          />
+          <EmptyState icon={SquareTerminal} title="No machines registered" />
         ) : panes.length ? (
           <ul
             aria-label="Terminal previews"
@@ -179,7 +171,6 @@ export function OverviewView({ className }: { className?: string }) {
           <EmptyState
             icon={SquareTerminal}
             title="No terminals yet"
-            body="Start a session to see its panes here."
             action={
               !readOnly && available ? (
                 <Button
@@ -325,7 +316,7 @@ function EmptyState({
 }: {
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   title: string;
-  body: string;
+  body?: string;
   action?: React.ReactNode;
 }) {
   return (
@@ -333,7 +324,7 @@ function EmptyState({
       <Icon aria-hidden className="h-5 w-5 text-text-muted" />
       <div className="space-y-1">
         <p className="text-sm font-medium text-text">{title}</p>
-        <p className="text-ui-md leading-5 text-text-muted text-pretty">{body}</p>
+        {body && <p className="text-ui-md leading-5 text-text-muted text-pretty">{body}</p>}
       </div>
       {action}
     </div>
