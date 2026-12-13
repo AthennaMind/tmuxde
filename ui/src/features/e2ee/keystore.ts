@@ -5,8 +5,10 @@ import {
   type HybridKeyPair,
   MLKEM_SEED_LENGTH,
   PUBLIC_KEY_LENGTH,
+  X25519_KEY_LENGTH,
   fingerprint,
   generateKeyPair,
+  importX25519Secret,
 } from "./xwing";
 
 // Device key D and node pins, kept in IndexedDB.
@@ -16,11 +18,16 @@ import {
 // stops a script from reading the raw key. It does not stop a copy of the
 // whole profile: the wrapping key travels with it.
 //
+// WebKit reads a stored X25519 CryptoKey back as null (WebKit bugs 312279
+// and 328001, fixed in 326139@main). Where a browser cannot clone one, the
+// X25519 secret is wrapped like the seed and imported again for each use.
+//
 // Pins map a machine ID to a node public key pk_A. The server's pin, machine
 // "local", comes from pairing. Agent pins come from the server's list. One
 // node key is never pinned under two machine IDs. Sign out keeps both.
 
 const SEED_AAD = "tmuxde-v2 device seed";
+const X25519_AAD = "tmuxde-v2 device x25519";
 const WRAP_IV_LENGTH = 12;
 const DB_NAME = "tmuxde-seal";
 const DB_VERSION = 1;
@@ -28,10 +35,21 @@ const DEVICE_STORE = "device";
 const PIN_STORE = "pins";
 const DEVICE_KEY = "device";
 
-/** Device key as stored. Neither CryptoKey can be exported. */
+/** An AES-GCM ciphertext under wrapKey, tag included. */
+interface WrappedSecret {
+  iv: Bytes;
+  ciphertext: Bytes;
+}
+
+/**
+ * Device key as stored. No CryptoKey can be exported. It holds either the
+ * X25519 CryptoKey or the wrapped X25519 secret, never both.
+ */
 export interface StoredDeviceKey {
-  x25519: CryptoKey;
-  /** AES-GCM key that wraps the ML-KEM seed. */
+  x25519?: CryptoKey;
+  /** The 32 byte X25519 secret, where the browser cannot keep x25519. */
+  wrappedX25519?: WrappedSecret;
+  /** AES-GCM key that wraps the ML-KEM seed, and the X25519 secret if stored. */
   wrapKey: CryptoKey;
   iv: Bytes;
   /** AES-GCM of the 64 byte seed, tag included. */
@@ -195,44 +213,135 @@ export function indexedDbBackend(): KeystoreBackend {
   };
 }
 
-async function newDeviceKey(): Promise<StoredDeviceKey> {
-  const pair = await generateKeyPair();
+/**
+ * True when this browser clones a private X25519 CryptoKey intact.
+ * Structured clone runs the same code as IndexedDB.
+ */
+export async function canKeepX25519Key(): Promise<boolean> {
   try {
-    const wrapKey = (await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-      "encrypt",
-      "decrypt",
-    ])) as CryptoKey;
-    const iv = crypto.getRandomValues(new Uint8Array(WRAP_IV_LENGTH));
-    const wrappedSeed = new Uint8Array(
-      await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv, additionalData: seedAad(pair.publicKey) },
-        wrapKey,
-        pair.privateKey.mlkemSeed,
-      ),
+    const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, [
+      "deriveBits",
+    ])) as CryptoKeyPair;
+    const copy: unknown = structuredClone(pair.privateKey);
+    return (
+      copy instanceof CryptoKey &&
+      copy.type === "private" &&
+      copy.algorithm.name === "X25519" &&
+      copy.usages.includes("deriveBits")
     );
-    return {
-      x25519: pair.privateKey.x25519,
-      wrapKey,
-      iv,
-      wrappedSeed,
-      publicKey: pair.publicKey,
-      createdAt: Date.now(),
-    };
-  } finally {
-    wipe(pair.privateKey.mlkemSeed);
+  } catch {
+    return false;
   }
 }
 
-function seedAad(publicKey: Uint8Array): Bytes {
-  const label = utf8(SEED_AAD);
-  const out = new Uint8Array(label.length + publicKey.length);
-  out.set(label, 0);
-  out.set(publicKey, label.length);
+async function newDeviceKey(keepX25519Key: boolean): Promise<StoredDeviceKey> {
+  const secrets = keepX25519Key
+    ? undefined
+    : {
+        x25519Secret: crypto.getRandomValues(new Uint8Array(X25519_KEY_LENGTH)),
+        mlkemSeed: crypto.getRandomValues(new Uint8Array(MLKEM_SEED_LENGTH)),
+      };
+  try {
+    const pair = await generateKeyPair(secrets);
+    try {
+      const wrapKey = (await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+        "encrypt",
+        "decrypt",
+      ])) as CryptoKey;
+      const seed = await wrapSecret(wrapKey, SEED_AAD, pair.publicKey, pair.privateKey.mlkemSeed);
+      const stored: StoredDeviceKey = {
+        wrapKey,
+        iv: seed.iv,
+        wrappedSeed: seed.ciphertext,
+        publicKey: pair.publicKey,
+        createdAt: Date.now(),
+      };
+      if (secrets) {
+        stored.wrappedX25519 = await wrapSecret(
+          wrapKey,
+          X25519_AAD,
+          pair.publicKey,
+          secrets.x25519Secret,
+        );
+      } else {
+        stored.x25519 = pair.privateKey.x25519;
+      }
+      return stored;
+    } finally {
+      wipe(pair.privateKey.mlkemSeed);
+    }
+  } finally {
+    if (secrets) {
+      wipe(secrets.x25519Secret);
+      wipe(secrets.mlkemSeed);
+    }
+  }
+}
+
+async function wrapSecret(
+  wrapKey: CryptoKey,
+  label: string,
+  publicKey: Uint8Array,
+  secret: Bytes,
+): Promise<WrappedSecret> {
+  const iv = crypto.getRandomValues(new Uint8Array(WRAP_IV_LENGTH));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData: wrapAad(label, publicKey) },
+      wrapKey,
+      secret,
+    ),
+  );
+  return { iv, ciphertext };
+}
+
+/** Opens a wrapped secret. A secret that does not open is a damaged key. */
+async function unwrapSecret(
+  stored: StoredDeviceKey,
+  label: string,
+  wrapped: WrappedSecret,
+  length: number,
+): Promise<Bytes> {
+  let secret: Bytes;
+  try {
+    secret = new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: wrapped.iv, additionalData: wrapAad(label, stored.publicKey) },
+        stored.wrapKey,
+        wrapped.ciphertext,
+      ),
+    );
+  } catch (error) {
+    // The wrapped secret or its key no longer match.
+    if (error instanceof DOMException && error.name === "OperationError") throw damaged(error);
+    throw error;
+  }
+  if (secret.length !== length) {
+    wipe(secret);
+    throw damaged();
+  }
+  return secret;
+}
+
+function wrapAad(label: string, publicKey: Uint8Array): Bytes {
+  const prefix = utf8(label);
+  const out = new Uint8Array(prefix.length + publicKey.length);
+  out.set(prefix, 0);
+  out.set(publicKey, prefix.length);
   return out;
 }
 
 function damaged(cause?: unknown): SealError {
   return new SealError("device-key", "stored device key is damaged", { cause });
+}
+
+function isWrappedSecret(value: WrappedSecret | undefined): value is WrappedSecret {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    ArrayBuffer.isView(value.iv) &&
+    ArrayBuffer.isView(value.ciphertext)
+  );
 }
 
 function isDeviceKey(value: StoredDeviceKey | undefined): value is StoredDeviceKey {
@@ -243,8 +352,9 @@ function isDeviceKey(value: StoredDeviceKey | undefined): value is StoredDeviceK
     value.publicKey.length === PUBLIC_KEY_LENGTH &&
     ArrayBuffer.isView(value.iv) &&
     ArrayBuffer.isView(value.wrappedSeed) &&
-    value.x25519 instanceof CryptoKey &&
-    value.wrapKey instanceof CryptoKey
+    value.wrapKey instanceof CryptoKey &&
+    // Exactly one form of the X25519 half.
+    value.x25519 instanceof CryptoKey !== isWrappedSecret(value.wrappedX25519)
   );
 }
 
@@ -267,17 +377,21 @@ function requestPersistence(): void {
 interface KeystoreOptions {
   /** Runs once a new device key is stored. Defaults to navigator.storage.persist. */
   persist?: () => void;
+  /** Whether a new key keeps its X25519 CryptoKey. Defaults to canKeepX25519Key. */
+  keepX25519Key?: () => Promise<boolean>;
 }
 
 export class Keystore {
   readonly #backend: KeystoreBackend;
   readonly #persist: () => void;
+  readonly #keepX25519Key: () => Promise<boolean>;
   #device: Promise<StoredDeviceKey> | undefined;
   readonly #pinWrites = new OrderedQueue();
 
   constructor(backend: KeystoreBackend, options: KeystoreOptions = {}) {
     this.#backend = backend;
     this.#persist = options.persist ?? requestPersistence;
+    this.#keepX25519Key = options.keepX25519Key ?? canKeepX25519Key;
   }
 
   /** Keys live in page memory only: a reload loses the device key and pins. */
@@ -290,7 +404,7 @@ export class Keystore {
       const existing = await this.#backend.readDevice();
       if (isDeviceKey(existing)) return existing;
       if (existing !== undefined) throw damaged();
-      const created = await newDeviceKey();
+      const created = await newDeviceKey(await this.#keepX25519Key());
       const stored = await this.#backend.addDevice(created);
       if (!isDeviceKey(stored)) throw damaged();
       // Only the tab that stored the key asks, and only where it lasts.
@@ -309,28 +423,31 @@ export class Keystore {
    */
   async deviceKey(): Promise<HybridKeyPair> {
     const stored = await this.#stored();
-    let seed: Bytes;
+    const seed = await unwrapSecret(
+      stored,
+      SEED_AAD,
+      { iv: stored.iv, ciphertext: stored.wrappedSeed },
+      MLKEM_SEED_LENGTH,
+    );
     try {
-      seed = new Uint8Array(
-        await crypto.subtle.decrypt(
-          { name: "AES-GCM", iv: stored.iv, additionalData: seedAad(stored.publicKey) },
-          stored.wrapKey,
-          stored.wrappedSeed,
-        ),
-      );
+      return {
+        privateKey: { x25519: await this.#x25519(stored), mlkemSeed: seed },
+        publicKey: copyBytes(stored.publicKey),
+      };
     } catch (error) {
-      // The wrapped seed or its key no longer match.
-      if (error instanceof DOMException && error.name === "OperationError") throw damaged(error);
+      wipe(seed);
       throw error;
     }
-    if (seed.length !== MLKEM_SEED_LENGTH) {
-      wipe(seed);
-      throw damaged();
+  }
+
+  async #x25519(stored: StoredDeviceKey): Promise<CryptoKey> {
+    if (stored.x25519) return stored.x25519;
+    const secret = await unwrapSecret(stored, X25519_AAD, stored.wrappedX25519!, X25519_KEY_LENGTH);
+    try {
+      return await importX25519Secret(secret);
+    } finally {
+      wipe(secret);
     }
-    return {
-      privateKey: { x25519: stored.x25519, mlkemSeed: seed },
-      publicKey: copyBytes(stored.publicKey),
-    };
   }
 
   async devicePublicKey(): Promise<Bytes> {
