@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SealError } from "./frame";
-import { type KeystoreBackend, Keystore, type StoredDeviceKey, memoryBackend } from "./keystore";
+import {
+  type KeystoreBackend,
+  Keystore,
+  type StoredDeviceKey,
+  canKeepX25519Key,
+  memoryBackend,
+} from "./keystore";
 import { fingerprint, generateKeyPair, publicKeyOf } from "./xwing";
 import { toHex } from "./bytes";
 
@@ -20,10 +26,11 @@ describe("device key", () => {
     const keystore = new Keystore(backend);
     const pair = await keystore.deviceKey();
     const stored = (await backend.readDevice()) as StoredDeviceKey;
-    expect(stored.x25519.extractable).toBe(false);
+    expect(stored.wrappedX25519).toBeUndefined();
+    expect(stored.x25519?.extractable).toBe(false);
     expect(stored.wrapKey.extractable).toBe(false);
     await expect(crypto.subtle.exportKey("raw", stored.wrapKey)).rejects.toThrow();
-    await expect(crypto.subtle.exportKey("pkcs8", stored.x25519)).rejects.toThrow();
+    await expect(crypto.subtle.exportKey("pkcs8", stored.x25519!)).rejects.toThrow();
     expect(Object.keys(stored)).not.toContain("mlkemSeed");
     expect(stored.wrappedSeed).toHaveLength(64 + 16);
     expect(toHex(stored.wrappedSeed)).not.toContain(toHex(pair.privateKey.mlkemSeed));
@@ -64,6 +71,88 @@ describe("device key", () => {
     expect((await keystore.deviceKey()).publicKey).toEqual(after);
     // Pins stay. Each machine asks for pairing again on its own.
     expect(await keystore.pin("alpha")).toBeDefined();
+  });
+});
+
+/**
+ * Storage as WebKit has it today: records go through structured clone, and
+ * one that holds an X25519 CryptoKey reads back as null.
+ */
+function webkitBackend(): KeystoreBackend {
+  const base = memoryBackend();
+  const read = (stored: StoredDeviceKey | undefined) =>
+    stored?.x25519 ? (null as unknown as StoredDeviceKey) : structuredClone(stored);
+  return {
+    ...base,
+    memory: false,
+    readDevice: async () => read(await base.readDevice()),
+    addDevice: async (key) => {
+      const existing = await base.readDevice();
+      if (existing) return read(existing) as StoredDeviceKey;
+      await base.addDevice(structuredClone(key));
+      return key;
+    },
+  };
+}
+
+describe("device key where the browser cannot keep an X25519 CryptoKey", () => {
+  const persist = () => {};
+  const wrapped = { persist, keepX25519Key: () => Promise.resolve(false) };
+
+  it("loses a kept CryptoKey on reload, as WebKit does", async () => {
+    const backend = webkitBackend();
+    await new Keystore(backend, {
+      persist,
+      keepX25519Key: () => Promise.resolve(true),
+    }).deviceKey();
+    await expect(new Keystore(backend, { persist }).deviceKey()).rejects.toMatchObject({
+      reason: "device-key",
+    });
+  });
+
+  it("wraps the X25519 secret and reads it back after a reload", async () => {
+    const backend = webkitBackend();
+    const before = await new Keystore(backend, wrapped).deviceKey();
+    const stored = (await backend.readDevice()) as StoredDeviceKey;
+    expect(stored.x25519).toBeUndefined();
+    expect(stored.wrappedX25519?.ciphertext).toHaveLength(32 + 16);
+    expect(before.privateKey.x25519.extractable).toBe(false);
+    expect(await publicKeyOf(before.privateKey)).toEqual(stored.publicKey);
+
+    // A new keystore on the same storage is the next page load.
+    const after = await new Keystore(backend, { persist }).deviceKey();
+    expect(after.publicKey).toEqual(before.publicKey);
+    expect(after.privateKey.x25519.extractable).toBe(false);
+    expect(await publicKeyOf(after.privateKey)).toEqual(before.publicKey);
+  });
+
+  it("names a wrapped secret that no longer opens", async () => {
+    const backend = memoryBackend();
+    const keystore = new Keystore(backend, wrapped);
+    await keystore.devicePublicKey();
+    const stored = (await backend.readDevice()) as StoredDeviceKey;
+    const ciphertext = stored.wrappedX25519!.ciphertext;
+    ciphertext[0] = (ciphertext.at(0) ?? 0) ^ 1;
+    await expect(keystore.deviceKey()).rejects.toMatchObject({ reason: "device-key" });
+  });
+
+  it("names a record without exactly one X25519 half", async () => {
+    const backend = memoryBackend();
+    await new Keystore(backend, wrapped).devicePublicKey();
+    const stored = (await backend.readDevice()) as StoredDeviceKey;
+    const { wrappedX25519: _, ...neither } = stored;
+    const pair = await generateKeyPair();
+    for (const record of [neither, { ...stored, x25519: pair.privateKey.x25519 }]) {
+      const other = memoryBackend();
+      await other.addDevice(record);
+      await expect(new Keystore(other).devicePublicKey()).rejects.toMatchObject({
+        reason: "device-key",
+      });
+    }
+  });
+
+  it("finds that this runtime keeps X25519 keys", async () => {
+    await expect(canKeepX25519Key()).resolves.toBe(true);
   });
 });
 

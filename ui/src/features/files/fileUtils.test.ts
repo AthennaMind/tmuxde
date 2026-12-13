@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { fileMimeType, getFileCategory, getFileViewMode, previewLimit } from "./fileUtils";
+import {
+  fileMimeType,
+  getFileCategory,
+  getFileViewMode,
+  getMonacoLanguage,
+  previewLimit,
+} from "./fileUtils";
+
+describe("editor languages", () => {
+  it.each([
+    ["/src/Makefile", "makefile"],
+    ["GNUmakefile", "makefile"],
+    ["rules.mk", "makefile"],
+    [".env", "dotenv"],
+    ["/app/.env.local", "dotenv"],
+    ["prod.env", "dotenv"],
+    ["api/v1/ping.proto", "proto"],
+    ["src/pages/index.astro", "astro"],
+    ["environment.ts", "typescript"],
+    ["notes.txt", "plaintext"],
+  ])("%s edits as %s", (path, language) => {
+    expect(getMonacoLanguage(path)).toBe(language);
+  });
+});
 
 describe("file view modes", () => {
   it.each([

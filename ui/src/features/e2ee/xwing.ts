@@ -61,7 +61,7 @@ export interface HybridKeyPair {
   publicKey: Bytes;
 }
 
-/** Fixed key material. Tests and vectors only. */
+/** Fixed key material: tests, vectors and keystore.ts where it keeps the secret. */
 export interface KeyPairSecrets {
   x25519Secret: Uint8Array;
   mlkemSeed: Uint8Array;
@@ -127,7 +127,8 @@ function mlkemPublicKey(seed: Uint8Array): Bytes {
 
 /**
  * Generates a hybrid key pair. The X25519 private key is non-extractable.
- * Pass secrets only in tests or to replay vectors.
+ * Pass secrets in tests, to replay vectors, or when keystore.ts must keep
+ * the X25519 secret.
  */
 export async function generateKeyPair(secrets?: KeyPairSecrets): Promise<HybridKeyPair> {
   let x25519Key: CryptoKey;

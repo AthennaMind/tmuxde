@@ -8,7 +8,9 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 // Language grammars and language service modes load on demand. Leaving them
 // out of the named chunks keeps each one a separate lazy chunk. The statically
 // imported contribution files come back in as dependencies of the core.
-const lazyMonaco = /[\\/]esm[\\/]vs[\\/](basic-languages|language)[\\/][^\\/]+[\\/]/;
+// Monaco 0.57 keeps grammars in languages/definitions and modes in
+// languages/features.
+const lazyMonaco = /[\\/]esm[\\/]vs[\\/]languages[\\/](definitions|features)[\\/][^\\/]+[\\/]/;
 const lazyShiki = /[\\/](@shikijs[\\/](langs|themes)|shiki[\\/]dist[\\/](langs|themes))[\\/]/;
 
 export default defineConfig({

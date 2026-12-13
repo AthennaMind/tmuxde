@@ -74,8 +74,34 @@ describe("repository syntax", () => {
     ["file.sql", "SELECT 1;"],
     ["file.toml", 'name = "hello"'],
     ["Dockerfile", "FROM node:22"],
+    ["Makefile", "build:\n\tgo build ./..."],
+    ["GNUmakefile", "all: build"],
+    ["rules.mk", "CC ?= cc"],
+    [".env", "TOKEN=secret"],
+    [".env.local", 'NAME="hello"'],
+    ["api.proto", 'syntax = "proto3";'],
+    ["Page.astro", "---\nconst title = 1;\n---\n<h1>{title}</h1>"],
   ])("loads local grammar for %s", async (path, source) => {
     expect(restore(await highlightRepositoryCode(path, source, false))).toBe(source);
+  });
+
+  it.each([
+    ["Makefile", "# build\nbuild: deps\n\t@go build $(FLAGS)", "var(--term-comment)"],
+    [".env.production", "# keys\nexport API_KEY=abc # note", "var(--term-attribute)"],
+    ["api.proto", 'syntax = "proto3";\nmessage Ping {}', "var(--term-keyword)"],
+    ["Page.astro", '---\nconst title = "x";\n---\n<h1>{title}</h1>', "var(--term-tag)"],
+  ])("colors %s", async (path, source, color) => {
+    const lines = await highlightRepositoryCode(path, source, false);
+    expect(restore(lines)).toBe(source);
+    expect(lines?.flat().some((token) => token.color === color)).toBe(true);
+  });
+
+  it("colors dotenv keys and bare values", async () => {
+    const lines = await highlightRepositoryCode(".env", "API_KEY=abc", false);
+    const color = (content: string) =>
+      lines?.[0]?.find((token) => token.content === content)?.color;
+    expect(color("API_KEY")).toBe("var(--term-attribute)");
+    expect(color("abc")).toBe("var(--term-value)");
   });
 
   it("falls back for unknown and oversized input", async () => {
