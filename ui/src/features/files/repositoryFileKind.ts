@@ -1,7 +1,7 @@
 const extensions = {
   react: "jsx tsx",
-  code: "js mjs cjs ts mts cts py pyw go rs java c cpp cc cxx h hpp cs rb php lua r swift kt kts scala dart vue svelte graphql gql prisma ex exs erl hs clj zig asm wasm html htm xml xsl",
-  shell: "sh bash zsh fish ps1 bat cmd",
+  code: "js mjs cjs ts mts cts py pyw go rs java c cpp cc cxx h hpp cs rb php lua r swift kt kts scala dart vue svelte astro graphql gql prisma proto ex exs erl hs clj zig asm wasm html htm xml xsl",
+  shell: "sh bash zsh fish ps1 bat cmd mk",
   json: "json jsonc json5 ipynb",
   config: "yaml yml toml ini conf cfg env properties editorconfig",
   document: "md mdx markdown txt rst adoc pdf doc docx odt rtf tex",
@@ -65,7 +65,7 @@ export function repositoryFileKind(path: string): RepositoryFileKind {
   if ([".gitignore", ".gitattributes", ".gitmodules", ".gitkeep"].includes(name)) return "git";
   if (/^readme(\.|$)/.test(name)) return "readme";
   if (/^\.env(\.|$)/.test(name) || /^\.(.*rc|.*rc\..*|editorconfig)$/.test(name)) return "config";
-  if (["makefile", "justfile", "taskfile"].includes(name)) return "shell";
+  if (["makefile", "gnumakefile", "justfile", "taskfile"].includes(name)) return "shell";
   if (["license", "licence", "changelog", "authors", "notice"].includes(name)) return "document";
   return extensionKinds.get(name.split(".").pop() ?? "") ?? "file";
 }

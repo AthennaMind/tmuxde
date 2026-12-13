@@ -14,6 +14,7 @@ import {
   useMonacoTheme,
 } from "./monacoTheme";
 import "./monacoWorkers";
+import "./monacoLanguages";
 
 export function FileConflict({ path, disk, draft }: { path: string; disk: string; draft: string }) {
   useMonacoTheme();

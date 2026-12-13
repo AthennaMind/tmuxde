@@ -29,8 +29,11 @@ const monacoLanguageMap: Record<string, string> = {
   xml: "xml",
   sql: "sql",
   graphql: "graphql",
+  proto: "proto",
   dockerfile: "dockerfile",
   makefile: "makefile",
+  mk: "makefile",
+  env: "dotenv",
   lua: "lua",
   r: "r",
   swift: "swift",
@@ -39,6 +42,7 @@ const monacoLanguageMap: Record<string, string> = {
   dart: "dart",
   vue: "html",
   svelte: "html",
+  astro: "astro",
   prisma: "graphql",
 };
 
@@ -48,6 +52,7 @@ export function getMonacoLanguage(filePath: string): string {
   // Handle special filenames
   if (name === "dockerfile" || name.startsWith("dockerfile.")) return "dockerfile";
   if (name === "makefile" || name === "gnumakefile") return "makefile";
+  if (/^\.env(\.|$)/.test(name)) return "dotenv";
 
   const ext = name.split(".").pop() ?? "";
   return monacoLanguageMap[ext] ?? "plaintext";

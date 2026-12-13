@@ -24,6 +24,7 @@ import { AgentComments } from "./AgentComments";
 import { FileLoading } from "./FileLoading";
 // Before loader.config, so Monaco finds the bundled workers.
 import "./monacoWorkers";
+import "./monacoLanguages";
 
 // Configure @monaco-editor/react to use the locally installed monaco-editor
 // instead of fetching from CDN

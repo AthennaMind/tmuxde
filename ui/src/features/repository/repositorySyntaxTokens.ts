@@ -21,6 +21,10 @@ const grammars = {
   sql: () => import("shiki/langs/sql.mjs"),
   toml: () => import("shiki/langs/toml.mjs"),
   dockerfile: () => import("shiki/langs/dockerfile.mjs"),
+  make: () => import("shiki/langs/make.mjs"),
+  dotenv: () => import("shiki/langs/dotenv.mjs"),
+  proto: () => import("shiki/langs/proto.mjs"),
+  astro: () => import("shiki/langs/astro.mjs"),
 };
 type Language = keyof typeof grammars;
 const extensions: Record<string, Language> = {
@@ -47,6 +51,10 @@ const extensions: Record<string, Language> = {
   rs: "rust",
   sql: "sql",
   toml: "toml",
+  mk: "make",
+  env: "dotenv",
+  proto: "proto",
+  astro: "astro",
 };
 // Fenced block info strings: extensions above plus the names people type.
 const names: Record<string, Language> = {
@@ -65,6 +73,10 @@ const names: Record<string, Language> = {
   json5: "json",
   markdown: "markdown",
   yaml: "yaml",
+  make: "make",
+  makefile: "make",
+  dotenv: "dotenv",
+  protobuf: "proto",
 };
 
 /** Shiki language for a fenced block info string such as `ts` or `bash {1}`. */
@@ -153,6 +165,16 @@ function getHighlighter() {
             scope: ["keyword.operator.new", "keyword.operator.expression"],
             settings: { foreground: "var(--term-keyword)" },
           },
+          {
+            // The dotenv grammar names keys and bare values with scopes no
+            // rule above covers. Without these, most lines stay plain.
+            scope: ["variable.key.dotenv"],
+            settings: { foreground: "var(--term-attribute)" },
+          },
+          {
+            scope: ["property.value.dotenv"],
+            settings: { foreground: "var(--term-value)" },
+          },
         ],
       },
     ],
@@ -165,11 +187,7 @@ export async function highlightRepositoryCode(
   content: string,
   isDiff: boolean,
 ): Promise<RepositorySyntaxToken[][] | undefined> {
-  const name = path.split("/").pop()?.toLowerCase() ?? "";
-  const language =
-    name === "dockerfile" || name.startsWith("dockerfile.")
-      ? "dockerfile"
-      : extensions[name.split(".").pop() ?? ""];
+  const language = languageForPath(path);
   if (!language) return undefined;
   const lines = content.split("\n");
   if (!withinBounds(content, lines)) return undefined;
@@ -233,6 +251,14 @@ export async function highlightCodeByLanguage(
   } catch {
     return undefined;
   }
+}
+
+function languageForPath(path: string): Language | undefined {
+  const name = path.split("/").pop()?.toLowerCase() ?? "";
+  if (name === "dockerfile" || name.startsWith("dockerfile.")) return "dockerfile";
+  if (name === "makefile" || name === "gnumakefile") return "make";
+  if (/^\.env(\.|$)/.test(name)) return "dotenv";
+  return extensions[name.split(".").pop() ?? ""];
 }
 
 function withinBounds(content: string, lines: string[]) {
