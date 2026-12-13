@@ -8,15 +8,22 @@ import type { OnMount, OnChange } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTerminalStore } from "@/features/terminal/terminalStore";
-import { applyMonacoTheme, useMonacoTheme } from "./monacoTheme";
+import { useSettingsStore } from "@/features/settings/settingsStore";
+import { watchFontFaces } from "@/features/terminal/terminalFont";
+import {
+  applyMonacoTheme,
+  monacoEditorOptions,
+  monacoFontOptions,
+  monacoModelOptions,
+  useCodeFont,
+  useCodeTypography,
+  useMonacoTheme,
+} from "./monacoTheme";
 import { EditorGitChanges } from "./editorGitChanges";
 import { AgentComments } from "./AgentComments";
 import { FileLoading } from "./FileLoading";
 // Before loader.config, so Monaco finds the bundled workers.
 import "./monacoWorkers";
-
-/** Same face as terminal and repository views. */
-const CODE_FONT = '"Cascadia Code", "IBM Plex Mono", monospace';
 
 // Configure @monaco-editor/react to use the locally installed monaco-editor
 // instead of fetching from CDN
@@ -65,22 +72,56 @@ export function MonacoEditor({
   const theme = useMonacoTheme();
   // Set once Monaco has mounted. The effects below reach it through this.
   const [editor, setEditor] = useState<CodeEditor | null>(null);
+  // Weight in effect: the user's setting, else the theme's, else the default.
   const codeWeight = useTerminalStore((s) => s.codeWeight);
-  // Follows the code zoom unless the caller fixes a size.
+  const codeFont = useCodeFont();
+  // Size, leading, spacing and ligatures of the theme's code font. The size
+  // follows the code zoom unless the caller fixes it.
+  const codeTypography = useCodeTypography();
   const codeZoom = useTerminalStore((s) => s.codeZoom);
-  const fontSize = fixedFontSize ?? Math.round(14 * codeZoom);
+  const fontOptions = monacoFontOptions(codeTypography, codeZoom, { fixedSize: fixedFontSize });
+  // Minimap, line numbers, whitespace, cursor, scrolling, guides and tab size.
+  const editorSettings = useSettingsStore((s) => s.editor);
+  const editorOptions = monacoEditorOptions(editorSettings);
 
   // The package calls the `onMount` of its first render, once. It only
   // hands the editor over. Everything that reads props runs in effects.
-  const handleMount: OnMount = useCallback((mounted, monacoApi) => {
+  const handleMount: OnMount = useCallback((mounted) => {
     setEditor(mounted);
-    // Monaco measures glyphs once. If the web font lands after mount, those
-    // widths are the fallback's and the cursor drifts off the text.
-    void document.fonts
-      .load('400 16px "Cascadia Code"', "W")
-      .then(() => monacoApi.editor.remeasureFonts())
-      .catch(() => {});
   }, []);
+
+  // Monaco measures glyphs once. If the web font lands after mount, or a
+  // theme picks another face, those widths are stale and the cursor drifts
+  // off the text.
+  useEffect(() => {
+    if (!editor) return;
+    // Only the first face, so the fallbacks in the list do not download.
+    // Static faces have a file per weight, so ask for the weight in use.
+    const face = codeFont.split(",")[0]!.trim();
+    void document.fonts
+      .load(`${codeWeight} 16px ${face}`, "W")
+      .then(() => monaco.editor.remeasureFonts())
+      .catch(() => {});
+  }, [editor, codeFont, codeWeight]);
+
+  // A face of the list that loads later, such as a bold or fallback face, or
+  // a font uploaded on this device that registers, changes glyph widths too.
+  useEffect(() => {
+    if (!editor) return;
+    return watchFontFaces(codeFont, () => monaco.editor.remeasureFonts());
+  }, [editor, codeFont]);
+
+  // Bracket colors are a model option. Retained models switch under the
+  // editor, so each model the editor shows gets it.
+  const bracketPairColors = editorSettings.bracketPairColors;
+  useEffect(() => {
+    if (!editor) return;
+    const options = monacoModelOptions({ bracketPairColors });
+    const apply = () => editor.getModel()?.updateOptions(options);
+    apply();
+    const listener = editor.onDidChangeModel(apply);
+    return () => listener.dispose();
+  }, [editor, bracketPairColors]);
 
   useLayoutEffect(() => {
     if (!editor) return;
@@ -189,7 +230,7 @@ export function MonacoEditor({
             language={language}
             defaultValue={content}
             theme={theme}
-            beforeMount={applyMonacoTheme}
+            beforeMount={() => applyMonacoTheme()}
             loading={null}
             onChange={handleChange}
             onMount={handleMount}
@@ -197,19 +238,14 @@ export function MonacoEditor({
               // Retained models must not restore pending occurrence requests.
               occurrencesHighlight: modelPath ? "off" : "singleFile",
               readOnly,
-              minimap: { enabled: false },
-              lineNumbers: "on",
+              ...editorOptions,
               ...(file && { glyphMargin: true }),
               wordWrap,
-              fontSize,
-              fontFamily: CODE_FONT,
+              ...fontOptions,
+              fontFamily: codeFont,
               fontWeight: String(codeWeight),
-              fontLigatures: true,
               scrollBeyondLastLine: false,
               automaticLayout: true,
-              tabSize: 2,
-              renderWhitespace: "selection",
-              bracketPairColorization: { enabled: true },
               padding: { top: 8 },
             }}
           />

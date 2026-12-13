@@ -6,54 +6,115 @@ import { exportUserDocument } from "./settingsExport";
 import { settingsCount } from "./settingsSchema";
 import { KEYBOARD_SHORTCUTS_SECTION, revealSettingsSection } from "./settingsReveal";
 import { SettingsRow, SettingsSection, settingsFocus } from "./SettingsRows";
-import { flushSettingsSave, useUserDocumentsStore } from "./userDocumentsStore";
+import {
+  flushSettingsSave,
+  flushThemesSave,
+  readThemesText,
+  useUserDocumentsStore,
+} from "./userDocumentsStore";
+
+/** Themes and device entries in the themes file. Null when it is broken. */
+function themesCounts(text: string): { themes: number; devices: number } | null {
+  const read = readThemesText(text);
+  if (!read.valid) return null;
+  return {
+    themes: read.document.themes?.length ?? 0,
+    devices: Object.keys(read.document.devices ?? {}).length,
+  };
+}
+
+function plural(count: number, one: string, other: string): string {
+  return count === 1 ? `1 ${one}` : `${count} ${other}`;
+}
+
+function settingsSummary(count: number | null): string {
+  if (count === null) return "The settings file has errors.";
+  return `The settings file has ${plural(count, "setting", "settings")}.`;
+}
+
+function themesSummary(counts: { themes: number; devices: number } | null): string {
+  if (counts === null) return "The themes file has errors.";
+  const themes = plural(counts.themes, "theme", "themes");
+  if (counts.devices === 0) return `The themes file has ${themes}.`;
+  const devices = plural(counts.devices, "device", "devices");
+  return `The themes file has ${themes} and the theme choices of ${devices}.`;
+}
+
+type ResetTarget = "settings" | "themes";
 
 /**
- * The two synced documents as files: export, import and reset settings.
+ * The synced documents as files: export, import and reset.
  *
- * Import takes either file. Keyboard shortcuts has the same buttons for the
- * keybindings file, plus its own Reset all. This section keeps both files
- * side by side for moving them to another server.
+ * Import a file takes any of them. Keyboard shortcuts has the same buttons
+ * for the keybindings file, plus its own Reset all. The themes row imports
+ * themes only, and merges them by id. This section keeps the files side by
+ * side for moving them to another server.
  */
 export function SettingsFilesSection() {
   const text = useUserDocumentsStore((s) => s.documents.settings.text);
-  return <SettingsFilesList text={text} />;
+  const themesText = useUserDocumentsStore((s) => s.documents.themes.text);
+  return <SettingsFilesList text={text} themesText={themesText} />;
 }
 
 /**
- * The section for a given settings text. Split out so tests render it with
- * fixed values: a server render reads only initial store state.
+ * The section for given settings and themes texts. Split out so tests
+ * render it with fixed values: a server render reads only initial store
+ * state.
  */
-export function SettingsFilesList({ text }: { text: string }) {
+export function SettingsFilesList({
+  text,
+  themesText = USER_DOCUMENT_EMPTY.themes,
+}: {
+  text: string;
+  themesText?: string;
+}) {
   // Null when the file is broken. Reset still empties it.
   const count = useMemo(() => settingsCount(text), [text]);
-  const [confirmingReset, setConfirmingReset] = useState(false);
+  const themes = useMemo(() => themesCounts(themesText), [themesText]);
+  // The target outlives the open state, so the closing dialog keeps its text.
+  const [confirming, setConfirming] = useState(false);
+  const [target, setTarget] = useState<ResetTarget>("settings");
   const [resetting, setResetting] = useState(false);
   const exportRef = useRef<HTMLButtonElement>(null);
   const resetRef = useRef<HTMLButtonElement>(null);
+  const themesExportRef = useRef<HTMLButtonElement>(null);
+  const themesResetRef = useRef<HTMLButtonElement>(null);
+  const themesEmpty = themes !== null && themes.themes === 0 && themes.devices === 0;
+
+  function confirmReset(next: ResetTarget) {
+    setTarget(next);
+    setConfirming(true);
+  }
 
   async function reset() {
     setResetting(true);
     // A change still waiting for its save would land on top of the reset.
-    await flushSettingsSave();
+    await (target === "settings" ? flushSettingsSave() : flushThemesSave());
     const outcome = await useUserDocumentsStore
       .getState()
-      .save("settings", USER_DOCUMENT_EMPTY.settings);
+      .save(target, USER_DOCUMENT_EMPTY[target]);
     setResetting(false);
-    setConfirmingReset(false);
+    setConfirming(false);
     if (outcome === "saved" || outcome === "unchanged") {
-      toast.success("All settings use their defaults again");
+      toast.success(
+        target === "settings"
+          ? "All settings use their defaults again"
+          : "Your themes are removed. Built in themes stay.",
+      );
       return;
     }
     // The sync toasts conflicts and failed saves already.
-    if (outcome === "conflict") useUserDocumentsStore.getState().dismissConflict("settings");
+    if (outcome === "conflict") useUserDocumentsStore.getState().dismissConflict(target);
   }
+
+  const settingsDescription = `${settingsSummary(count)} Resetting empties it, and every browser uses the default settings again. Settings marked This device, keyboard shortcuts and themes stay as they are.`;
+  const themesDescription = `${themesSummary(themes)} Resetting empties it on every browser. Devices that use one of these themes go back to the tmuxde theme. Settings and keyboard shortcuts stay as they are.`;
 
   return (
     <>
       <SettingsSection
         title="Settings files"
-        description="Settings and keybindings are two JSON files on the server. Export them to keep a copy or to move them to another server."
+        description="Settings, keybindings and themes are JSON files on the server. Export them to keep a copy or to move them to another server."
       >
         <SettingsRow
           label="Settings"
@@ -66,7 +127,7 @@ export function SettingsFilesList({ text }: { text: string }) {
                 Export settings
               </Button>
               {count !== 0 && (
-                <Button ref={resetRef} size="sm" onClick={() => setConfirmingReset(true)}>
+                <Button ref={resetRef} size="sm" onClick={() => confirmReset("settings")}>
                   Reset settings
                 </Button>
               )}
@@ -100,8 +161,27 @@ export function SettingsFilesList({ text }: { text: string }) {
           )}
         </SettingsRow>
         <SettingsRow
+          label="Themes"
+          hint="Your themes and the theme each device uses. Import adds themes and replaces those with the same id."
+          textLabel
+        >
+          {() => (
+            <div className="flex flex-wrap gap-2">
+              <Button ref={themesExportRef} size="sm" onClick={() => exportUserDocument("themes")}>
+                Export themes
+              </Button>
+              <DocumentImport only="themes" aria-label="Import themes" />
+              {!themesEmpty && (
+                <Button ref={themesResetRef} size="sm" onClick={() => confirmReset("themes")}>
+                  Reset themes
+                </Button>
+              )}
+            </div>
+          )}
+        </SettingsRow>
+        <SettingsRow
           label="Import a file"
-          hint="Replaces settings or keybindings with an exported file. You confirm first."
+          hint="Replaces settings or keybindings with an exported file, or adds themes. You confirm first."
           textLabel
         >
           {() => <DocumentImport />}
@@ -109,25 +189,21 @@ export function SettingsFilesList({ text }: { text: string }) {
       </SettingsSection>
 
       <ConfirmDialog
-        open={confirmingReset}
+        open={confirming}
         onOpenChange={(open) => {
-          if (!open && !resetting) setConfirmingReset(false);
+          if (!open && !resetting) setConfirming(false);
         }}
         // No trigger element. Reset is gone after a reset, so fall back to Export.
-        finalFocus={() => resetRef.current ?? exportRef.current}
-        title="Reset all settings?"
-        description={
-          <>
-            {count === null
-              ? "The settings file has errors."
-              : count === 1
-                ? "The settings file has 1 setting."
-                : `The settings file has ${count} settings.`}{" "}
-            Resetting empties it, and every browser uses the default settings again. Settings marked
-            This device and keyboard shortcuts stay as they are.
-          </>
+        finalFocus={() =>
+          target === "themes"
+            ? (themesResetRef.current ?? themesExportRef.current)
+            : (resetRef.current ?? exportRef.current)
         }
-        confirmLabel={resetting ? "Resetting…" : "Reset settings"}
+        title={target === "themes" ? "Reset all themes?" : "Reset all settings?"}
+        description={target === "themes" ? themesDescription : settingsDescription}
+        confirmLabel={
+          resetting ? "Resetting…" : target === "themes" ? "Reset themes" : "Reset settings"
+        }
         busy={resetting}
         // Stay open while it saves.
         closeOnConfirm={false}

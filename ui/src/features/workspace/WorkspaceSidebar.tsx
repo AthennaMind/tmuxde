@@ -452,7 +452,7 @@ function ResizeHandle() {
     >
       <span
         aria-hidden
-        className="w-px bg-transparent transition-colors group-hover:bg-brand/60 group-focus-visible:bg-brand"
+        className="w-px bg-transparent transition-colors group-hover:bg-brand/60 group-focus-visible:bg-focus-ring"
       />
     </div>
   );

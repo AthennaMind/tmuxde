@@ -4,9 +4,10 @@ import { z } from "zod";
  * User documents on the hub, read and saved with the `document:get` and
  * `document:put` hub requests on channel H. The hub stores the text as sent
  * and validates it with the same rules as these schemas, in
- * internal/hub/settings. Both hold overrides only.
+ * internal/hub/settings. Settings and keybindings hold overrides only. The
+ * themes document holds user themes and device choices, see `themes.ts`.
  */
-export const USER_DOCUMENT_NAMES = ["settings", "keybindings"] as const;
+export const USER_DOCUMENT_NAMES = ["settings", "keybindings", "themes"] as const;
 export const UserDocumentName = z.enum(USER_DOCUMENT_NAMES);
 export type UserDocumentName = z.infer<typeof UserDocumentName>;
 
@@ -14,6 +15,7 @@ export type UserDocumentName = z.infer<typeof UserDocumentName>;
 export const USER_DOCUMENT_EMPTY: Record<UserDocumentName, string> = {
   settings: "{}",
   keybindings: "[]",
+  themes: "{}",
 };
 
 /** Largest text `document:put` accepts, in UTF-8 bytes. Larger answers `TOO_LARGE`. */

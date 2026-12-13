@@ -33,6 +33,7 @@ func TestDocumentContract(t *testing.T) {
 	}{
 		{NameSettings, "user-settings.json", "user-settings.invalid.json"},
 		{NameKeybindings, "user-keybindings.json", "user-keybindings.invalid.json"},
+		{NameThemes, "user-themes.json", "user-themes.invalid.json"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// The fixture file is the document, bytes as stored.

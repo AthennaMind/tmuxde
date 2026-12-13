@@ -5,6 +5,8 @@ import { cx } from "./cx";
 export interface FieldIds {
   /** Id of the control. The label points at it. */
   controlId: string;
+  /** Id of the label, for a second control that the same label names. */
+  labelId: string;
   /** Space separated ids of the hint and the error, or undefined when neither shows. */
   describedBy: string | undefined;
 }
@@ -36,10 +38,14 @@ function fieldMessageIds(id: string, hint: unknown, error: unknown): string | un
 export function Field({ id, label, hideLabel, hint, error, className, children }: FieldProps) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
-      <label htmlFor={id} className={hideLabel ? "sr-only" : fieldLabel}>
+      <label id={`${id}-label`} htmlFor={id} className={hideLabel ? "sr-only" : fieldLabel}>
         {label}
       </label>
-      {children({ controlId: id, describedBy: fieldMessageIds(id, hint, error) })}
+      {children({
+        controlId: id,
+        labelId: `${id}-label`,
+        describedBy: fieldMessageIds(id, hint, error),
+      })}
       {hint && (
         <p id={`${id}-hint`} className={fieldHint}>
           {hint}

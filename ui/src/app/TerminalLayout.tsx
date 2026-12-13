@@ -53,7 +53,7 @@ import { PairMachineDialog } from "@/features/e2ee/PairMachineDialog";
 import type { TrustTarget } from "@/features/e2ee/trustView";
 import { UnsupportedScreen } from "@/features/e2ee/UnsupportedScreen";
 import { MachinesTree } from "@/features/workspace/MachinesTree";
-import { OVERVIEW_TAB, SETTINGS_TAB } from "@/features/workspace/mainTabsStore";
+import { OVERVIEW_TAB, SETTINGS_TAB, THEME_BUILDER_TAB } from "@/features/workspace/mainTabsStore";
 import { EntryHeader } from "./EntryHeader";
 
 /** Trust states that stop every socket to a machine. */
@@ -197,7 +197,7 @@ function TerminalLayoutInner() {
   useUserDocumentsSync();
 
   // A machine stopped for trust shows why in place of its workspace. Views
-  // that need no machine, the overview and settings, stay open.
+  // that need no machine, the overview, settings and the theme builder, stay open.
   const activeTrust = useMachineTrust(activeMachine);
   const mainTab = useMainTabsStore((s) => s.active);
   const sidebarWidth = useUiStore((s) => s.sidebarWidth);
@@ -207,7 +207,7 @@ function TerminalLayoutInner() {
   );
   const machineFree = isMobile
     ? mobileTab === "sessions" || mobileTab === "settings"
-    : mainTab === OVERVIEW_TAB || mainTab === SETTINGS_TAB;
+    : mainTab === OVERVIEW_TAB || mainTab === SETTINGS_TAB || mainTab === THEME_BUILDER_TAB;
   const gated = TRUST_STOPS.has(activeTrust) && !machineFree;
   const noMachine = local.stranded && !switching && !machineFree;
   // No socket is meant to be open, so the connection banner stays away.

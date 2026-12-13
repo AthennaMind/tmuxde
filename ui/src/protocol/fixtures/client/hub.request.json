@@ -69,5 +69,19 @@
     "op": "file:ticket",
     "machine": "ab0123456789",
     "fileId": "0123456789abcdef0123456789abcdef"
+  },
+  {
+    "type": "hub:request",
+    "requestId": "hub-12",
+    "op": "document:get",
+    "name": "themes"
+  },
+  {
+    "type": "hub:request",
+    "requestId": "hub-13",
+    "op": "document:put",
+    "name": "themes",
+    "ifMatch": "\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"",
+    "text": "{\n  \"themes\": []\n}\n"
   }
 ]

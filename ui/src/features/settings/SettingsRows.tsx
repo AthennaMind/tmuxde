@@ -8,11 +8,11 @@ import { Switch, cx } from "@/shared/ui/kit";
  * drops box shadows, so a ring based indicator vanishes there.
  */
 export const settingsFocus =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+  "focus-visible:outline-focus focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 /** Same indicator on a wrapping label, for visually hidden native inputs. */
 export const settingsLabelFocus =
-  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
+  "has-[:focus-visible]:outline-focus has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus-ring";
 
 /** The card that groups the rows of a section, edged like a panel. */
 export const settingsCard =
@@ -75,10 +75,16 @@ export function SettingsRow({
   hint,
   stacked,
   textLabel,
+  reveal,
   children,
 }: {
   label: string;
   hint?: React.ReactNode;
+  /**
+   * The setting key, for a row a reveal can land on. It must be listed in
+   * `REVEAL_ROW_KEYS` in `settingsReveal.ts`.
+   */
+  reveal?: string;
   /** Control under the text at full width. For grids and chip lists. */
   stacked?: boolean;
   /**
@@ -97,9 +103,19 @@ export function SettingsRow({
   const name = settingsName;
   return (
     <div
+      data-settings-section={reveal}
+      tabIndex={reveal ? -1 : undefined}
       className={cx(
         "flex gap-x-6 gap-y-2.5 px-4 py-3",
         stacked ? "flex-col" : "flex-wrap items-center justify-between",
+        // A reveal focuses the row. The outline stays inside the card.
+        reveal &&
+          "scroll-mt-6 focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+        // A reveal also tints the row for a moment, since a tap or click
+        // shows no focus ring. The tint comes at once and fades. The card's
+        // radius keeps it inside the card's corners.
+        reveal &&
+          "rounded-panel transition-[background-color] duration-700 ease-out data-revealed:bg-brand-subtle data-revealed:duration-0 motion-reduce:transition-none",
       )}
     >
       <div className={cx("min-w-0 space-y-0.5", !stacked && "flex-1 basis-56")}>
@@ -125,20 +141,38 @@ export function SettingsRow({
   );
 }
 
+/** "This device." first, then the row's own hint. For settings kept per device. */
+export function DeviceHint({ children }: { children?: React.ReactNode }) {
+  return <HintLead lead="This device.">{children}</HintLead>;
+}
+
+/** A bold lead sentence, then the rest of a row's hint. */
+export function HintLead({ lead, children }: { lead: string; children?: React.ReactNode }) {
+  return (
+    <>
+      <span className="font-medium text-text">{lead}</span>
+      {children ? <> {children}</> : null}
+    </>
+  );
+}
+
 /** A setting that is on or off. The label names the on state. */
 export function SwitchRow({
   label,
   hint,
+  reveal,
   checked,
   onChange,
 }: {
   label: string;
   hint?: React.ReactNode;
+  /** The setting key, for a row a reveal can land on. See `SettingsRow`. */
+  reveal?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <SettingsRow label={label} hint={hint}>
+    <SettingsRow label={label} hint={hint} reveal={reveal}>
       {(ids) => (
         <Switch
           id={ids.controlId}

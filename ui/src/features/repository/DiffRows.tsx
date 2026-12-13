@@ -152,8 +152,8 @@ function describeLines(side: string, lines: number[]) {
   return `${side} ${lines.length === 1 ? "line" : "lines"} ${spans.join(", ")}`;
 }
 const ROW_COLORS: Record<DiffRow["kind"], string> = {
-  add: "bg-signal-done-surface text-term-added",
-  del: "bg-signal-failed-surface text-term-removed",
+  add: "bg-diff-added-line text-term-added",
+  del: "bg-diff-removed-line text-term-removed",
   hunk: "bg-surface-panel text-term-path",
   note: "text-text-muted",
   context: "text-text",

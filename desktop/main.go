@@ -67,6 +67,8 @@ type desktop struct {
 	auto bool
 	// size is the last window size seen, saved at exit.
 	size *shell.Bounds
+	// appearanceMu keeps appearance messages from applying at once.
+	appearanceMu sync.Mutex
 }
 
 func run() error {
@@ -92,7 +94,9 @@ func run() error {
 	d.app = application.New(application.Options{
 		Name:        "TmuxDE",
 		Description: "TmuxDE desktop app " + version,
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{
+			Handler: shell.StartAssets(application.AssetFileServerFS(assets), d.appearance),
+		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
@@ -127,9 +131,8 @@ func (d *desktop) current() *application.WebviewWindow {
 func (d *desktop) openWindow(overlay bool, url string) *application.WebviewWindow {
 	d.mu.Lock()
 	d.windows++
-	opts := d.windowOptions(d.windows, overlay)
+	opts := d.windowOptions(d.windows, overlay, url)
 	d.mu.Unlock()
-	opts.URL = url
 	w := d.app.Window.NewWithOptions(opts)
 	if overlay {
 		centerWindowButtons(w)
@@ -150,7 +153,7 @@ func (d *desktop) openWindow(overlay bool, url string) *application.WebviewWindo
 }
 
 // windowOptions needs d.mu held.
-func (d *desktop) windowOptions(n int, overlay bool) application.WebviewWindowOptions {
+func (d *desktop) windowOptions(n int, overlay bool, url string) application.WebviewWindowOptions {
 	agent := "TmuxDE-Desktop/" + version + sealedMarker
 	titleBar := application.MacTitleBarDefault
 	if overlay {
@@ -165,8 +168,8 @@ func (d *desktop) windowOptions(n int, overlay bool) application.WebviewWindowOp
 		Height:           820,
 		MinWidth:         480,
 		MinHeight:        320,
-		URL:              "/",
-		BackgroundColour: application.NewRGB(0x0a, 0x0b, 0x0a),
+		URL:              url,
+		BackgroundColour: application.NewRGB(shell.BackgroundRGB(d.settings.Appearance)),
 		// Dictation needs the microphone. Navigation stays on the chosen
 		// server, so no other page gets it.
 		Permissions: map[application.PermissionType]application.Permission{
@@ -175,6 +178,9 @@ func (d *desktop) windowOptions(n int, overlay bool) application.WebviewWindowOp
 			application.PermissionGeolocation: application.PermissionDeny,
 		},
 		Mac: application.MacWindow{
+			// Only the start page takes the saved one, and never in system
+			// mode, so the webview follows the system.
+			Appearance:  application.MacAppearanceType(shell.WindowAppearanceName(d.settings.Appearance, url)),
 			TabbingMode: application.MacWindowTabbingModeDisallowed,
 			TitleBar:    titleBar,
 			WebviewPreferences: application.MacWebviewPreferences{
@@ -361,6 +367,8 @@ func (d *desktop) dispatch(m shell.Message) {
 		d.setAutoUpdate(m.Enabled)
 	case shell.TypeCheckUpdate:
 		d.checkForUpdates(true)
+	case shell.TypeAppearance:
+		d.setAppearance(*m.Appearance)
 	case shell.TypeSave:
 		dest := d.chooseFile(m.Name)
 		if dest == "" {
@@ -370,6 +378,30 @@ func (d *desktop) dispatch(m shell.Message) {
 			d.fail("Save failed", err)
 		}
 	}
+}
+
+// appearance is the saved theme, for the start page stylesheet.
+func (d *desktop) appearance() *shell.Appearance {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.settings.Appearance
+}
+
+// setAppearance makes the window follow the theme the server UI shows and
+// keeps it for the next launch. The file is written only when the theme
+// changed. The UI sends at most about five a second while a colour picker
+// drags.
+func (d *desktop) setAppearance(a shell.Appearance) {
+	d.appearanceMu.Lock()
+	defer d.appearanceMu.Unlock()
+	d.mu.Lock()
+	w := d.window
+	d.mu.Unlock()
+	if w != nil {
+		w.SetBackgroundColour(application.NewRGB(shell.BackgroundRGB(&a)))
+		setWindowAppearance(w, shell.MacAppearanceName(&a))
+	}
+	d.editSettings(func(s *shell.Settings) bool { return s.SetAppearance(a) })
 }
 
 // connect checks the server, then leaves the start page for it. A failed
@@ -398,6 +430,9 @@ func (d *desktop) connect(raw string) {
 		log.Printf("settings: %v", err)
 	}
 	if same {
+		// The start page's appearance goes, so a server older than the
+		// appearance message follows the system. Newer ones set it again.
+		setWindowAppearance(old, "")
 		old.SetURL(server + "/")
 		return
 	}

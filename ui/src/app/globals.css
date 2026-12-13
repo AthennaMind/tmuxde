@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "../theme/tokens.css";
+@import "./fonts.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -41,7 +42,7 @@
     inset: 0 0 auto;
     height: var(--window-controls-height);
     z-index: var(--z-titlebar);
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: var(--ui-border-width, 1px) solid var(--color-line);
     background: var(--color-surface-base);
     -webkit-app-region: drag;
     app-region: drag;
@@ -92,7 +93,7 @@
   inset: 0 0 auto;
   height: var(--window-controls-height);
   z-index: var(--z-titlebar);
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: var(--ui-border-width, 1px) solid var(--color-line);
   background: var(--color-surface-base);
 }
 
@@ -145,26 +146,46 @@
     }
   }
 
+  /* The reduce motion setting, for a device that does not ask on its own.
+     The same rule as above. theme/reduceMotion.ts sets the class. */
+  html.reduce-motion {
+    scroll-behavior: auto;
+  }
+  html.reduce-motion *,
+  html.reduce-motion ::before,
+  html.reduce-motion ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* Body text is the sans surface. A theme's sans weight, tracking,
+     ligatures and features come through --ui-font-sans-*. Each fallback is
+     today's value. */
   body {
     background-color: var(--color-surface-base);
     color: var(--color-text);
     font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "ss01";
-    letter-spacing: -0.003em;
+    font-weight: var(--ui-font-sans-weight, 400);
+    font-feature-settings: var(--ui-font-sans-features, "cv02", "cv03", "cv04", "ss01");
+    font-variant-ligatures: var(--ui-font-sans-ligatures, normal);
+    letter-spacing: var(--ui-font-sans-tracking, -0.003em);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
-  /* Headings take the chrome face, like the sidebar and the tab strip. */
+  /* Headings take the chrome face, like the sidebar and the tab strip. A
+     theme sets the chrome face apart through --ui-font-chrome. Until then
+     it follows the code face. */
   h1,
   h2,
   h3,
   h4 {
-    font-family: var(--font-mono);
-    font-variant-ligatures: none;
+    font-family: var(--ui-font-chrome, var(--font-mono));
+    font-variant-ligatures: var(--ui-font-chrome-ligatures, none);
     font-weight: 600;
-    letter-spacing: 0;
+    letter-spacing: var(--ui-font-chrome-tracking, 0);
     color: var(--color-text-strong);
     text-wrap: balance;
   }
@@ -173,21 +194,45 @@
     text-wrap: pretty;
   }
 
+  /* --ui-font-code first, so a scoped theme preview shows its own face.
+     Ligatures follow the code surface once a theme sets them. Unset, the
+     declaration falls back to inheriting, as before themes. */
   code,
   kbd,
   pre,
   samp {
-    font-family: var(--font-mono);
-    font-feature-settings: "zero", "ss01";
+    font-family: var(--ui-font-code, var(--font-mono));
+    font-feature-settings: var(--ui-font-code-features, "zero", "ss01");
+    font-variant-ligatures: var(--ui-font-code-ligatures);
+  }
+
+  /*
+   * Weight and features of the chrome face, and features and ligatures of
+   * code text outside code elements. A rule here declares a variable with
+   * no fallback. While a theme leaves it unset, the property inherits, as
+   * it did before themes. The `:where` and `:not` keep each rule at the
+   * weight of one element selector: it beats the form control reset that
+   * comes first, and loses to headings, `strong`, code elements and every
+   * utility, which keep their own values.
+   */
+  :where(.font-chrome):not(h1, h2, h3, h4, h5, h6, b, strong, th) {
+    font-weight: var(--ui-font-chrome-weight);
+  }
+  :where(.font-chrome, h1, h2, h3, h4, h5, h6):not(code, kbd, pre, samp) {
+    font-feature-settings: var(--ui-font-chrome-features);
+  }
+  :where(.text-code):not(code, kbd, pre, samp) {
+    font-feature-settings: var(--ui-font-code-features);
+    font-variant-ligatures: var(--ui-font-code-ligatures);
   }
 
   ::selection {
-    background-color: var(--color-brand);
-    color: var(--color-brand-contrast);
+    background-color: var(--color-selection-background);
+    color: var(--color-selection-foreground);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: var(--ui-focus-width, 2px) solid var(--color-focus-ring);
     outline-offset: 2px;
   }
 
@@ -199,7 +244,7 @@
    * mid-flight causes a reflow it does not expect.
    */
   *:not(.xterm-viewport) {
-    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-color: var(--color-scrollbar-thumb) transparent;
     scrollbar-width: thin;
   }
   /*
@@ -217,13 +262,13 @@
     background: transparent;
   }
   *:not(.xterm-viewport)::-webkit-scrollbar-thumb {
-    background-color: var(--color-line-strong);
+    background-color: var(--color-scrollbar-thumb);
     border: 3px solid transparent;
     border-radius: 999px;
     background-clip: content-box;
   }
   *:not(.xterm-viewport)::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-text-faint);
+    background-color: var(--color-scrollbar-thumb-hover);
   }
 
   [hidden] {
@@ -286,72 +331,6 @@
   background-color: transparent;
 }
 
-/* Local font assets keep terminal and UI font names stable. */
-@font-face {
-  font-family: "IBM Plex Sans";
-  src: url("/fonts/ibm-plex-sans-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "IBM Plex Sans";
-  src: url("/fonts/ibm-plex-sans-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "IBM Plex Sans";
-  src: url("/fonts/ibm-plex-sans-600.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("/fonts/ibm-plex-mono-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("/fonts/ibm-plex-mono-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("/fonts/ibm-plex-mono-600.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* Code face for terminal, file, diff and editor. Variable, weights 200 to 700. */
-@font-face {
-  font-family: "Cascadia Code";
-  src: url("/fonts/cascadia-code-v2407.24.woff2") format("woff2");
-  font-weight: 200 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Cascadia Code";
-  src: url("/fonts/cascadia-code-italic-v2407.24.woff2") format("woff2");
-  font-weight: 200 700;
-  font-style: italic;
-  font-display: swap;
-}
-
 /*
  * Code in the repository viewer. Defaults are the phone sizes: 12px holds up on
  * a dense screen held close. Desktop file tabs raise the variables, because
@@ -362,10 +341,10 @@
  * not leak into code.
  */
 @utility text-code {
-  font-size: calc(var(--code-size, 0.75rem) * var(--code-zoom, 1));
-  line-height: var(--code-leading, 1.667);
-  font-weight: var(--code-weight, 400);
-  letter-spacing: 0;
+  font-size: calc(var(--ui-font-code-size, var(--code-size, 0.75rem)) * var(--code-zoom, 1));
+  line-height: var(--ui-font-code-leading, var(--code-leading, 1.667));
+  font-weight: var(--code-weight, var(--ui-font-code-weight, 400));
+  letter-spacing: var(--ui-font-code-tracking, 0);
 }
 
 /*
@@ -375,22 +354,14 @@
  * for the same reason as `text-code`.
  */
 @utility font-chrome {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-  letter-spacing: 0;
+  font-family: var(--ui-font-chrome, var(--font-mono));
+  font-variant-ligatures: var(--ui-font-chrome-ligatures, none);
+  letter-spacing: var(--ui-font-chrome-tracking, 0);
 }
 
 @utility text-code-meta {
   font-size: calc(var(--code-meta-size, 0.6875rem) * var(--code-zoom, 1));
   letter-spacing: 0;
-}
-
-@font-face {
-  font-family: "Symbols Nerd Font Mono";
-  src: url("/fonts/symbols-nerd-font-mono-v3.4.0.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
 }
 
 /*
@@ -483,12 +454,12 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   .markdown-body h1 {
     font-size: 1.75em;
     padding-bottom: 0.3em;
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: var(--ui-border-width, 1px) solid var(--color-line);
   }
   .markdown-body h2 {
     font-size: 1.4em;
     padding-bottom: 0.25em;
-    border-bottom: 1px solid var(--color-line-subtle);
+    border-bottom: var(--ui-border-width, 1px) solid var(--color-line-subtle);
   }
   .markdown-body h3 {
     font-size: 1.2em;
@@ -499,11 +470,11 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   /* The base layer styles h1 to h4 this way. Keep h5 and h6 in the family. */
   .markdown-body h5,
   .markdown-body h6 {
-    font-family: var(--font-mono);
-    font-variant-ligatures: none;
+    font-family: var(--ui-font-chrome, var(--font-mono));
+    font-variant-ligatures: var(--ui-font-chrome-ligatures, none);
     font-size: 1em;
     font-weight: 600;
-    letter-spacing: 0;
+    letter-spacing: var(--ui-font-chrome-tracking, 0);
     color: var(--color-text-strong);
   }
   .markdown-body h6 {
@@ -565,11 +536,11 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   }
   .markdown-body hr {
     border: 0;
-    border-top: 1px solid var(--color-line);
+    border-top: var(--ui-border-width, 1px) solid var(--color-line);
     margin-block: 2em;
   }
   .markdown-body code {
-    font-family: var(--font-mono);
+    font-family: var(--ui-font-code, var(--font-mono));
     font-size: 0.9em;
   }
   .markdown-body .markdown-inline-code {
@@ -589,7 +560,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   }
   .markdown-body th,
   .markdown-body td {
-    border: 1px solid var(--color-line);
+    border: var(--ui-border-width, 1px) solid var(--color-line);
     padding: 0.4em 0.75em;
     text-align: start;
     vertical-align: top;
@@ -635,7 +606,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
   .markdown-body .footnotes {
     margin-top: 2em;
     padding-top: 1em;
-    border-top: 1px solid var(--color-line);
+    border-top: var(--ui-border-width, 1px) solid var(--color-line);
     font-size: 0.875em;
     color: var(--color-text-muted);
   }
@@ -676,7 +647,7 @@ html[data-keyboard="open"] .tmuxde-terminal-shell {
 .file-diff-preview {
   overflow: auto;
   overscroll-behavior: contain;
-  border-block: 1px solid var(--line);
+  border-block: var(--ui-border-width, 1px) solid var(--line);
   background: var(--surface-sunken);
   padding-block: 0.25em;
 }

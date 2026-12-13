@@ -99,7 +99,7 @@ export function ChangesToolbar({
               )
             }
             className={cx(
-              "flex shrink-0 items-center justify-center rounded text-text-muted enabled:hover:bg-surface-hover/60 enabled:hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40",
+              "flex shrink-0 items-center justify-center rounded text-text-muted enabled:hover:bg-surface-hover/60 enabled:hover:text-text focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-focus-ring disabled:opacity-40",
               dense ? "h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11" : "h-11 w-11",
             )}
           >
@@ -126,7 +126,7 @@ export function ChangesToolbar({
                 aria-pressed={view === value}
                 onClick={() => onSelect(value)}
                 className={cx(
-                  "flex items-center justify-center gap-2 rounded text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+                  "flex items-center justify-center gap-2 rounded text-sm focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-focus-ring",
                   dense ? "h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11" : "min-h-11 px-3",
                   view === value
                     ? "bg-surface-hover text-text-strong"

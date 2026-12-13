@@ -15,6 +15,7 @@ import {
   requestDesktopState,
   saveInShell,
   setAutoUpdateInShell,
+  setDesktopAppearance,
   setNativeTitleBar,
   supportsSealedDownload,
 } from "./desktop";
@@ -109,6 +110,23 @@ describe("desktop bridge", () => {
       'tmuxde:{"type":"auto-update","enabled":false}',
       'tmuxde:{"type":"check-update"}',
     ]);
+  });
+
+  it("sends the appearance with only its own fields", () => {
+    const postMessage = stubShell(DESKTOP_AGENT);
+    const extra = { mode: "system", scheme: "light", background: "#fcfdfb", css: "x" } as const;
+    expect(setDesktopAppearance(extra)).toBe(true);
+    expect(postMessage.mock.calls.map(([text]) => text)).toEqual([
+      'tmuxde:{"type":"appearance","mode":"system","scheme":"light","background":"#fcfdfb"}',
+    ]);
+  });
+
+  it("sends no appearance in a browser", () => {
+    const postMessage = stubShell("Mozilla/5.0 (Macintosh) Safari/605.1.15");
+    expect(setDesktopAppearance({ mode: "dark", scheme: "dark", background: "#0a0b0a" })).toBe(
+      false,
+    );
+    expect(postMessage).not.toHaveBeenCalled();
   });
 
   it("passes on app state and ignores malformed answers", () => {

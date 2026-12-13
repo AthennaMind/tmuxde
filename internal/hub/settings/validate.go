@@ -68,10 +68,14 @@ func Validate(name string, body []byte) error {
 	if !utf8.Valid(body) || !json.Valid(body) {
 		return invalid("", "is not JSON")
 	}
-	if name == NameSettings {
+	switch name {
+	case NameSettings:
 		return validateSettings(body)
+	case NameThemes:
+		return validateThemes(body)
+	default:
+		return validateKeybindings(body)
 	}
-	return validateKeybindings(body)
 }
 
 func invalid(path, reason string) error {

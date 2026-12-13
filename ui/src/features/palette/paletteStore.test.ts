@@ -12,11 +12,18 @@ import {
   openPalette,
   promptInPalette,
   togglePalette,
+  togglePalettePicker,
   usePaletteStore,
 } from "./paletteStore";
 
 beforeEach(() =>
-  usePaletteStore.setState({ open: false, mode: "commands", prompt: null, confirm: null }),
+  usePaletteStore.setState({
+    open: false,
+    mode: "commands",
+    prompt: null,
+    confirm: null,
+    picker: null,
+  }),
 );
 
 it("toggles a mode shortcut and switches between modes while open", () => {
@@ -47,4 +54,18 @@ it("closes before confirming and drops everything on sign out", () => {
   fixture.disconnect();
   expect(usePaletteStore.getState()).toMatchObject({ open: false, prompt: null, confirm: null });
   expect(run).not.toHaveBeenCalled();
+});
+
+it("opens a picker in place of the modes and leaves it for a mode", () => {
+  togglePalettePicker("colorTheme");
+  expect(usePaletteStore.getState()).toMatchObject({ open: true, picker: "colorTheme" });
+  // A mode shortcut while the picker shows opens that mode.
+  togglePalette("commands");
+  expect(usePaletteStore.getState()).toMatchObject({ open: true, picker: null });
+  togglePalettePicker("colorTheme");
+  togglePalettePicker("colorTheme");
+  expect(usePaletteStore.getState()).toMatchObject({ open: false, picker: null });
+  togglePalettePicker("colorTheme");
+  fixture.disconnect();
+  expect(usePaletteStore.getState()).toMatchObject({ open: false, picker: null });
 });

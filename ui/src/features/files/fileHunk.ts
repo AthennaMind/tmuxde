@@ -21,8 +21,8 @@ export function hunkBlocks(hunk: FileHunk) {
     if (!value) continue;
     const className =
       prefix === "-"
-        ? "bg-signal-failed-surface text-term-removed"
-        : "bg-signal-done-surface text-term-added";
+        ? "bg-diff-removed-line text-term-removed"
+        : "bg-diff-added-line text-term-added";
     const lines = value
       .replace(/\n$/, "")
       .split("\n")

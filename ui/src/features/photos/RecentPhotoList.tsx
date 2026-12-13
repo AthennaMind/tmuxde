@@ -141,7 +141,7 @@ export function RecentPhotoList({
                 type="button"
                 disabled={!canReuse || !!pending || !filesAvailable()}
                 aria-label={`Reuse photo ${path.split("/").pop()}`}
-                className="min-h-9 shrink-0 rounded-md border border-line px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand pointer-coarse:min-h-11"
+                className="min-h-9 shrink-0 rounded-md border border-line px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-40 focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring pointer-coarse:min-h-11"
                 onClick={() => void reuse(path)}
               >
                 {pending === path ? "Checking…" : "Reuse"}

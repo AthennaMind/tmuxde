@@ -462,7 +462,7 @@ or `FAILED`. `message` is safe to show.
 | --- | --- | --- |
 | `settings:changed` | `name`, `etag` | A user document was saved on the hub |
 
-`name` is `settings` or `keybindings`. `etag` is the new ETag of the
+`name` is `settings`, `keybindings` or `themes`. `etag` is the new ETag of the
 document, 1 to 80 characters. The hub sends it to every authenticated
 browser socket on every machine after a successful `document:put`, the
 writer included. The browser applies it from its hub socket only. Machine
@@ -1177,17 +1177,19 @@ For a remote machine the hub opens an agent file stream per request, see
 
 ## User documents
 
-Two JSON documents live on the hub in `TMUXDE_CONFIG_DIR`, beside
-`machines.json`. Agents never see them. `userDocuments.ts` holds their Zod
-schemas, and `internal/hub/settings` applies the same rules in Go. Shared
-fixtures are `fixtures/http/user-settings.json`, `user-keybindings.json` and
-their `.invalid.json` variants. Both sides parse them in their tests. The
-`http` folder name is historic: these are document payloads.
+Three JSON documents live on the hub in `TMUXDE_CONFIG_DIR`, beside
+`machines.json`. Agents never see them. `userDocuments.ts` and `themes.ts`
+hold their Zod schemas, and `internal/hub/settings` applies the same rules
+in Go. Shared fixtures are `fixtures/http/user-settings.json`,
+`user-keybindings.json`, `user-themes.json` and their `.invalid.json`
+variants. Both sides parse them in their tests. The `http` folder name is
+historic: these are document payloads.
 
 | Name | File | Shape | Empty value |
 | --- | --- | --- | --- |
 | `settings` | `settings.json` | object with dotted keys, overrides only | `{}` |
 | `keybindings` | `keybindings.json` | array of binding entries, overrides only | `[]` |
+| `themes` | `themes.json` | object with user themes and device choices | `{}` |
 
 The `document:get` and `document:put` hub requests read and write them on
 channel H, see [Hub requests on H](#hub-requests-on-h).
@@ -1236,6 +1238,120 @@ the last is a modifier, each at most once: `ctrl`, `shift`, `alt`, `cmd`,
 `9`, `f1` to `f12`, `enter`, `escape`, `space`, `tab`, `backspace`,
 `delete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`,
 `pagedown`, or one of `-` `=` `[` `]` `` ` `` `/` `\` `,` `.` `;` `'`.
+
+### Themes document
+
+`themes` is an object with two optional keys, `themes` and `devices`. The
+top level and every object below it are strict: an unknown field makes the
+document invalid. A theme lists only what differs from the theme it
+extends. A device entry is the appearance one browser chose, so other
+browsers can adopt it.
+
+```json
+{
+  "themes": [
+    {
+      "id": "deepSea",
+      "name": "Deep Sea",
+      "scheme": "dark",
+      "extends": "tmuxdeDark",
+      "pair": "paper",
+      "palette": { "bg": "#0b1220", "fg": "#d6deeb", "accent": "#5ec8ff" },
+      "seeds": { "background": "$bg", "foreground": "$fg", "accent": "$accent" },
+      "colors": { "surface.panel": "#111a2b", "brand.subtle": "$accent/15" },
+      "terminal": { "background": "$bg", "red": "#ff6b6b" },
+      "monaco": {
+        "colors": { "editor.lineHighlightBackground": "#14203a" },
+        "rules": [{ "token": "comment", "foreground": "#637777", "fontStyle": "italic" }]
+      },
+      "fonts": {
+        "chrome": { "family": "\"IBM Plex Sans\", sans-serif", "weight": 500 },
+        "code": {
+          "family": "\"Cascadia Code\", monospace",
+          "weight": 500,
+          "size": 13,
+          "lineHeight": 1.6,
+          "ligatures": true,
+          "features": ["ss01", "cv02=3"]
+        },
+        "terminal": { "weight": 500, "boldWeight": 800, "lineHeight": 1.2 }
+      },
+      "layout": { "density": "default", "uiScale": 1, "radius": 1.6, "borderWidth": 1, "focusWidth": 2 },
+      "shadows": {
+        "float": [{ "x": 0, "y": 24, "blur": 60, "spread": -24, "color": "#00000080" }]
+      }
+    }
+  ],
+  "devices": {
+    "3f9a0c1d2e4b5a69": {
+      "name": "MacBook Safari",
+      "mode": "system",
+      "darkTheme": "deepSea",
+      "lightTheme": "tmuxdeLight",
+      "terminalTheme": "tmuxde",
+      "updatedAt": "2026-12-08T21:00:00Z"
+    }
+  }
+}
+```
+
+| Path | Rule |
+| --- | --- |
+| `themes` | Array of at most 64 themes |
+| `themes[].id` | Required. Matches `^[a-z][a-zA-Z0-9]{0,47}$`, unique in the array |
+| `themes[].name` | Required. 1 to 64 characters |
+| `themes[].scheme` | Required. `dark` or `light` |
+| `themes[].extends` | Optional theme id, same pattern as `id` |
+| `themes[].pair` | Optional theme id, same pattern as `id`: the theme of the other scheme that goes with this one |
+| `themes[].palette` | Optional object of at most 32 colors. Keys match `^[a-z][a-zA-Z0-9]{0,31}$` |
+| `themes[].seeds` | Optional object with optional `background`, `foreground`, `accent` colors |
+| `themes[].colors` | Optional object of at most 200 colors. Keys are at most 128 characters and match `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$` |
+| `themes[].terminal` | Optional object of colors with the keys of a terminal palette: `foreground`, `background`, `cursor`, `cursorAccent`, `selectionBackground`, `selectionForeground`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white` and the same eight with a `bright` prefix, such as `brightRed` |
+| `themes[].monaco` | Optional object with `colors` and `rules` |
+| `themes[].monaco.colors` | Optional object of at most 300 colors. Keys are at most 128 characters and match `^[a-zA-Z][a-zA-Z0-9]*([.-][a-zA-Z0-9]+)*$` |
+| `themes[].monaco.rules` | Optional array of at most 200 `{ token, foreground?, background?, fontStyle? }`. `token` matches `^[a-zA-Z0-9.-]{0,64}$`. `fontStyle` is empty or words from `italic`, `bold`, `underline`, `strikethrough` joined by one space |
+| `themes[].fonts` | Optional object with optional `chrome`, `sans`, `code` and `terminal` font objects |
+| `themes[].fonts.chrome`, `themes[].fonts.sans` | Optional fields `family`, `weight`, `letterSpacing`, `ligatures`, `features` |
+| `themes[].fonts.code` | Optional fields `family`, `weight`, `size`, `lineHeight`, `letterSpacing`, `ligatures`, `features` |
+| `themes[].fonts.terminal` | Optional fields `family`, `weight`, `boldWeight`, `size`, `lineHeight`, `letterSpacing` |
+| Font fields | `family`: a font family list of at most 256 bytes. `weight`, `boldWeight`: 100 to 900 in steps of 100. `size`: a number from 9 to 28, in px. `lineHeight`: a number from 1 to 2. `letterSpacing`: a number from -0.05 to 0.2, in em. `ligatures`: `true` or `false`. `features`: an array of at most 16 strings that match `^[a-z0-9]{4}(=(0\|[1-9][0-9]?))?$`, such as `ss01` or `cv02=3` |
+| `themes[].layout` | Optional. `density`: `compact`, `default` or `comfortable`. `uiScale`: a number from 0.85 to 1.3. `radius`: a number from 0 to 2. `borderWidth`: 1 or 2. `focusWidth`: an integer from 1 to 4 |
+| `themes[].shadows` | Optional. `ambient`, `float`: arrays of at most 4 layers `{ x, y, blur, spread, color }`, all required. `x`, `y`, `spread` are integers from -64 to 64, `blur` an integer from 0 to 128 |
+| `devices` | Object of at most 32 entries. Keys are 16 lower case hex characters |
+| `devices.*` | `{ name, mode, darkTheme, lightTheme, terminalTheme?, updatedAt }`. `name` is 1 to 64 characters. `mode` is `light`, `dark` or `system`. `darkTheme` and `lightTheme` match the id pattern. `terminalTheme` is 1 to 64 characters of `[a-zA-Z0-9]`. `updatedAt` is an RFC 3339 time of at most 40 characters. `T` and `Z` are upper case, as `Date.toISOString` writes them. A numeric offset such as `+02:00` also passes |
+
+Characters count as JavaScript counts them, in UTF-16 code units. Every
+string value is at most 128 bytes of UTF-8, font family lists 256. No
+string value may contain `;`, `{`, `}`, `<`, `>`, a backslash, or `url(` in
+any case. Object keys are bound by their patterns instead, so a
+`__proto__` key is refused in `palette`, `colors`, `monaco.colors` and
+`devices` too. Keys of `colors` and `monaco.colors` are also at most 128
+characters.
+
+A color is any string within these limits. The hub does not parse colors
+or fonts. The browser checks their grammar when it applies a theme and
+falls back per value with an issue, and it never writes a user string into
+CSS. The hub rules are defense in depth.
+
+A color value in `seeds`, `colors`, `terminal`, `monaco.colors`, a Monaco
+rule's `foreground` and `background`, and a shadow layer's `color` may be
+a palette reference: `$key`, or `$key/NN` with NN a whole percent alpha
+from 0 to 100. The browser resolves it against the palette of the theme
+and its parents, the child's keys first. To the hub it is a color string
+like any other. A palette value is a color, not a reference.
+
+`pair` links a dark and a light theme. The browser counts a pair only when
+both themes name each other and their schemes differ. Anything else is a
+warning, never a hub error.
+
+The browser reads a stored themes document that breaks a rule part by
+part: it drops an unknown top level field, a theme without a valid `id`,
+`name` or `scheme`, an unknown field or invalid block of a theme, a
+duplicate id, themes past 64, and invalid device entries, each with an
+issue, and applies the rest. A theme save, delete or import that the user
+confirms writes the document without them. Device choices are not
+published while such parts remain, and the file stays as it is. Import
+merges themes by id and leaves device choices out.
 
 ## Agent protocol version 2
 

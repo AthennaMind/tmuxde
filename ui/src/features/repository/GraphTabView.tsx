@@ -152,7 +152,7 @@ export function GraphTabView({
             <button
               type="button"
               onClick={retry}
-              className="mt-3 min-h-8 rounded-md border px-3 text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+              className="mt-3 min-h-8 rounded-md border px-3 text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
             >
               Try again
             </button>
@@ -171,7 +171,7 @@ export function GraphTabView({
                   type="button"
                   onClick={log.loadMore}
                   disabled={log.loadingMore}
-                  className="flex min-h-8 w-full items-center justify-center gap-2 rounded-md border text-ui-md text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+                  className="flex min-h-8 w-full items-center justify-center gap-2 rounded-md border text-ui-md text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-70 focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
                 >
                   <RefreshCw
                     className={cx(

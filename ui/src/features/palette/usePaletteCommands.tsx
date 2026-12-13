@@ -26,6 +26,7 @@ import {
   Minimize2,
   Monitor,
   Moon,
+  Paintbrush,
   Palette,
   PanelLeft,
   Pause,
@@ -58,7 +59,7 @@ import { useQuickOpenQuery } from "./useQuickOpenQuery";
 import { useDictationAvailable } from "@/features/dictation/useDictationAvailable";
 import { getRelayClient, useRelayClient } from "@/features/connection/useWebsocket";
 import { useStableMediaQuery } from "@/shared/useMediaQuery";
-import { useTheme } from "@/theme/useTheme";
+import { useThemeMode } from "@/theme/useTheme";
 import { noteEnteredCopyMode } from "@/features/terminal/copyModeBelief";
 import { MOBILE_MEDIA_QUERY } from "@/shared/mobileQuery";
 import { zoomPane } from "@/features/panes/paneZoom";
@@ -68,7 +69,8 @@ import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
 import { shortcutLabel } from "@/features/keybindings/shortcutLabel";
 import { sendCommand } from "@/features/terminal/sendCommand";
 import { runInSession } from "@/features/session/sessionTarget";
-import { DEFAULT_TERMINAL_THEME, terminalThemes } from "@/features/terminal/terminalThemes";
+import { savedThemeLibrary, terminalPaletteOptions } from "@/features/theming/themeChoices";
+import { setThemeSelection, useThemingStore } from "@/features/theming/themingStore";
 import { activateView, openMachineSession } from "@/features/workspace/workspaceTarget";
 import { useCommandStore } from "@/features/terminal/commandStore";
 import {
@@ -91,14 +93,12 @@ import { usePaneStore } from "@/features/panes/paneStore";
 import { useSessionStore } from "@/features/session/sessionStore";
 import { useSessionTreeStore } from "@/features/session/sessionTreeStore";
 import { useSettingsStore } from "@/features/settings/settingsStore";
-import {
-  clampFontSize,
-  getDefaultFontSize,
-  useTerminalStore,
-} from "@/features/terminal/terminalStore";
+import { resetTerminalFontSize } from "@/features/terminal/fontZoom";
+import { clampFontSize, useTerminalStore } from "@/features/terminal/terminalStore";
 import { useUiStore, type SidebarView } from "@/features/workspace/uiStore";
 import type { PaletteItem } from "./PalettePrimitives";
 import { usePalette } from "./paletteContext";
+import { SETTINGS_KEYWORDS, THEMING_SETTINGS_KEYWORDS, settingItems } from "./settingItems";
 
 export interface PaletteGroup {
   id: string;
@@ -161,6 +161,13 @@ function describeTab(
         label: "Overview",
         icon: <LayoutGrid />,
         keywords: ["sessions", "windows", "panes"],
+      };
+    case "themeBuilder":
+      return {
+        label: tab.name || "Theme builder",
+        detail: tab.name ? "Theme builder" : undefined,
+        icon: <Palette />,
+        keywords: ["theme", "colors", "builder"],
       };
     case "commit":
       return {
@@ -232,8 +239,10 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
   const markdownPreview = useSettingsStore((s) => s.markdownPreview);
   const zenMode = useUiStore((s) => s.zenMode);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
-  const { theme, setTheme } = useTheme();
-  const themeName = useTerminalStore((s) => s.themeName);
+  const { theme, resolvedTheme, setTheme } = useThemeMode();
+  const terminalTheme = useThemingStore((s) => s.selection.terminalTheme);
+  const userThemes = useThemingStore((s) => s.themes);
+  const appPalette = useThemingStore((s) => s.compiled[resolvedTheme].terminal);
   const fontSize = useTerminalStore((s) => s.fontSize);
   const dictationAvailable = useDictationAvailable();
   const dictating = useDictationStore((s) => s.status === "starting" || s.status === "listening");
@@ -437,9 +446,17 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
     {
       id: "go:settings",
       label: "Settings",
-      keywords: ["preferences", "theme", "font"],
+      keywords: SETTINGS_KEYWORDS,
       icon: <SlidersHorizontal />,
       run: invoke("settings.open"),
+    },
+    {
+      id: "go:theming",
+      label: "Theming settings",
+      keywords: THEMING_SETTINGS_KEYWORDS,
+      icon: <Palette />,
+      shortcut: hint("settings.openTheming"),
+      run: invoke("settings.openTheming"),
     },
     {
       id: "go:sessions",
@@ -955,6 +972,40 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         finish();
       },
     },
+    {
+      id: "theme:select",
+      label: "Color theme…",
+      detail: "Preview themes as you move",
+      keywords: ["appearance", "colors", "scheme", "select color theme"],
+      icon: <Palette />,
+      shortcut: hint("theme.selectColorTheme"),
+      // Opens the theme list in place of this one. The palette stays.
+      run: () => runCommand("theme.selectColorTheme"),
+    },
+    {
+      id: "theme:customize",
+      label: "Customize color theme",
+      keywords: ["appearance", "colors", "theme builder", "theme editor", "edit theme"],
+      icon: <Paintbrush />,
+      shortcut: hint("theme.customize"),
+      run: invoke("theme.customize"),
+    },
+    {
+      id: "theme:new",
+      label: "New color theme",
+      keywords: ["appearance", "colors", "theme builder", "create theme", "make theme"],
+      icon: <Plus />,
+      shortcut: hint("theme.new"),
+      run: invoke("theme.new"),
+    },
+    {
+      id: "theme:builder",
+      label: "Open theme builder",
+      keywords: ["appearance", "colors", "theme editor", "palette", "unsaved theme"],
+      icon: <Palette />,
+      shortcut: hint("theme.openBuilder"),
+      run: invoke("theme.openBuilder"),
+    },
     ...(fontSize < maxFont
       ? [
           {
@@ -994,7 +1045,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       icon: <ZoomOut />,
       shortcut: hint("terminal.zoomReset"),
       run: () => {
-        useTerminalStore.getState().setFontSize(getDefaultFontSize());
+        resetTerminalFontSize();
         finish("terminal");
       },
     },
@@ -1002,21 +1053,22 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
   add(
     "terminal-theme",
     "Terminal theme",
-    [
-      { key: DEFAULT_TERMINAL_THEME, name: "Match app" },
-      ...Object.entries(terminalThemes).map(([key, entry]) => ({ key, name: entry.name })),
-    ].map(({ key, name }) => ({
+    terminalPaletteOptions(savedThemeLibrary(userThemes), appPalette).map(({ key, name }) => ({
       id: `terminal-theme:${key}`,
       label: name,
       keywords: ["terminal theme", "colors", "scheme"],
       icon: <Palette />,
-      current: themeName === key,
+      current: terminalTheme === key,
       run: () => {
-        useTerminalStore.getState().setThemeName(key);
+        setThemeSelection({ terminalTheme: key });
         finish();
       },
     })),
   );
+
+  // Settings rows, by name, description, section or key. Only while the
+  // user types, so the list stays short.
+  if (query.trim()) add("settings", "Settings", settingItems(finish));
 
   // Sign out.
   add("connection", "Connection", [

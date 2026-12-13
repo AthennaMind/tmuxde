@@ -44,7 +44,7 @@ export function NavigationToolbar({
     };
   }, [repeat, connected, session, pane, controlsOpen]);
   const keyClass =
-    "flex h-touch min-w-0 items-center justify-center rounded-control border border-line bg-surface-panel px-1 font-chrome text-ui-sm font-medium text-text active:bg-surface-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
+    "flex h-touch min-w-0 items-center justify-center rounded-control border border-line bg-surface-panel px-1 font-chrome text-ui-sm font-medium text-text active:bg-surface-hover disabled:opacity-40 focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring";
   return (
     <div
       role="group"

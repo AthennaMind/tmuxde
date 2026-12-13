@@ -1,3 +1,5 @@
+/* Dark colours. light.css holds the light ones. appearance.css, which the
+   app makes from the last theme, picks a scheme and sets the background. */
 :root {
   color-scheme: dark;
   --background: #0a0b0a;
@@ -6,6 +8,7 @@
   --text: #e6e8e6;
   --muted: #9aa09a;
   --accent: #5fd787;
+  --accent-text: #0a0b0a;
   --danger: #ff7b72;
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
@@ -79,7 +82,7 @@ button:focus-visible {
 button {
   border: 0;
   background: var(--accent);
-  color: var(--background);
+  color: var(--accent-text);
   font-weight: 600;
   cursor: pointer;
 }

@@ -30,6 +30,21 @@ type Settings struct {
 	// PendingUpdate is the version the app restarted to install. The next
 	// launch compares it with its own version to report a failed swap.
 	PendingUpdate string `json:"pendingUpdate,omitempty"`
+	// Appearance is the last theme the server UI reported. Nil keeps the
+	// default dark background and lets macOS pick the window appearance.
+	Appearance *Appearance `json:"appearance,omitempty"`
+}
+
+// SetAppearance stores a and reports whether that changed anything, so a
+// repeated message does not rewrite the file.
+func (s *Settings) SetAppearance(a Appearance) bool {
+	if s.Appearance != nil && *s.Appearance == a {
+		return false
+	}
+	// A new value, never an edit, so a reader holding the old pointer
+	// keeps a consistent appearance.
+	s.Appearance = &a
+	return true
 }
 
 // UpdateEvery is how often automatic checks run.
@@ -69,7 +84,8 @@ func SettingsPath() (string, error) {
 
 // LoadSettings reads path. A missing file gives empty settings. A saved
 // server that no longer passes NormalizeServer is dropped, so the start
-// page asks again.
+// page asks again. A saved appearance that NewAppearance refuses is
+// dropped too, so the window opens with the default look.
 func LoadSettings(path string) (Settings, error) {
 	var s Settings
 	data, err := os.ReadFile(path)
@@ -89,6 +105,13 @@ func LoadSettings(path string) (Settings, error) {
 	}
 	if !s.Window.Usable() {
 		s.Window = nil
+	}
+	if s.Appearance != nil {
+		if a, err := NewAppearance(s.Appearance.Mode, s.Appearance.Scheme, s.Appearance.Background); err == nil {
+			s.Appearance = &a
+		} else {
+			s.Appearance = nil
+		}
 	}
 	return s, nil
 }

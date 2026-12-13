@@ -7,6 +7,7 @@ import {
   GitCompareArrows,
   GitGraph,
   LayoutGrid,
+  Palette,
   Settings,
   SquareTerminal,
   X,
@@ -36,8 +37,8 @@ function tabLabel(tab: FileTab) {
 }
 
 /**
- * Terminal plus every open file, settings and the overview, above the
- * desktop main area.
+ * Terminal plus every open file, settings, the overview and the theme
+ * builder, above the desktop main area.
  *
  * Session tabs are unique per machine and session. File and repository tabs
  * retain their origin when another terminal becomes active.
@@ -203,6 +204,25 @@ export function MainTabs() {
                       activateView(useMainTabsStore.getState().active);
                     }}
                   />
+                ) : tab.kind === "themeBuilder" ? (
+                  // Closing keeps the drafts. The builder offers them again.
+                  <Tab
+                    key={tab.id}
+                    {...reorderProps(tab.id)}
+                    label={`${tab.name || "Theme builder"}${tab.unsaved ? " *" : ""}`}
+                    title={
+                      tab.name
+                        ? `Theme builder: ${tab.name}${tab.unsaved ? ", not saved" : ""}`
+                        : "Theme builder"
+                    }
+                    icon={<Palette className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                    active={active === tab.id}
+                    onSelect={() => activate(tab.id)}
+                    onClose={() => {
+                      closeTab(tab.id);
+                      activateView(useMainTabsStore.getState().active);
+                    }}
+                  />
                 ) : (
                   <Tab
                     key={tab.id}
@@ -304,7 +324,7 @@ function Tab({
         title={title ?? label}
         onClick={onSelect}
         className={cx(
-          "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand",
+          "flex h-full min-w-0 cursor-grab items-center active:cursor-grabbing gap-1.5 rounded-t-md focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-focus-ring",
           onClose ? "ps-3 pe-1" : "px-3",
         )}
       >
@@ -321,7 +341,7 @@ function Tab({
           title="Close"
           onClick={onClose}
           className={cx(
-            "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+            "me-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-focus-ring",
             !active && "opacity-0 group-hover:opacity-100",
           )}
         >

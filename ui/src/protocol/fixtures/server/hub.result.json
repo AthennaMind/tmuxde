@@ -239,5 +239,16 @@
       "ticket": "AAAAAGmxB3Yd8Wq4mL0zKp1nR2sT3uV4wX5yZ6aB7cD8eF9gH0iJ1kL2",
       "expires": 1796694198000
     }
+  },
+  {
+    "type": "hub:result",
+    "requestId": "hub-12",
+    "ok": true,
+    "result": {
+      "op": "document:get",
+      "name": "themes",
+      "text": "{}",
+      "etag": "\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\""
+    }
   }
 ]

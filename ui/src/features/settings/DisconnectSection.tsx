@@ -4,6 +4,8 @@ import { disconnectDevice } from "@/features/connection/signOut";
 import { DeviceLink } from "@/features/e2ee/deviceLink";
 import { type ForgetResult, forgetThisDevice } from "@/features/e2ee/devices";
 import { defaultKeystore } from "@/features/e2ee/keystore";
+import { forgetDeviceIdentity } from "@/features/theming/deviceIdentity";
+import { clearStoredDraft } from "@/features/theming/themeDraft";
 import { SettingsRow, SettingsSection } from "./SettingsRows";
 
 /**
@@ -61,9 +63,10 @@ export function DisconnectSection() {
 }
 
 /**
- * Removes this browser from the server, deletes its device key and pins,
- * then signs out. The server tells every machine. When the server could
- * not remove it, the dialog says so before sign out.
+ * Removes this browser from the server, deletes its device key, pins,
+ * theme device id and unsaved theme draft, then signs out. The server
+ * tells every machine. When the server could not remove it, the dialog
+ * says so before sign out.
  */
 function ForgetDeviceRow() {
   const [confirming, setConfirming] = useState(false);
@@ -83,6 +86,10 @@ function ForgetDeviceRow() {
       toast.error("Could not delete the device key. Reload the page and try again.");
       return;
     }
+    // The key is gone, so the id that named this browser in themes.json goes
+    // too, with any theme draft left unsaved here.
+    forgetDeviceIdentity();
+    clearStoredDraft();
     if (done.removed) {
       // Navigates to /login.
       disconnectDevice();

@@ -70,7 +70,7 @@ export function TerminalKeys() {
                 disabled={!connected || !session}
                 title={key.hint}
                 aria-label={key.hint ? `${keyLabel(key)}: ${key.hint}` : keyLabel(key)}
-                className="min-h-12 min-w-0 flex-1 rounded-s-control px-2 py-2 font-mono text-ui-md font-medium disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover"
+                className="min-h-12 min-w-0 flex-1 rounded-s-control px-2 py-2 font-mono text-ui-md font-medium disabled:opacity-40 focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring active:bg-surface-hover"
                 onClick={() => sendKeySequence(key.key)}
               >
                 {keyLabel(key)}
@@ -83,7 +83,7 @@ export function TerminalKeys() {
                   aria-label={`${key.visible ? "Unpin" : "Pin"} ${keyLabel(key)}`}
                   onClick={() => togglePin(key.id)}
                   className={cx(
-                    "flex min-h-touch w-11 shrink-0 items-center justify-center rounded-e-control border-s border-line focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand active:bg-surface-hover",
+                    "flex min-h-touch w-11 shrink-0 items-center justify-center rounded-e-control border-s border-line focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-focus-ring active:bg-surface-hover",
                     key.visible ? "text-brand" : "text-text-muted",
                   )}
                 >

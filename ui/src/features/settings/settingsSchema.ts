@@ -1,13 +1,40 @@
 import { z } from "zod";
-import { DEFAULT_TERMINAL_THEME, terminalThemes } from "@/features/terminal/terminalThemes";
+import {
+  THEME_FONT_WEIGHTS,
+  THEME_ID_PATTERN,
+  THEME_LETTER_SPACING_MAX,
+  THEME_LETTER_SPACING_MIN,
+  THEME_LINE_HEIGHT_MAX,
+  THEME_LINE_HEIGHT_MIN,
+  THEME_TERMINAL_PALETTE_PATTERN,
+  THEME_UI_SCALE_MAX,
+  THEME_UI_SCALE_MIN,
+  ThemeDensity,
+} from "@/protocol";
+import { DEFAULT_TERMINAL_THEME } from "@/features/terminal/terminalThemes";
 import { DEFAULT_TERMINAL_FONT } from "@/features/terminal/terminalFont";
 import {
-  CODE_WEIGHTS,
   CODE_ZOOM_MAX,
   CODE_ZOOM_MIN,
+  CURSOR_INACTIVE_STYLES,
+  DEFAULT_MINIMUM_CONTRAST,
+  DEFAULT_TERMINAL_METRICS,
+  MINIMUM_CONTRAST_MAX,
+  MINIMUM_CONTRAST_MIN,
   getDefaultFontSize,
 } from "@/features/terminal/terminalStore";
-import { defaultToolbarKeys } from "./settingsStore";
+import { parseFontFamily } from "@/features/theming/fontFamily";
+import { DEFAULT_CODE_FONT } from "@/features/theming/typography";
+import {
+  DEFAULT_EDITOR_SETTINGS,
+  EDITOR_CURSOR_BLINKING,
+  EDITOR_CURSOR_STYLES,
+  EDITOR_LINE_NUMBERS,
+  EDITOR_TAB_SIZE_MAX,
+  EDITOR_TAB_SIZE_MIN,
+  EDITOR_WHITESPACE,
+  defaultToolbarKeys,
+} from "./settingsStore";
 
 /**
  * Registry of the synced settings document.
@@ -18,7 +45,12 @@ import { defaultToolbarKeys } from "./settingsStore";
  *
  * User scope keys live in the server document and follow the user to every
  * browser. Device scope keys live in this browser only, see
- * `deviceSettings.ts`. When both hold a value, the device value wins.
+ * `deviceSettings.ts`. When both hold a value, the device value wins. A
+ * device key in the document is the default for devices without their own
+ * value, as for the theme keys.
+ *
+ * A default of null means unset: each view keeps its own value, or the
+ * theme's. Such a key never holds null in the document.
  */
 
 export type SettingScope = "user" | "device";
@@ -27,6 +59,7 @@ export type SettingSection =
   | "Appearance"
   | "Text"
   | "Terminal"
+  | "Editor"
   | "Sessions"
   | "Files"
   | "Changes"
@@ -69,6 +102,31 @@ function stringValue(): SettingValue<string> {
   return { schema: z.string() };
 }
 
+function patternValue(pattern: RegExp): SettingValue<string> {
+  return { schema: z.string().regex(pattern) };
+}
+
+/**
+ * A CSS font list, read by `parseFontFamily` and kept in its quoted form.
+ * `url()`, `local()` and other CSS do not parse, so only font names reach
+ * CSS, xterm and Monaco.
+ */
+function fontFamilyValue(): SettingValue<string> {
+  return {
+    schema: z.string().transform((text, context) => {
+      const parsed = parseFontFamily(text);
+      if (parsed.ok) return parsed.value.css;
+      context.addIssue({ code: "custom", message: parsed.reason });
+      return z.NEVER;
+    }),
+  };
+}
+
+/** A value whose default is null, for unset. The document never holds null. */
+function unsetByDefault<T>(value: SettingValue<T>): SettingValue<T | null> {
+  return value as unknown as SettingValue<T | null>;
+}
+
 function oneOf<const T extends readonly (string | number)[]>(values: T): SettingValue<T[number]> {
   const allowed: readonly unknown[] = values;
   return {
@@ -92,12 +150,22 @@ function toolbarKeyIds(): SettingValue<string[]> {
   };
 }
 
-const TERMINAL_THEME_NAMES = [DEFAULT_TERMINAL_THEME, ...Object.keys(terminalThemes)];
-
 function setting<T, S extends SettingScope>(
   entry: SettingDefinition<T, S>,
 ): SettingDefinition<T, S> {
   return entry;
+}
+
+/** One `editor.*` behavior setting, kept for the user like the rest of the editor. */
+function editor<T>(value: SettingValue<T>, fallback: T, label: string, description: string) {
+  return setting({
+    ...value,
+    default: fallback,
+    scope: "user",
+    section: "Editor",
+    label,
+    description,
+  });
 }
 
 function gesture(label: string, description: string) {
@@ -115,18 +183,72 @@ export const SETTINGS = {
   "appearance.theme": setting({
     ...oneOf(["light", "dark", "system"] as const),
     default: "dark",
-    scope: "user",
+    scope: "device",
     section: "Appearance",
     label: "App theme",
-    description: "Light, dark, or system to follow the device.",
+    description:
+      "Light, dark, or system to follow the device. Kept per device. The value in settings.json is the default for new devices.",
+  }),
+  "appearance.darkTheme": setting({
+    ...patternValue(THEME_ID_PATTERN),
+    default: "tmuxdeDark",
+    scope: "device",
+    section: "Appearance",
+    label: "Dark theme",
+    description:
+      "Id of the color theme for the dark scheme. An unknown id falls back to tmuxdeDark. Kept per device.",
+  }),
+  "appearance.lightTheme": setting({
+    ...patternValue(THEME_ID_PATTERN),
+    default: "tmuxdeLight",
+    scope: "device",
+    section: "Appearance",
+    label: "Light theme",
+    description:
+      "Id of the color theme for the light scheme. An unknown id falls back to tmuxdeLight. Kept per device.",
+  }),
+  "appearance.reduceMotion": setting({
+    ...oneOf(["system", "on", "off"] as const),
+    default: "system",
+    scope: "device",
+    section: "Appearance",
+    label: "Reduce motion",
+    description:
+      "On turns animations off. System and off follow the device setting. Kept per device.",
+  }),
+  "appearance.uiScale": setting({
+    ...numberValue(THEME_UI_SCALE_MIN, THEME_UI_SCALE_MAX),
+    default: 1,
+    scope: "device",
+    section: "Appearance",
+    label: "UI scale",
+    description: `Size of interface text, ${THEME_UI_SCALE_MIN} to ${THEME_UI_SCALE_MAX}. Unset follows the theme. Kept per device.`,
+  }),
+  "appearance.density": setting({
+    ...oneOf(ThemeDensity.options),
+    default: "default",
+    scope: "device",
+    section: "Appearance",
+    label: "Density",
+    description:
+      "Height of rows, buttons and bars: compact, default or comfortable. Compact applies with a mouse only. Unset follows the theme. Kept per device.",
+  }),
+  "appearance.fontFamily": setting({
+    ...unsetByDefault(fontFamilyValue()),
+    default: null,
+    scope: "user",
+    section: "Text",
+    label: "Interface font",
+    description:
+      "CSS font family list for names, labels, buttons and help text. Unset follows the theme.",
   }),
   "terminal.theme": setting({
-    ...oneOf(TERMINAL_THEME_NAMES),
+    ...patternValue(THEME_TERMINAL_PALETTE_PATTERN),
     default: DEFAULT_TERMINAL_THEME,
-    scope: "user",
+    scope: "device",
     section: "Appearance",
     label: "Terminal theme",
-    description: `Terminal color scheme. "${DEFAULT_TERMINAL_THEME}" matches the app theme.`,
+    description: `Terminal color scheme: a named palette or a theme id. "${DEFAULT_TERMINAL_THEME}" uses the app theme's palette. Kept per device.`,
   }),
   "terminal.fontSize": setting({
     ...integerValue(8, 24),
@@ -137,20 +259,45 @@ export const SETTINGS = {
     description: "Terminal font size in pixels, 8 to 24. Kept per device.",
   }),
   "terminal.fontFamily": setting({
-    ...stringValue(),
+    ...fontFamilyValue(),
     default: DEFAULT_TERMINAL_FONT,
     scope: "user",
     section: "Text",
     label: "Terminal font",
-    description: "CSS font family list for terminal text.",
+    description: "CSS font family list for terminal text. Unset follows the theme.",
   }),
   "terminal.fontWeight": setting({
-    ...oneOf(CODE_WEIGHTS),
+    ...oneOf(THEME_FONT_WEIGHTS),
     default: 600,
     scope: "user",
     section: "Text",
     label: "Terminal font weight",
-    description: "Weight of terminal text. Bold output uses 700.",
+    description: "Weight of terminal text, 100 to 900 in steps of 100. Unset follows the theme.",
+  }),
+  "terminal.boldWeight": setting({
+    ...oneOf(THEME_FONT_WEIGHTS),
+    default: DEFAULT_TERMINAL_METRICS.boldWeight,
+    scope: "user",
+    section: "Text",
+    label: "Terminal bold weight",
+    description:
+      "Weight of bold terminal output, 100 to 900 in steps of 100. Unset follows the theme.",
+  }),
+  "terminal.lineHeight": setting({
+    ...numberValue(THEME_LINE_HEIGHT_MIN, THEME_LINE_HEIGHT_MAX),
+    default: DEFAULT_TERMINAL_METRICS.lineHeight,
+    scope: "user",
+    section: "Text",
+    label: "Terminal line height",
+    description: `Terminal line height as a multiple of the font size, ${THEME_LINE_HEIGHT_MIN} to ${THEME_LINE_HEIGHT_MAX}. Unset follows the theme.`,
+  }),
+  "terminal.letterSpacing": setting({
+    ...numberValue(THEME_LETTER_SPACING_MIN, THEME_LETTER_SPACING_MAX),
+    default: DEFAULT_TERMINAL_METRICS.letterSpacing,
+    scope: "user",
+    section: "Text",
+    label: "Terminal letter spacing",
+    description: `Space between terminal characters in em, ${THEME_LETTER_SPACING_MIN} to ${THEME_LETTER_SPACING_MAX}. The terminal rounds it to whole pixels. Unset follows the theme.`,
   }),
   "terminal.cursorStyle": setting({
     ...oneOf(["block", "underline", "bar"] as const),
@@ -167,6 +314,30 @@ export const SETTINGS = {
     section: "Terminal",
     label: "Blink the cursor",
     description: "Blink the terminal cursor.",
+  }),
+  "terminal.cursorInactiveStyle": setting({
+    ...oneOf(CURSOR_INACTIVE_STYLES),
+    default: "outline",
+    scope: "user",
+    section: "Terminal",
+    label: "Cursor when unfocused",
+    description: "Shape of the terminal cursor while another part of the app has focus.",
+  }),
+  "terminal.minimumContrastRatio": setting({
+    ...numberValue(MINIMUM_CONTRAST_MIN, MINIMUM_CONTRAST_MAX),
+    default: DEFAULT_MINIMUM_CONTRAST,
+    scope: "user",
+    section: "Terminal",
+    label: "Minimum contrast",
+    description: `Contrast the terminal keeps between text and its background, ${MINIMUM_CONTRAST_MIN} to ${MINIMUM_CONTRAST_MAX}. 1 turns it off.`,
+  }),
+  "terminal.boldIsBright": setting({
+    ...booleanValue(),
+    default: true,
+    scope: "user",
+    section: "Terminal",
+    label: "Bright colors for bold",
+    description: "Bold text in the first eight colors uses their bright versions.",
   }),
   "terminal.copyOnSelect": setting({
     ...booleanValue(),
@@ -192,13 +363,47 @@ export const SETTINGS = {
     label: "GPU rendering",
     description: "Use the WebGL renderer on desktop. Kept per device.",
   }),
+  "editor.fontFamily": setting({
+    ...fontFamilyValue(),
+    default: DEFAULT_CODE_FONT,
+    scope: "user",
+    section: "Text",
+    label: "Code font",
+    description: "CSS font family list for files, diffs and the editor. Unset follows the theme.",
+  }),
   "editor.fontWeight": setting({
-    ...oneOf(CODE_WEIGHTS),
+    ...oneOf(THEME_FONT_WEIGHTS),
     default: 600,
     scope: "user",
     section: "Text",
     label: "File and diff text weight",
-    description: "Weight of text in files, diffs and the editor.",
+    description:
+      "Weight of text in files, diffs and the editor, 100 to 900 in steps of 100. Unset follows the theme.",
+  }),
+  "editor.lineHeight": setting({
+    ...unsetByDefault(numberValue(THEME_LINE_HEIGHT_MIN, THEME_LINE_HEIGHT_MAX)),
+    default: null,
+    scope: "user",
+    section: "Text",
+    label: "Code line height",
+    description: `Line height of files, diffs and the editor as a multiple of the font size, ${THEME_LINE_HEIGHT_MIN} to ${THEME_LINE_HEIGHT_MAX}. Unset follows the theme, else each view picks its own.`,
+  }),
+  "editor.letterSpacing": setting({
+    ...numberValue(THEME_LETTER_SPACING_MIN, THEME_LETTER_SPACING_MAX),
+    default: 0,
+    scope: "user",
+    section: "Text",
+    label: "Code letter spacing",
+    description: `Space between characters in files, diffs and the editor in em, ${THEME_LETTER_SPACING_MIN} to ${THEME_LETTER_SPACING_MAX}. Unset follows the theme.`,
+  }),
+  "editor.ligatures": setting({
+    ...booleanValue(),
+    default: true,
+    scope: "user",
+    section: "Text",
+    label: "Code ligatures",
+    description:
+      "Join characters such as -> and != in fonts that draw ligatures. Unset follows the theme. The conflict view then keeps them off.",
   }),
   "editor.zoom": setting({
     ...numberValue(CODE_ZOOM_MIN, CODE_ZOOM_MAX),
@@ -208,6 +413,66 @@ export const SETTINGS = {
     label: "File and diff text size",
     description: `Scale of files, diffs and the editor, ${CODE_ZOOM_MIN} to ${CODE_ZOOM_MAX}. Kept per device.`,
   }),
+  "editor.minimap": editor(
+    booleanValue(),
+    DEFAULT_EDITOR_SETTINGS.minimap,
+    "Minimap",
+    "Show a small map of the file beside the editor.",
+  ),
+  "editor.lineNumbers": editor(
+    oneOf(EDITOR_LINE_NUMBERS),
+    DEFAULT_EDITOR_SETTINGS.lineNumbers,
+    "Line numbers",
+    "On, off, or relative to the cursor line.",
+  ),
+  "editor.renderWhitespace": editor(
+    oneOf(EDITOR_WHITESPACE),
+    DEFAULT_EDITOR_SETTINGS.renderWhitespace,
+    "Show whitespace",
+    "Which spaces and tabs show as marks: none, boundary, selection, trailing or all.",
+  ),
+  "editor.cursorStyle": editor(
+    oneOf(EDITOR_CURSOR_STYLES),
+    DEFAULT_EDITOR_SETTINGS.cursorStyle,
+    "Editor cursor",
+    "Shape of the editor cursor.",
+  ),
+  "editor.cursorBlinking": editor(
+    oneOf(EDITOR_CURSOR_BLINKING),
+    DEFAULT_EDITOR_SETTINGS.cursorBlinking,
+    "Cursor animation",
+    "How the editor cursor blinks: blink, smooth, phase, expand or solid.",
+  ),
+  "editor.smoothScrolling": editor(
+    booleanValue(),
+    DEFAULT_EDITOR_SETTINGS.smoothScrolling,
+    "Smooth scrolling",
+    "Animate scrolling in the editor.",
+  ),
+  "editor.bracketPairColors": editor(
+    booleanValue(),
+    DEFAULT_EDITOR_SETTINGS.bracketPairColors,
+    "Color bracket pairs",
+    "Give each level of brackets its own color.",
+  ),
+  "editor.indentGuides": editor(
+    booleanValue(),
+    DEFAULT_EDITOR_SETTINGS.indentGuides,
+    "Indent guides",
+    "Draw a line at each indent level.",
+  ),
+  "editor.stickyScroll": editor(
+    booleanValue(),
+    DEFAULT_EDITOR_SETTINGS.stickyScroll,
+    "Sticky scroll",
+    "Keep the lines of the current scope at the top while you scroll.",
+  ),
+  "editor.tabSize": editor(
+    integerValue(EDITOR_TAB_SIZE_MIN, EDITOR_TAB_SIZE_MAX),
+    DEFAULT_EDITOR_SETTINGS.tabSize,
+    "Tab size",
+    `Columns a tab takes, ${EDITOR_TAB_SIZE_MIN} to ${EDITOR_TAB_SIZE_MAX}. Files indented with spaces keep the width they use.`,
+  ),
   "panes.autoZoom": setting({
     ...booleanValue(),
     default: true,
@@ -391,18 +656,41 @@ export function resolveSettings(
 ): Settings {
   const resolved: Record<string, unknown> = {};
   for (const key of SETTINGS_KEYS) {
-    const sources =
-      SETTINGS[key].scope === "device"
-        ? [own(deviceOverrides, key), own(document, key)]
-        : [own(document, key)];
-    let value: unknown;
-    for (const source of sources) {
-      value = parseSettingValue(key, source);
-      if (value !== undefined) break;
-    }
+    const value = setValue(key, document, deviceOverrides);
     resolved[key] = value === undefined ? settingDefault(key) : value;
   }
   return resolved as Settings;
+}
+
+/** The valid value this device or the document holds for `key`, or undefined. */
+function setValue(
+  key: SettingKey,
+  document: Readonly<SettingsDocument> | null | undefined,
+  deviceOverrides: Readonly<Record<string, unknown>>,
+): unknown {
+  const sources =
+    SETTINGS[key].scope === "device"
+      ? [own(deviceOverrides, key), own(document, key)]
+      : [own(document, key)];
+  for (const source of sources) {
+    const value = parseSettingValue(key, source);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/**
+ * Keys the user set: a valid value on this device or in the document, even
+ * one equal to the default. Explicit font settings win over a theme's fonts,
+ * so the bridge needs to know which keys were set.
+ */
+export function explicitSettingKeys(
+  document: Readonly<SettingsDocument> | null | undefined,
+  deviceOverrides: Readonly<Record<string, unknown>> = {},
+): Set<SettingKey> {
+  return new Set(
+    SETTINGS_KEYS.filter((key) => setValue(key, document, deviceOverrides) !== undefined),
+  );
 }
 
 /** The overrides document for user scope keys. Defaults are left out. */
@@ -461,7 +749,7 @@ export function validateSettingsDocument(input: unknown): {
       issues.push({
         severity: "warning",
         path: key,
-        message: "Device setting. A value set on this device wins.",
+        message: "Device setting. It is the default for devices without their own value.",
       });
     }
   }

@@ -19,6 +19,7 @@ TmuxDE (Tmux Development Environment) is a self-hosted DE built on top of tmux. 
 - [Showcase](docs/SHOWCASE.md)
 - [Install guide](docs/INSTALL.md)
 - [Updates](docs/UPDATES.md)
+- [Themes](docs/THEMES.md)
 - [macOS agent setup](docs/MACOS.md)
 - [Desktop app for macOS](docs/DESKTOP.md)
 - [Development guide](docs/DEVELOPMENT.md)

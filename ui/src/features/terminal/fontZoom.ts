@@ -1,9 +1,5 @@
-import {
-  CODE_ZOOM_STEP,
-  clampFontSize,
-  getDefaultFontSize,
-  useTerminalStore,
-} from "./terminalStore";
+import { followThemeSetting } from "@/features/settings/settingsBridge";
+import { CODE_ZOOM_STEP, clampFontSize, useTerminalStore } from "./terminalStore";
 
 export type ZoomSurface = "terminal" | "code";
 
@@ -53,12 +49,22 @@ export function fontZoomSurface(
   return zoomSurfaceOf(lastPointerTarget);
 }
 
-/** Apply one step: 1 larger, -1 smaller, 0 back to default. */
+/**
+ * Back to the terminal size this device does not pick: the theme's size,
+ * else the default. Writing the default instead would store it as a pick
+ * that wins over every theme.
+ */
+export function resetTerminalFontSize(): void {
+  followThemeSetting("terminal.fontSize");
+}
+
+/** Apply one step: 1 larger, -1 smaller, 0 back to the theme's size or the default. */
 export function applyFontZoom(surface: ZoomSurface, step: -1 | 0 | 1): void {
   const store = useTerminalStore.getState();
   if (surface === "code") {
     store.setCodeZoom(step === 0 ? 1 : store.codeZoom + step * CODE_ZOOM_STEP);
     return;
   }
-  store.setFontSize(step === 0 ? getDefaultFontSize() : clampFontSize(store.fontSize + step));
+  if (step === 0) resetTerminalFontSize();
+  else store.setFontSize(clampFontSize(store.fontSize + step));
 }

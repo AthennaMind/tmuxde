@@ -6,6 +6,7 @@ import { useUserDocumentsStore } from "./userDocumentsStore";
 export const EXPORT_FILE_NAMES: Record<UserDocumentName, string> = {
   settings: "tmuxde-settings.json",
   keybindings: "tmuxde-keybindings.json",
+  themes: "tmuxde-themes.json",
 };
 
 export function exportFileName(name: UserDocumentName): string {

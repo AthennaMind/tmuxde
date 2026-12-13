@@ -2,7 +2,8 @@
 // document:get and document:put hub requests on channel H. A document is
 // one JSON file in the config dir:
 // settings.json holds an object with dotted keys and keybindings.json holds
-// an array of binding entries. Both hold overrides only.
+// an array of binding entries. Both hold overrides only. themes.json holds
+// user themes and the appearance each device chose.
 //
 // The hub keeps the bytes exactly as the browser sent them. It validates a
 // document before it writes it and never reformats it, so the files stay
@@ -26,10 +27,11 @@ import (
 	"syscall"
 )
 
-// Names of the two documents.
+// Names of the documents. protocol.HubDocumentNames lists the same names.
 const (
 	NameSettings    = "settings"
 	NameKeybindings = "keybindings"
+	NameThemes      = "themes"
 )
 
 // MaxBytes caps a stored document at 256 KiB.
@@ -56,6 +58,7 @@ type document struct {
 var documents = map[string]document{
 	NameSettings:    {file: "settings.json", empty: "{}"},
 	NameKeybindings: {file: "keybindings.json", empty: "[]"},
+	NameThemes:      {file: "themes.json", empty: "{}"},
 }
 
 // Known reports whether name is a document name.

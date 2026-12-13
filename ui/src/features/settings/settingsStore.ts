@@ -1,5 +1,10 @@
 import { create } from "zustand";
 import type { CommitFilterMode } from "@/features/repository/commitFileFilter";
+import {
+  getReduceMotion,
+  setReduceMotion as applyReduceMotion,
+  type ReduceMotion,
+} from "@/theme/reduceMotion";
 
 /**
  * A key the toolbar can send, and where it belongs in the sheet.
@@ -268,6 +273,63 @@ interface GestureSettings {
   longPressPaneMenu: boolean;
 }
 
+export const EDITOR_LINE_NUMBERS = ["on", "off", "relative"] as const;
+export const EDITOR_WHITESPACE = ["none", "boundary", "selection", "trailing", "all"] as const;
+export const EDITOR_CURSOR_STYLES = [
+  "line",
+  "block",
+  "underline",
+  "line-thin",
+  "block-outline",
+  "underline-thin",
+] as const;
+export const EDITOR_CURSOR_BLINKING = ["blink", "smooth", "phase", "expand", "solid"] as const;
+export const EDITOR_TAB_SIZE_MIN = 1;
+export const EDITOR_TAB_SIZE_MAX = 8;
+
+/**
+ * How the file editor and the conflict diff behave. Each field is the
+ * setting `editor.<field>`. Monaco options come from these in
+ * `features/files/monacoTheme.ts`.
+ */
+export interface EditorSettings {
+  minimap: boolean;
+  lineNumbers: (typeof EDITOR_LINE_NUMBERS)[number];
+  renderWhitespace: (typeof EDITOR_WHITESPACE)[number];
+  cursorStyle: (typeof EDITOR_CURSOR_STYLES)[number];
+  cursorBlinking: (typeof EDITOR_CURSOR_BLINKING)[number];
+  smoothScrolling: boolean;
+  bracketPairColors: boolean;
+  indentGuides: boolean;
+  stickyScroll: boolean;
+  /** Columns a tab takes, 1 to 8. */
+  tabSize: number;
+}
+
+/** Today's editor: the options the editor had before these settings, and Monaco's own defaults. */
+export const DEFAULT_EDITOR_SETTINGS: Readonly<EditorSettings> = {
+  minimap: false,
+  lineNumbers: "on",
+  renderWhitespace: "selection",
+  cursorStyle: "line",
+  cursorBlinking: "blink",
+  smoothScrolling: false,
+  bracketPairColors: true,
+  indentGuides: true,
+  // Monaco 0.57 shows sticky scroll unless told otherwise.
+  stickyScroll: true,
+  tabSize: 2,
+};
+
+export const EDITOR_SETTING_FIELDS = Object.keys(
+  DEFAULT_EDITOR_SETTINGS,
+) as (keyof EditorSettings)[];
+
+/** A tab size in range. */
+export function clampTabSize(size: number): number {
+  return Math.min(EDITOR_TAB_SIZE_MAX, Math.max(EDITOR_TAB_SIZE_MIN, Math.round(size) || 2));
+}
+
 interface SettingsStore {
   toolbarKeys: ToolbarKey[];
   gestures: GestureSettings;
@@ -286,6 +348,15 @@ interface SettingsStore {
   /** tmux pane index in the corner of each pane grid cell. */
   showPaneIndexes: boolean;
   keepTerminalTabsFirst: boolean;
+  /** The `editor.*` behavior settings. */
+  editor: EditorSettings;
+  setEditorSetting: <K extends keyof EditorSettings>(key: K, value: EditorSettings[K]) => void;
+  /**
+   * `appearance.reduceMotion`. `on` turns animations off on this device.
+   * `system` and `off` leave motion to the device setting.
+   */
+  reduceMotion: ReduceMotion;
+  setReduceMotion: (value: ReduceMotion) => void;
   setKeepTerminalTabsFirst: (enabled: boolean) => void;
   setToolbarKeys: (keys: ToolbarKey[]) => void;
   toggleToolbarKey: (id: string) => void;
@@ -326,7 +397,7 @@ export function mergeToolbarKeys(stored: readonly Partial<ToolbarKey>[] | undefi
 }
 
 /**
- * Settings for touch, files, changes and panes.
+ * Settings for touch, files, the editor, changes, panes and motion.
  *
  * Not persisted here. `settingsBridge.ts` applies the synced settings
  * document into this store and writes changes made through the actions back
@@ -351,6 +422,17 @@ export const useSettingsStore = create<SettingsStore>()((set) => ({
   commitFilterMode: "hide",
   showPaneIndexes: true,
   keepTerminalTabsFirst: false,
+  editor: { ...DEFAULT_EDITOR_SETTINGS },
+  setEditorSetting: (key, value) =>
+    set((s) => ({
+      editor: { ...s.editor, [key]: key === "tabSize" ? clampTabSize(value as number) : value },
+    })),
+  // The cached value, which the pre paint script already applied.
+  reduceMotion: getReduceMotion(),
+  setReduceMotion: (reduceMotion) => {
+    applyReduceMotion(reduceMotion);
+    set({ reduceMotion });
+  },
   setKeepTerminalTabsFirst: (keepTerminalTabsFirst) => set({ keepTerminalTabsFirst }),
   setToolbarKeys: (toolbarKeys) => set({ toolbarKeys }),
   toggleToolbarKey: (id) =>

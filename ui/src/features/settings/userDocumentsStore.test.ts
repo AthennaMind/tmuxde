@@ -1,17 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getUserDocument, putUserDocument } from "@/features/connection/userDocumentsApi";
+import { ThemesDocument, type ThemeEntry } from "@/protocol";
 import {
   CONFLICT_MESSAGE,
   SETTINGS_SAVE_DELAY_MS,
+  THEMES_CONFLICT_MESSAGE,
+  THEMES_SAVE_DELAY_MS,
   USER_DOCUMENTS_CACHE_KEY,
   applySettingsPatch,
   clearUserDocumentsCache,
+  conflictMessage,
   flushSettingsSave,
+  flushThemesSave,
   readSettingsText,
+  readThemesText,
   registerKeybindingsSink,
   registerSettingsSink,
+  registerThemesSink,
   resetUserDocumentsForTests,
+  updateThemesDocument,
   useUserDocumentsStore,
+  type ThemesMutation,
 } from "./userDocumentsStore";
 
 vi.mock("@/features/connection/userDocumentsApi", () => ({
@@ -40,10 +49,11 @@ let storage: Storage;
 let etagCounter = 0;
 
 /** A fake hub: one text per document, a fresh etag per write. */
-function serve(initial: { settings?: string; keybindings?: string } = {}) {
+function serve(initial: { settings?: string; keybindings?: string; themes?: string } = {}) {
   const server = {
     settings: { text: initial.settings ?? "{}", etag: '"s0"' },
     keybindings: { text: initial.keybindings ?? "[]", etag: '"k0"' },
+    themes: { text: initial.themes ?? "{}", etag: '"t0"' },
   };
   get.mockImplementation(async (name) => ({ kind: "ok", ...server[name] }));
   put.mockImplementation(async (name, text, etag) => {
@@ -380,6 +390,12 @@ describe("conflict", () => {
     });
   });
 
+  it("names the document in the conflict message", () => {
+    expect(conflictMessage("settings")).toBe(CONFLICT_MESSAGE);
+    expect(conflictMessage("keybindings")).toBe(CONFLICT_MESSAGE);
+    expect(conflictMessage("themes")).toBe(THEMES_CONFLICT_MESSAGE);
+  });
+
   it("dismisses the conflict", async () => {
     const server = serve();
     await store().load("settings");
@@ -419,6 +435,83 @@ describe("save", () => {
   });
 });
 
+describe("sinks", () => {
+  /** Errors thrown by queued microtasks, caught so the run does not fail. */
+  function catchReports(): unknown[] {
+    const reported: unknown[] = [];
+    const queue = globalThis.queueMicrotask;
+    vi.stubGlobal("queueMicrotask", (task: () => void) =>
+      queue(() => {
+        try {
+          task();
+        } catch (error) {
+          reported.push(error);
+        }
+      }),
+    );
+    return reported;
+  }
+
+  it("records state and cache before a sink that throws, and reports it", async () => {
+    const reported = catchReports();
+    const server = serve({ settings: '{"files.wrapLines": true}' });
+    registerSettingsSink(() => {
+      throw new Error("settings sink broke");
+    });
+    expect(await store().load("settings")).toBe(true);
+    expect(settings()).toMatchObject({ etag: '"s0"', status: "ready", lastError: null });
+
+    expect(await store().save("settings", '{"touch.haptics": false}')).toBe("saved");
+    expect(settings()).toMatchObject({
+      text: '{"touch.haptics": false}',
+      etag: server.settings.etag,
+      status: "ready",
+    });
+    expect(JSON.parse(storage.getItem(USER_DOCUMENTS_CACHE_KEY)!)).toEqual({
+      settings: { text: '{"touch.haptics": false}', etag: server.settings.etag },
+    });
+    await vi.waitFor(() => expect(reported).toHaveLength(2));
+    expect(reported).toEqual([new Error("settings sink broke"), new Error("settings sink broke")]);
+  });
+
+  it("ends a themes save and a cache hydrate whose sink throws", async () => {
+    const reported = catchReports();
+    storage.setItem(
+      USER_DOCUMENTS_CACHE_KEY,
+      JSON.stringify({ themes: { text: "{}", etag: '"t0"' } }),
+    );
+    const server = serve();
+    registerThemesSink(() => {
+      throw new Error("themes sink broke");
+    });
+    expect(store().hydrateFromCache()).toBe(true);
+    expect(themes()).toMatchObject({ text: "{}", etag: '"t0"' });
+
+    void updateThemesDocument(putTheme(theme("mine")));
+    expect(await flushThemesSave()).toBe("saved");
+    expect(themes()).toMatchObject({ etag: server.themes.etag, status: "ready" });
+    expect(JSON.parse(storage.getItem(USER_DOCUMENTS_CACHE_KEY)!).themes.etag).toBe(
+      server.themes.etag,
+    );
+    await vi.waitFor(() => expect(reported).toHaveLength(2));
+  });
+
+  it("keeps a throwing sink from breaking its registration", async () => {
+    const reported = catchReports();
+    storage.setItem(
+      USER_DOCUMENTS_CACHE_KEY,
+      JSON.stringify({ keybindings: { text: "[]", etag: '"k0"' } }),
+    );
+    store().hydrateFromCache();
+    expect(() =>
+      registerKeybindingsSink(() => {
+        throw new Error("keybindings sink broke");
+      }),
+    ).not.toThrow();
+    await vi.waitFor(() => expect(reported).toHaveLength(1));
+  });
+});
+
 describe("noteChanged", () => {
   it("reloads when the etag is new", async () => {
     const server = serve();
@@ -453,5 +546,459 @@ describe("applySettingsPatch", () => {
   it("is null for text that is not an object", () => {
     expect(applySettingsPatch("[]", {})).toBeNull();
     expect(applySettingsPatch("{", {})).toBeNull();
+  });
+});
+
+const themes = () => useUserDocumentsStore.getState().documents.themes;
+
+const theme = (id: string, extra: Partial<ThemeEntry> = {}): ThemeEntry => ({
+  id,
+  name: id,
+  scheme: "dark",
+  ...extra,
+});
+
+/** A mutation that adds or replaces one theme. */
+const putTheme =
+  (entry: ThemeEntry): ThemesMutation =>
+  (doc) => ({
+    ...doc,
+    themes: [...(doc.themes ?? []).filter((t) => t.id !== entry.id), entry],
+  });
+
+describe("readThemesText", () => {
+  it("passes a document the hub takes through unchanged", () => {
+    const doc = {
+      themes: [theme("deepSea", { colors: { "surface.panel": "#111a2b" } })],
+      devices: {
+        "3f9a0c1d2e4b5a69": {
+          name: "Pixel",
+          mode: "dark",
+          darkTheme: "deepSea",
+          lightTheme: "tmuxdeLight",
+          updatedAt: "2026-12-08T21:00:00Z",
+        },
+      },
+    };
+    expect(readThemesText(JSON.stringify(doc))).toEqual({ document: doc, issues: [], valid: true });
+    expect(readThemesText("{}")).toEqual({ document: {}, issues: [], valid: true });
+  });
+
+  it("drops each invalid part with an issue and keeps the rest", () => {
+    const text = JSON.stringify({
+      extra: 1,
+      themes: [
+        theme("good"),
+        { id: "Bad", name: "Bad", scheme: "dark" },
+        theme("blocky", { colors: { "surface.panel": "url(x)" }, layout: { density: "default" } }),
+        { ...theme("withField"), css: "body{}" },
+        theme("good", { name: "Again" }),
+        null,
+      ],
+      devices: {
+        "3f9a0c1d2e4b5a69": {
+          name: "Pixel",
+          mode: "dark",
+          darkTheme: "good",
+          lightTheme: "tmuxdeLight",
+          updatedAt: "2026-12-08T21:00:00Z",
+        },
+        NOTHEX: {},
+        "0123456789abcdef": { name: "Mac", mode: "auto" },
+      },
+    });
+    const read = readThemesText(text);
+    expect(read.valid).toBe(true);
+    expect(ThemesDocument.safeParse(read.document).success).toBe(true);
+    expect(read.document.themes?.map((t) => t.id)).toEqual(["good", "blocky", "withField"]);
+    expect(read.document.themes?.[1]).toEqual(theme("blocky", { layout: { density: "default" } }));
+    expect(Object.keys(read.document.devices ?? {})).toEqual(["3f9a0c1d2e4b5a69"]);
+    const paths = read.issues.map((issue) => issue.path);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "extra",
+        "themes[1].id",
+        "themes[2].colors.surface.panel",
+        "themes[3].css",
+        "themes[4].id",
+        "themes[5]",
+        "devices.NOTHEX",
+      ]),
+    );
+    expect(paths.some((path) => path?.startsWith("devices.0123456789abcdef"))).toBe(true);
+    expect(read.issues.every((issue) => issue.severity === "error")).toBe(true);
+  });
+
+  it("keeps the first 64 themes", () => {
+    const list = Array.from({ length: 66 }, (_, i) => theme(`t${i}`));
+    const read = readThemesText(JSON.stringify({ themes: list }));
+    expect(read.document.themes).toHaveLength(64);
+    expect(read.issues.map((issue) => issue.path)).toEqual(["themes[64]", "themes[65]"]);
+  });
+
+  it("never throws on hostile keys", () => {
+    const text =
+      '{"themes": [{"id": "a", "name": "A", "scheme": "dark", "__proto__": {"x": 1}, ' +
+      '"constructor": 1}], "__proto__": 1}';
+    const read = readThemesText(text);
+    expect(read.document.themes).toEqual([theme("a", { name: "A" })]);
+    expect(read.issues.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(["__proto__", "themes[0].__proto__", "themes[0].constructor"]),
+    );
+    expect(Object.getPrototypeOf(read.document.themes?.[0])).toBe(Object.prototype);
+  });
+
+  it("reports a __proto__ key in colors, Monaco colors and devices, as the hub refuses it", () => {
+    const text =
+      '{"themes": [{"id": "a", "name": "A", "scheme": "dark", "colors": {"__proto__": "#fff"}}, ' +
+      '{"id": "b", "name": "B", "scheme": "dark", "monaco": {"colors": {"__proto__": "#fff"}}}], ' +
+      '"devices": {"__proto__": {"name": "Mac", "mode": "dark", "darkTheme": "a", ' +
+      '"lightTheme": "tmuxdeLight", "updatedAt": "2026-12-08T21:00:00Z"}}}';
+    const read = readThemesText(text);
+    expect(read.document).toEqual({
+      themes: [theme("a", { name: "A" }), theme("b", { name: "B" })],
+      devices: {},
+    });
+    expect(read.issues.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(["themes[0].colors.__proto__", "devices.__proto__"]),
+    );
+    expect(read.issues.some((issue) => issue.path?.startsWith("themes[1].monaco"))).toBe(true);
+  });
+
+  it("marks text that is not a JSON object as invalid", () => {
+    expect(readThemesText("{")).toMatchObject({ valid: false, document: {} });
+    expect(readThemesText("[]")).toMatchObject({ valid: false, document: {} });
+    expect(readThemesText("null").issues).toHaveLength(1);
+  });
+});
+
+describe("themes document", () => {
+  it("loads, caches and hands the parsed document to the sink", async () => {
+    const doc = { themes: [theme("deepSea")] };
+    serve({ themes: JSON.stringify(doc) });
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    expect(await store().load("themes")).toBe(true);
+    expect(themes()).toMatchObject({ etag: '"t0"', status: "ready" });
+    expect(sink).toHaveBeenCalledWith(doc, []);
+    expect(JSON.parse(storage.getItem(USER_DOCUMENTS_CACHE_KEY)!)).toEqual({
+      themes: { text: JSON.stringify(doc), etag: '"t0"' },
+    });
+  });
+
+  it("hands over the good parts of a file the hub would refuse", async () => {
+    serve({ themes: JSON.stringify({ themes: [theme("ok"), theme("Bad")] }) });
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    await store().load("themes");
+    expect(sink).toHaveBeenCalledWith({ themes: [theme("ok")] }, [
+      expect.objectContaining({ severity: "error", path: "themes[1].id" }),
+    ]);
+  });
+
+  it("keeps the current themes when the text is not an object", async () => {
+    serve({ themes: "[" });
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    await store().load("themes");
+    expect(sink).not.toHaveBeenCalled();
+    expect(themes()).toMatchObject({ text: "[", status: "ready" });
+  });
+
+  it("hydrates the cached copy and delivers it to a sink registered later", () => {
+    storage.setItem(
+      USER_DOCUMENTS_CACHE_KEY,
+      JSON.stringify({ themes: { text: '{"themes": []}', etag: '"c3"' } }),
+    );
+    expect(store().hydrateFromCache()).toBe(true);
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    expect(sink).toHaveBeenCalledWith({ themes: [] }, []);
+  });
+
+  it("resets with the empty document", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    expect(await store().save("themes", "{}")).toBe("saved");
+    expect(server.themes.text).toBe("{}");
+  });
+});
+
+describe("updateThemesDocument", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it("applies mutations in order after a pause and saves once", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    const first = updateThemesDocument(putTheme(theme("b")));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS - 1);
+    const second = updateThemesDocument(putTheme(theme("a", { name: "A2" })));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS - 1);
+    expect(put).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await first).toBe("saved");
+    expect(await second).toBe("saved");
+    expect(put).toHaveBeenCalledTimes(1);
+    const saved = { themes: [theme("b"), theme("a", { name: "A2" })] };
+    expect(server.themes.text).toBe(`${JSON.stringify(saved, null, 2)}\n`);
+    expect(sink).toHaveBeenLastCalledWith(saved, []);
+    expect(themes()).toMatchObject({ status: "ready", etag: server.themes.etag });
+  });
+
+  it("hands the save to the hub before flush returns", async () => {
+    serve();
+    await store().load("themes");
+    void updateThemesDocument(putTheme(theme("a")));
+    const done = flushThemesSave();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(await done).toBe("saved");
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads first when no etag is known yet", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    const saved = updateThemesDocument(putTheme(theme("b")));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("saved");
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(server.themes.text)).toEqual({ themes: [theme("a"), theme("b")] });
+  });
+
+  it("reapplies the mutation once on a stale etag", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    // Another browser saves in between.
+    server.themes = { text: JSON.stringify({ themes: [theme("other")] }), etag: '"other"' };
+    const mutate = vi.fn(putTheme(theme("mine")));
+    const saved = updateThemesDocument(mutate);
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("saved");
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate.mock.calls[1]![0]).toEqual({ themes: [theme("other")] });
+    expect(JSON.parse(server.themes.text)).toEqual({ themes: [theme("other"), theme("mine")] });
+    expect(themes()).toMatchObject({ status: "ready", lastError: null });
+  });
+
+  it("lets the server copy win after a second stale etag", async () => {
+    serve({ themes: "{}" });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    sink.mockClear();
+    put.mockResolvedValue({ kind: "conflict" });
+    const saved = updateThemesDocument(putTheme(theme("mine")));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("conflict");
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(themes()).toMatchObject({ status: "conflict", lastError: THEMES_CONFLICT_MESSAGE });
+    // The retry still showed the change. The copy that won comes without it.
+    expect(sink.mock.calls.map(([doc]) => doc)).toEqual([{ themes: [theme("mine")] }, {}]);
+  });
+
+  /** A mutation that adds one `x` to the name of theme `a` each time it applies. */
+  const renameA: ThemesMutation = (doc) => ({
+    ...doc,
+    themes: (doc.themes ?? []).map((t) => (t.id === "a" ? { ...t, name: `${t.name}x` } : t)),
+  });
+
+  /** Names of theme `a` in every document the sink got. */
+  const namesOfA = (sink: ReturnType<typeof vi.fn>) =>
+    sink.mock.calls.map(([doc]) => (doc as ThemesDocument).themes?.find((t) => t.id === "a")?.name);
+
+  it("never shows the server copy without the change during a stale retry", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    sink.mockClear();
+    // Another browser saves in between.
+    server.themes = {
+      text: JSON.stringify({ themes: [theme("a"), theme("other")] }),
+      etag: '"other"',
+    };
+    const saved = updateThemesDocument(renameA);
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("saved");
+    expect(put).toHaveBeenCalledTimes(2);
+    // The reload and the saved text, each with the change applied once.
+    expect(namesOfA(sink)).toEqual(["ax", "ax"]);
+    expect(sink).toHaveBeenLastCalledWith(
+      { themes: [theme("a", { name: "ax" }), theme("other")] },
+      [],
+    );
+  });
+
+  it("shows the change on the load before the first save", async () => {
+    serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    const saved = updateThemesDocument(renameA);
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("saved");
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(namesOfA(sink)).toEqual(["ax", "ax"]);
+  });
+
+  it("shows the change on a reload queued before the save", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    sink.mockClear();
+    server.themes = {
+      text: JSON.stringify({ themes: [theme("a"), theme("other")] }),
+      etag: '"other"',
+    };
+    void updateThemesDocument(renameA);
+    const noted = store().noteChanged("themes", '"other"');
+    const saved = flushThemesSave();
+    await noted;
+    expect(await saved).toBe("saved");
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(namesOfA(sink)).toEqual(["ax", "ax"]);
+  });
+
+  it("shows the stored copy again when the retry fails", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    sink.mockClear();
+    server.themes = { text: JSON.stringify({ themes: [theme("a")] }), etag: '"other"' };
+    const hub = put.getMockImplementation()!;
+    put.mockImplementationOnce(hub).mockResolvedValueOnce({ kind: "network", message: "offline" });
+    const saved = updateThemesDocument(renameA);
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("error");
+    expect(namesOfA(sink)).toEqual(["ax", "a"]);
+    expect(themes()).toMatchObject({ status: "error", lastError: "offline" });
+  });
+
+  it("shows the stored copy again when a save fails after a reload during the pause", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    sink.mockClear();
+    const saved = updateThemesDocument(renameA);
+    // Another browser saves while this change waits. The reload shows it.
+    server.themes = {
+      text: JSON.stringify({ themes: [theme("a"), theme("other")] }),
+      etag: '"other"',
+    };
+    await store().noteChanged("themes", '"other"');
+    expect(namesOfA(sink)).toEqual(["ax"]);
+    put.mockResolvedValueOnce({ kind: "network", message: "offline" });
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("error");
+    // The hub never got the change, so the sink stops showing it.
+    expect(namesOfA(sink)).toEqual(["ax", "a"]);
+    expect(sink).toHaveBeenLastCalledWith({ themes: [theme("a"), theme("other")] }, []);
+  });
+
+  it("keeps a waiting mutation on top of a reload during the pause", async () => {
+    const server = serve();
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    const saved = updateThemesDocument(putTheme(theme("mine")));
+    server.themes = { text: JSON.stringify({ themes: [theme("other")] }), etag: '"other"' };
+    await store().noteChanged("themes", '"other"');
+    expect(sink).toHaveBeenLastCalledWith({ themes: [theme("other"), theme("mine")] }, []);
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("saved");
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(server.themes.text)).toEqual({ themes: [theme("other"), theme("mine")] });
+  });
+
+  it("skips the save when the mutation changes nothing", async () => {
+    serve({ themes: JSON.stringify({ themes: [theme("a")] }) });
+    await store().load("themes");
+    const saved = updateThemesDocument((doc) => doc);
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("unchanged");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("refuses a mutation that breaks the schema or throws", async () => {
+    serve();
+    await store().load("themes");
+    const tooMany = updateThemesDocument((doc) => ({
+      ...doc,
+      themes: Array.from({ length: 65 }, (_, i) => theme(`t${i}`)),
+    }));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await tooMany).toBe("invalid");
+    expect(themes().status).toBe("error");
+    expect(themes().lastError).toMatch(/^Invalid themes/);
+
+    const throws = updateThemesDocument(() => {
+      throw new Error("boom");
+    });
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await throws).toBe("invalid");
+    expect(themes().lastError).toBe("boom");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("refuses to change text that is not an object", async () => {
+    serve({ themes: "[]" });
+    await store().load("themes");
+    const saved = updateThemesDocument(putTheme(theme("a")));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("invalid");
+    expect(put).not.toHaveBeenCalled();
+    expect(themes().status).toBe("error");
+  });
+
+  it("saves a repaired document without the parts the hub refuses, when asked", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("Bad"), theme("ok")] }) });
+    await store().load("themes");
+    const saved = updateThemesDocument(putTheme(theme("new")), { repair: true });
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("saved");
+    expect(JSON.parse(server.themes.text)).toEqual({ themes: [theme("ok"), theme("new")] });
+  });
+
+  it("leaves a file with parts the hub refuses alone unless asked to repair", async () => {
+    const text = JSON.stringify({ themes: [theme("Bad"), theme("ok")] });
+    const server = serve({ themes: text });
+    await store().load("themes");
+    const sink = vi.fn();
+    registerThemesSink(sink);
+    sink.mockClear();
+    const saved = updateThemesDocument(putTheme(theme("new")));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await saved).toBe("invalid");
+    expect(put).not.toHaveBeenCalled();
+    expect(server.themes.text).toBe(text);
+    expect(themes()).toMatchObject({ status: "error" });
+    expect(themes().lastError).toMatch(/parts the hub refuses/);
+  });
+
+  it("repairs when any change of one save asked for it", async () => {
+    const server = serve({ themes: JSON.stringify({ themes: [theme("Bad"), theme("ok")] }) });
+    await store().load("themes");
+    const background = updateThemesDocument(putTheme(theme("quiet")));
+    const confirmed = updateThemesDocument(putTheme(theme("new")), { repair: true });
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await background).toBe("saved");
+    expect(await confirmed).toBe("saved");
+    expect(JSON.parse(server.themes.text)).toEqual({
+      themes: [theme("ok"), theme("quiet"), theme("new")],
+    });
+    // The next save starts without repair again.
+    server.themes = { text: JSON.stringify({ themes: [theme("Bad")] }), etag: '"bad"' };
+    await store().noteChanged("themes", '"bad"');
+    const later = updateThemesDocument(putTheme(theme("later")));
+    await vi.advanceTimersByTimeAsync(THEMES_SAVE_DELAY_MS);
+    expect(await later).toBe("invalid");
   });
 });

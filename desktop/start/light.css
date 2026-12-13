@@ -1,0 +1,13 @@
+/* Light colours of the start page, after tmuxde Light. appearance.css
+   imports this file when the last theme was light. */
+:root {
+  color-scheme: light;
+  --background: #fcfdfb;
+  --surface: #ffffff;
+  --border: #b6bdb3;
+  --text: #171c17;
+  --muted: #545a52;
+  --accent: #437200;
+  --accent-text: #f6f9f6;
+  --danger: #be1219;
+}

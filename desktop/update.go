@@ -286,11 +286,23 @@ func (d *desktop) pushState() {
 
 // changeSettings edits the settings under the lock and saves them.
 func (d *desktop) changeSettings(edit func(*shell.Settings)) {
+	d.editSettings(func(s *shell.Settings) bool {
+		edit(s)
+		return true
+	})
+}
+
+// editSettings edits the settings under the lock and saves them when edit
+// reports a change.
+func (d *desktop) editSettings(edit func(*shell.Settings) bool) {
 	d.mu.Lock()
-	edit(&d.settings)
+	changed := edit(&d.settings)
 	settings := d.settings
 	settings.Window = d.size
 	d.mu.Unlock()
+	if !changed {
+		return
+	}
 	if !settings.Window.Usable() {
 		settings.Window = nil
 	}

@@ -31,7 +31,18 @@ type ShellMessage =
   | { type: "change-server" }
   | { type: "state" }
   | { type: "auto-update"; enabled: boolean }
-  | { type: "check-update" };
+  | { type: "check-update" }
+  | ({ type: "appearance" } & DesktopAppearance);
+
+/** The theme on screen, which the desktop window follows. */
+export interface DesktopAppearance {
+  /** The user's mode. */
+  mode: "system" | "dark" | "light";
+  /** The scheme on screen. An explicit mode is its own scheme. */
+  scheme: "dark" | "light";
+  /** Page background of that scheme as lower case `#rrggbb`. */
+  background: string;
+}
 
 /** App settings the desktop app reports. Older app versions never answer. */
 export type DesktopState = {
@@ -149,6 +160,16 @@ function isDesktopState(value: unknown): value is DesktopState {
 /** Turns daily update checks on or off. */
 export function setAutoUpdateInShell(enabled: boolean): boolean {
   return post({ type: "auto-update", enabled });
+}
+
+/**
+ * Tells the app the theme on screen. It sets the window background and the
+ * macOS appearance, and the start page matches on the next launch. Older
+ * apps drop the message. False outside the app.
+ */
+export function setDesktopAppearance(appearance: DesktopAppearance): boolean {
+  const { mode, scheme, background } = appearance;
+  return post({ type: "appearance", mode, scheme, background });
 }
 
 /** Checks for an update now. The app answers with its own dialogs. */

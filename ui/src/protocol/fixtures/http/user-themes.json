@@ -1,0 +1,314 @@
+{
+  "themes": [
+    {
+      "id": "deepSea",
+      "name": "Deep Sea",
+      "scheme": "dark",
+      "extends": "tmuxdeDark",
+      "pair": "paper",
+      "palette": {
+        "bg": "#0b1220",
+        "fg": "#d6deeb",
+        "accent": "#5ec8ff",
+        "panel": "oklch(0.25 0.03 250)",
+        "red2": "rgb(255 107 107)"
+      },
+      "seeds": {
+        "background": "$bg",
+        "foreground": "$fg",
+        "accent": "$accent/90"
+      },
+      "colors": {
+        "surface.panel": "$panel",
+        "syntax.keyword": "#c792ea",
+        "graph.lane1": "$accent/100",
+        "brand": "oklch(0.82 0.19 135 / 0.9)",
+        "future.token.name2": "rgb(10 20 30 / 50%)",
+        "brand.subtle": "$accent/0",
+        "text.faint": "$fg/05"
+      },
+      "terminal": {
+        "background": "$bg",
+        "foreground": "#d6deeb",
+        "red": "$red2"
+      },
+      "monaco": {
+        "colors": {
+          "editor.lineHighlightBackground": "$panel/50",
+          "editorBracketHighlight.foreground1": "#ffd700",
+          "diffEditor.insertedTextBackground": "#9ccc2c33",
+          "minimap-slider.background": "#ffffff10"
+        },
+        "rules": [
+          {
+            "token": "comment",
+            "foreground": "#637777",
+            "fontStyle": "italic"
+          },
+          {
+            "token": "",
+            "foreground": "$fg"
+          },
+          {
+            "token": "keyword.control",
+            "fontStyle": "bold underline"
+          },
+          {
+            "token": "string-escape",
+            "background": "#00000000",
+            "fontStyle": ""
+          },
+          {
+            "token": "markup.deleted",
+            "fontStyle": "strikethrough italic bold underline"
+          }
+        ]
+      },
+      "fonts": {
+        "chrome": {
+          "family": "\"Cascadia Code\", monospace",
+          "weight": 500,
+          "letterSpacing": 0,
+          "ligatures": false,
+          "features": [
+            "ss01",
+            "cv02=3"
+          ]
+        },
+        "sans": {
+          "family": "\"IBM Plex Sans\", sans-serif",
+          "weight": 400,
+          "letterSpacing": -0.05,
+          "ligatures": true,
+          "features": []
+        },
+        "code": {
+          "family": "\"Cascadia Code\", monospace",
+          "weight": 500,
+          "size": 13.5,
+          "lineHeight": 1.6,
+          "letterSpacing": 0.2,
+          "ligatures": true,
+          "features": [
+            "ss01",
+            "ss02",
+            "ss03",
+            "ss04",
+            "ss05",
+            "ss06",
+            "ss07",
+            "ss08",
+            "ss09",
+            "ss10",
+            "zero",
+            "onum",
+            "cv01=0",
+            "cv02=3",
+            "cv11=99",
+            "liga=1"
+          ]
+        },
+        "terminal": {
+          "family": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\", x",
+          "weight": 500,
+          "boldWeight": 800,
+          "size": 28,
+          "lineHeight": 1,
+          "letterSpacing": 0
+        }
+      },
+      "layout": {
+        "density": "default",
+        "uiScale": 1,
+        "radius": 1.6,
+        "borderWidth": 2,
+        "focusWidth": 4
+      },
+      "shadows": {
+        "float": [
+          {
+            "x": 0,
+            "y": 24,
+            "blur": 60,
+            "spread": -24,
+            "color": "$bg/40"
+          }
+        ],
+        "ambient": [
+          {
+            "x": -64,
+            "y": 64,
+            "blur": 0,
+            "spread": 64,
+            "color": "#0000001a"
+          },
+          {
+            "x": 64,
+            "y": -64,
+            "blur": 128,
+            "spread": -64,
+            "color": "transparent"
+          },
+          {
+            "x": 0,
+            "y": 1,
+            "blur": 2,
+            "spread": 0,
+            "color": "rgb(0 0 0 / 10%)"
+          },
+          {
+            "x": 0,
+            "y": 0,
+            "blur": 1,
+            "spread": 0,
+            "color": "#000"
+          }
+        ]
+      }
+    },
+    {
+      "id": "paper",
+      "name": "Paper (light)",
+      "scheme": "light",
+      "pair": "deepSea",
+      "terminal": {
+        "foreground": "#000000",
+        "background": "#0a0b0c",
+        "cursor": "#141618",
+        "cursorAccent": "#1e2124",
+        "selectionBackground": "#282c30",
+        "selectionForeground": "#32373c",
+        "black": "#3c4248",
+        "red": "#464d54",
+        "green": "#505860",
+        "yellow": "#5a636c",
+        "blue": "#646e78",
+        "magenta": "#6e7984",
+        "cyan": "#788490",
+        "white": "#828f9c",
+        "brightBlack": "#8c9aa8",
+        "brightRed": "#96a5b4",
+        "brightGreen": "#a0b0c0",
+        "brightYellow": "#aabbcc",
+        "brightBlue": "#b4c6d8",
+        "brightMagenta": "#bed1e4",
+        "brightCyan": "#c8dcf0",
+        "brightWhite": "#d2e7fc"
+      },
+      "fonts": {
+        "code": {
+          "weight": 100
+        },
+        "terminal": {
+          "weight": 900,
+          "size": 9,
+          "lineHeight": 2,
+          "letterSpacing": -0.05
+        }
+      },
+      "layout": {
+        "density": "compact",
+        "uiScale": 0.85,
+        "radius": 0,
+        "borderWidth": 1,
+        "focusWidth": 1
+      }
+    },
+    {
+      "id": "deepSeaNight2",
+      "name": "🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊🌊",
+      "scheme": "dark",
+      "extends": "deepSea",
+      "pair": "deepSea",
+      "palette": {
+        "c0": "#0000ff",
+        "c1": "#0703fa",
+        "c2": "#0e06f5",
+        "c3": "#1509f0",
+        "c4": "#1c0ceb",
+        "c5": "#230fe6",
+        "c6": "#2a12e1",
+        "c7": "#3115dc",
+        "c8": "#3818d7",
+        "c9": "#3f1bd2",
+        "c10": "#461ecd",
+        "c11": "#4d21c8",
+        "c12": "#5424c3",
+        "c13": "#5b27be",
+        "c14": "#622ab9",
+        "c15": "#692db4",
+        "c16": "#7030af",
+        "c17": "#7733aa",
+        "c18": "#7e36a5",
+        "c19": "#8539a0",
+        "c20": "#8c3c9b",
+        "c21": "#933f96",
+        "c22": "#9a4291",
+        "c23": "#a1458c",
+        "c24": "#a84887",
+        "c25": "#af4b82",
+        "c26": "#b64e7d",
+        "c27": "#bd5178",
+        "c28": "#c45473",
+        "c29": "#cb576e",
+        "c30": "#d25a69",
+        "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "$notAColorButTextIsFine"
+      },
+      "seeds": {
+        "accent": "hsl(200 90% 60%)"
+      },
+      "colors": {},
+      "monaco": {},
+      "fonts": {
+        "chrome": {},
+        "code": {
+          "weight": 600
+        },
+        "terminal": {
+          "boldWeight": 100
+        }
+      },
+      "layout": {
+        "density": "comfortable",
+        "uiScale": 1.3,
+        "radius": 2
+      },
+      "shadows": {
+        "float": []
+      }
+    },
+    {
+      "id": "xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "name": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+      "scheme": "light",
+      "colors": {
+        "text": "#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "devices": {
+    "3f9a0c1d2e4b5a69": {
+      "name": "MacBook Safari",
+      "mode": "system",
+      "darkTheme": "deepSea",
+      "lightTheme": "tmuxdeLight",
+      "terminalTheme": "tmuxde",
+      "updatedAt": "2026-12-08T21:00:00Z"
+    },
+    "0123456789abcdef": {
+      "name": "Büro iPhone 📱",
+      "mode": "light",
+      "darkTheme": "tokyoNight",
+      "lightTheme": "paper",
+      "updatedAt": "2026-12-08T21:00:00.123+01:00"
+    },
+    "ffffffffffffffff": {
+      "name": "Pixel",
+      "mode": "dark",
+      "darkTheme": "deepSeaNight2",
+      "lightTheme": "solarizedLight",
+      "terminalTheme": "deepSea",
+      "updatedAt": "2028-02-29T23:59:60.123456789-12:00"
+    }
+  }
+}

@@ -24,6 +24,8 @@ export interface SelectProps<T extends string> {
   /** Id of the trigger, for a label elsewhere that points at it. */
   id?: string;
   "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
   disabled?: boolean;
   size?: ControlSize;
   /** Edge of the trigger the list lines up with when it opens below. */
@@ -62,6 +64,8 @@ export function Select<T extends string>({
         <BaseSelect.Trigger
           id={id}
           aria-label={aria["aria-label"]}
+          aria-labelledby={aria["aria-labelledby"]}
+          aria-describedby={aria["aria-describedby"]}
           className={cx(
             controlFrame,
             controlSize[size],

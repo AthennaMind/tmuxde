@@ -8,7 +8,12 @@ import { isDesktopShell, openInShell } from "@/shared/desktop";
 import { refreshWhenFontLoads, terminalFontFamily } from "./terminalFont";
 import { brightenDimText } from "./terminalDim";
 
-import { getTerminalTheme, terminalThemeToXterm, type ColorScheme } from "./terminalThemes";
+import { terminalThemeToXterm, type TerminalTheme } from "./terminalThemes";
+import {
+  DEFAULT_MINIMUM_CONTRAST,
+  DEFAULT_TERMINAL_METRICS,
+  type CursorInactiveStyle,
+} from "./terminalStore";
 
 /**
  * Construct an xterm instance the way this app needs one.
@@ -27,12 +32,23 @@ export type XtermBundle = {
 
 export type XtermOptions = {
   container: HTMLElement;
-  themeName: string;
-  /** The app's resolved scheme, for the theme that matches it. */
-  scheme: ColorScheme;
+  /** The palette to draw with, from `useTerminalPalette`. */
+  theme: TerminalTheme;
   fontSize: number;
   fontFamily: string;
   fontWeight: number;
+  /** Weight of bold output. Default 700, the variable face's heaviest instance. */
+  fontWeightBold?: number;
+  /** Multiple of the font size. Default 1.15. */
+  lineHeight?: number;
+  /** Whole px between characters. Default 0. */
+  letterSpacing?: number;
+  /** Contrast xterm keeps between text and its background. Default 4.5. */
+  minimumContrastRatio?: number;
+  /** Cursor while the terminal does not have focus. Default outline. */
+  cursorInactiveStyle?: CursorInactiveStyle;
+  /** Bold text in the first eight colors uses the bright ones. Default true. */
+  drawBoldTextInBrightColors?: boolean;
   cursorStyle?: "block" | "underline" | "bar";
   cursorBlink?: boolean;
   scrollback?: number;
@@ -92,8 +108,6 @@ function patchRenderServiceDimensions(terminal: XTerm): void {
 }
 
 export function createXterm(options: XtermOptions): XtermBundle {
-  const theme = getTerminalTheme(options.themeName, options.scheme);
-
   /*
    * An absent option is omitted, never passed as `undefined`.
    *
@@ -107,15 +121,18 @@ export function createXterm(options: XtermOptions): XtermBundle {
   const terminal = new XTerm({
     fontSize: options.fontSize,
     fontFamily: terminalFontFamily(options.fontFamily),
-    // Same metrics on every device. Weight comes from the Terminal font weight
-    // setting.
-    // Bold is the variable face's heaviest instance. 1.15 keeps descenders
-    // off the next row.
+    // Same metrics on every device. Weights, line height and spacing come
+    // from the Text settings, else the theme. By default bold is the
+    // variable face's heaviest instance and 1.15 keeps descenders off the
+    // next row.
     fontWeight: options.fontWeight,
-    fontWeightBold: 700,
-    lineHeight: 1.15,
-    minimumContrastRatio: 4.5,
-    theme: terminalThemeToXterm(theme),
+    fontWeightBold: options.fontWeightBold ?? DEFAULT_TERMINAL_METRICS.boldWeight,
+    lineHeight: options.lineHeight ?? DEFAULT_TERMINAL_METRICS.lineHeight,
+    letterSpacing: options.letterSpacing ?? 0,
+    minimumContrastRatio: options.minimumContrastRatio ?? DEFAULT_MINIMUM_CONTRAST,
+    cursorInactiveStyle: options.cursorInactiveStyle ?? "outline",
+    drawBoldTextInBrightColors: options.drawBoldTextInBrightColors ?? true,
+    theme: terminalThemeToXterm(options.theme),
     allowProposedApi: true,
     macOptionIsMeta: true,
     ...(options.cursorStyle ? { cursorStyle: options.cursorStyle } : {}),
@@ -158,12 +175,21 @@ export function createXterm(options: XtermOptions): XtermBundle {
   }
 
   patchRenderServiceDimensions(terminal);
-  void refreshWhenFontLoads(terminal, document.fonts, () => {
-    // Remeasure character metrics before fitting with loaded web fonts.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (terminal as any)._core?._charSizeService?.measure();
-    fitAddon.fit();
-  });
+  void refreshWhenFontLoads(
+    terminal,
+    document.fonts,
+    () => {
+      remeasureXterm(terminal);
+      fitAddon.fit();
+    },
+    { family: options.fontFamily, weight: options.fontWeight },
+  );
 
   return { terminal, fitAddon, searchAddon };
+}
+
+/** Measure character metrics again, after a web font loaded. Fit after it. */
+export function remeasureXterm(terminal: XTerm): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (terminal as any)._core?._charSizeService?.measure();
 }

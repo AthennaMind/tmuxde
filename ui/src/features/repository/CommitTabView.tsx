@@ -92,7 +92,7 @@ function CommitTabBody({
         <button
           type="button"
           onClick={() => setRetry((n) => n + 1)}
-          className="mt-3 min-h-8 rounded-md border px-3 text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+          className="mt-3 min-h-8 rounded-md border px-3 text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring"
         >
           Try again
         </button>

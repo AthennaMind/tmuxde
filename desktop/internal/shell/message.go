@@ -46,6 +46,9 @@ const (
 	TypeAutoUpdate = "auto-update"
 	// TypeCheckUpdate checks for an update now. Server page only.
 	TypeCheckUpdate = "check-update"
+	// TypeAppearance reports the theme on screen, so the window follows
+	// it. Server page only. Older apps drop it.
+	TypeAppearance = "appearance"
 )
 
 // Largest text a save message may carry. Bigger exports go through
@@ -71,6 +74,14 @@ type Message struct {
 	// Sealed holds the checked key, ID and size of a download-sealed
 	// message. ParseMessage sets it. A page cannot.
 	Sealed *SealedFile `json:"-"`
+	// Mode, Scheme and Background describe the theme of an appearance
+	// message, see Appearance.
+	Mode       string `json:"mode,omitempty"`
+	Scheme     string `json:"scheme,omitempty"`
+	Background string `json:"background,omitempty"`
+	// Appearance holds the checked fields of an appearance message.
+	// ParseMessage sets it. A page cannot.
+	Appearance *Appearance `json:"-"`
 }
 
 // ErrPlainDownload refuses the plain download message.
@@ -146,6 +157,15 @@ func ParseMessage(raw string, from Sender, server string) (m Message, ok bool, e
 		if from != ServerPage {
 			return m, true, errors.New(m.Type + " is for the server page")
 		}
+	case TypeAppearance:
+		if from != ServerPage {
+			return m, true, errors.New("appearance is for the server page")
+		}
+		a, err := NewAppearance(m.Mode, m.Scheme, m.Background)
+		if err != nil {
+			return m, true, err
+		}
+		m.Appearance = &a
 	case TypeSave:
 		if from != ServerPage {
 			return m, true, errors.New("save is for the server page")

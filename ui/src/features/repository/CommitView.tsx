@@ -275,7 +275,7 @@ function CommitMeta({
             title="Copy commit hash"
             onClick={copyHash}
             className={cx(
-              "flex shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+              "flex shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
               touch ? "h-11 w-11" : "h-7 w-7",
             )}
           >
@@ -295,7 +295,7 @@ function CommitMeta({
               title={`Open parent ${parent}`}
               onClick={() => onOpenCommit(parent)}
               className={cx(
-                "rounded-md border font-mono text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+                "rounded-md border font-mono text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
                 touch ? "min-h-11 px-3" : "min-h-6 px-1.5",
               )}
             >
@@ -398,7 +398,7 @@ const FileList = memo(function FileList({
             type="button"
             onClick={onToggleAll}
             className={cx(
-              "ms-auto rounded-md px-2 text-ui-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+              "ms-auto rounded-md px-2 text-ui-md text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
               touch ? "min-h-11" : "min-h-7",
             )}
           >
@@ -415,7 +415,7 @@ const FileList = memo(function FileList({
         >
           <summary
             className={cx(
-              "flex cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand [&::-webkit-details-marker]:hidden",
+              "flex cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-text-muted hover:text-text focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-inset focus-visible:ring-focus-ring [&::-webkit-details-marker]:hidden",
               touch ? "min-h-11" : "min-h-7",
             )}
           >
@@ -462,7 +462,7 @@ const FileListRow = memo(function FileListRow({
         onClick={() => onJump(index)}
         title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}
         className={cx(
-          "flex w-full items-center gap-2 px-4 text-start text-ui-md hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
+          "flex w-full items-center gap-2 px-4 text-start text-ui-md hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-inset focus-visible:ring-focus-ring",
           touch ? "min-h-11" : "min-h-7",
         )}
       >
@@ -522,7 +522,7 @@ function FileFilter({
               aria-pressed={mode === value}
               onClick={() => setMode(value)}
               className={cx(
-                "rounded-md border px-2.5 text-ui-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+                "rounded-md border px-2.5 text-ui-md focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
                 control,
                 // Same pressed look as the chips. A fill alone is too faint.
                 mode === value
@@ -536,7 +536,7 @@ function FileFilter({
         </div>
         <label
           className={cx(
-            "flex min-w-40 flex-1 items-center gap-2 rounded-md border border-line bg-surface-base px-2 focus-within:ring-1 focus-within:ring-brand",
+            "flex min-w-40 flex-1 items-center gap-2 rounded-md border border-line bg-surface-base px-2 focus-within:ring-focus-thin focus-within:ring-focus-ring",
             control,
           )}
         >
@@ -576,7 +576,7 @@ function FileFilter({
                 aria-label={`.${ext}, ${count} ${count === 1 ? "file" : "files"}`}
                 onClick={() => setText(toggleExtensionPattern(text, ext))}
                 className={cx(
-                  "flex items-center gap-1.5 rounded-md border px-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+                  "flex items-center gap-1.5 rounded-md border px-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
                   control,
                   // Border and fill, so pressed is not told by color alone.
                   pressed
@@ -601,7 +601,7 @@ function FileFilter({
             type="button"
             onClick={() => setText("")}
             className={cx(
-              "rounded-md px-2 text-ui-md text-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+              "rounded-md px-2 text-ui-md text-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
               control,
             )}
           >
@@ -702,7 +702,7 @@ const FileSection = memo(function FileSection({
           onClick={() => onToggle(index)}
           title={file.originalPath ? `${file.originalPath} → ${file.path}` : file.path}
           className={cx(
-            "flex w-full items-center gap-2 border-b bg-surface-base px-3 text-start text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
+            "flex w-full items-center gap-2 border-b bg-surface-base px-3 text-start text-ui-md hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-inset focus-visible:ring-focus-ring",
             touch ? "min-h-11" : "min-h-9",
           )}
         >
@@ -748,7 +748,7 @@ const FileSection = memo(function FileSection({
               type="button"
               onClick={() => onToggle(index)}
               className={cx(
-                "rounded-md border px-2 text-ui-md text-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand",
+                "rounded-md border px-2 text-ui-md text-text hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-focus-ring",
                 touch ? "min-h-11" : "min-h-7",
               )}
             >
@@ -814,7 +814,7 @@ const FileDiff = memo(function FileDiff({
           role={wrap ? undefined : "region"}
           aria-label={wrap ? undefined : `Diff of ${file.path}`}
           className={cx(
-            "bg-surface-sunken focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand",
+            "bg-surface-sunken focus-visible:outline-none focus-visible:ring-focus-thin focus-visible:ring-inset focus-visible:ring-focus-ring",
             !wrap && "overflow-x-auto",
           )}
         >

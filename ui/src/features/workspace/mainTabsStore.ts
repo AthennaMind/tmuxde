@@ -112,13 +112,34 @@ export interface OverviewTab {
   id: typeof OVERVIEW_TAB;
 }
 
-export type MainTab = FileTab | CommitTab | GraphTab | ChangesTab | SettingsTab | OverviewTab;
+/**
+ * The theme builder. At most one, like Settings. Its drafts live in the
+ * builder store. The tab keeps only the label, so the strip shows the theme
+ * name after a reload without loading the builder.
+ */
+export interface ThemeBuilderTab {
+  kind: "themeBuilder";
+  id: typeof THEME_BUILDER_TAB;
+  /** Name of the theme the builder shows. */
+  name?: string;
+  /** The builder holds changes not saved yet. */
+  unsaved?: boolean;
+}
 
-/** Tabs opened from one machine and session. Settings and the overview belong to none. */
+export type MainTab =
+  | FileTab
+  | CommitTab
+  | GraphTab
+  | ChangesTab
+  | SettingsTab
+  | OverviewTab
+  | ThemeBuilderTab;
+
+/** Tabs opened from one machine and session. Settings, the overview and the builder belong to none. */
 export type MachineTab = FileTab | CommitTab | GraphTab | ChangesTab;
 
 export function isMachineTab(tab: MainTab): tab is MachineTab {
-  return tab.kind !== "settings" && tab.kind !== "overview";
+  return tab.kind !== "settings" && tab.kind !== "overview" && tab.kind !== "themeBuilder";
 }
 
 /**
@@ -130,6 +151,9 @@ export type CloseGroup = "all" | "diffs" | "files";
 export const TERMINAL_TAB = "terminal";
 export const SETTINGS_TAB = "settings";
 export const OVERVIEW_TAB = "overview";
+export const THEME_BUILDER_TAB = "themeBuilder";
+/** Longest theme name the builder tab keeps, as in `themes.json`. */
+const BUILDER_NAME_MAX = 64;
 const MAX_TABS = 12;
 
 export function fileTabId(
@@ -191,6 +215,10 @@ interface MainTabsStore {
   openGraph: (tab: Omit<GraphTab, "id" | "kind">) => void;
   openSettings: () => void;
   openOverview: () => void;
+  /** Open the theme builder tab and bring it to front. The builder store picks what it shows. */
+  openThemeBuilder: () => void;
+  /** Label the builder tab. Never activates, and does nothing without the tab. */
+  nameThemeBuilder: (name: string, unsaved: boolean) => void;
   closeTab: (id: string) => void;
   closeTabs: (group: CloseGroup) => void;
   activate: (id: string) => void;
@@ -200,8 +228,8 @@ interface MainTabsStore {
 /**
  * Cut the strip down to `MAX_TABS`. The oldest file or commit goes first.
  * Graphs hold loaded pages and are where commits are opened from, and
- * settings and the overview are single tabs, so those go only when nothing
- * else can. A tab in `keep` never goes.
+ * settings, the overview and the theme builder are single tabs, so those go
+ * only when nothing else can. A tab in `keep` never goes.
  */
 export function trimTabs(tabs: MainTab[], keep: ReadonlySet<string>): MainTab[] {
   if (tabs.length <= MAX_TABS) return tabs;
@@ -247,9 +275,11 @@ function isMainTab(value: unknown): value is MainTab {
     | Partial<ChangesTab>
     | Partial<SettingsTab>
     | Partial<OverviewTab>
+    | Partial<ThemeBuilderTab>
     | null;
   if (tab?.kind === "settings") return tab.id === SETTINGS_TAB;
   if (tab?.kind === "overview") return tab.id === OVERVIEW_TAB;
+  if (tab?.kind === "themeBuilder") return tab.id === THEME_BUILDER_TAB;
   if (!tab) return false;
   const origin = tab as TabOrigin;
   if (
@@ -286,6 +316,14 @@ function isMainTab(value: unknown): value is MainTab {
   );
 }
 
+/** The builder tab with only a label it can show: text up to 64 characters and a flag. */
+function cleanBuilderTab(tab: ThemeBuilderTab): ThemeBuilderTab {
+  const out: ThemeBuilderTab = { kind: "themeBuilder", id: THEME_BUILDER_TAB };
+  if (typeof tab.name === "string" && tab.name.length <= BUILDER_NAME_MAX) out.name = tab.name;
+  if (tab.unsaved === true) out.unsaved = true;
+  return out;
+}
+
 /** Keep well formed tabs only, and an active id that still names one. */
 export function restoreTabs(persisted: unknown): Pick<MainTabsStore, "tabs" | "active" | "order"> {
   const state = persisted as Partial<MainTabsStore> | undefined;
@@ -295,9 +333,11 @@ export function restoreTabs(persisted: unknown): Pick<MainTabsStore, "tabs" | "a
         state.tabs
           .filter(isMainTab)
           .map((tab) =>
-            tab.kind === "file" && (tab.position || tab.commentJump)
-              ? { ...tab, position: undefined, commentJump: undefined }
-              : tab,
+            tab.kind === "themeBuilder"
+              ? cleanBuilderTab(tab)
+              : tab.kind === "file" && (tab.position || tab.commentJump)
+                ? { ...tab, position: undefined, commentJump: undefined }
+                : tab,
           ),
         keep,
       )
@@ -455,6 +495,27 @@ export const useMainTabsStore = create<MainTabsStore>()(
           tabs: upsert(s.tabs, { kind: "overview", id: OVERVIEW_TAB }, s.active),
           active: OVERVIEW_TAB,
         })),
+      openThemeBuilder: () =>
+        set((s) => {
+          // Keep the label it has until the builder names it again.
+          const known = s.tabs.find((tab) => tab.id === THEME_BUILDER_TAB);
+          const tab: ThemeBuilderTab =
+            known?.kind === "themeBuilder"
+              ? known
+              : { kind: "themeBuilder", id: THEME_BUILDER_TAB };
+          return { tabs: upsert(s.tabs, tab, s.active), active: THEME_BUILDER_TAB };
+        }),
+      nameThemeBuilder: (name, unsaved) =>
+        set((s) => {
+          const index = s.tabs.findIndex((tab) => tab.id === THEME_BUILDER_TAB);
+          const tab = s.tabs[index];
+          if (tab?.kind !== "themeBuilder") return s;
+          const label = name.slice(0, BUILDER_NAME_MAX);
+          if (tab.name === label && !!tab.unsaved === unsaved) return s;
+          const tabs = [...s.tabs];
+          tabs[index] = cleanBuilderTab({ ...tab, name: label, unsaved });
+          return { tabs };
+        }),
       closeTab: (id) =>
         set((s) => {
           const index = s.tabs.findIndex((t) => t.id === id);

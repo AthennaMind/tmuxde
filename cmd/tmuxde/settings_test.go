@@ -161,6 +161,31 @@ func TestUserDocumentsWiring(t *testing.T) {
 	if res.OK || res.Error.Code != server.HubCodeStale {
 		t.Fatalf("stale put answered %+v", res)
 	}
+
+	// The themes document lands in themes.json and is checked on the hub.
+	res = h.request(map[string]any{"requestId": "themes-get", "op": "document:get", "name": "themes"})
+	if !res.OK || *res.Result.Text != "{}" || res.Result.ETag != settings.ETag([]byte("{}")) {
+		t.Fatalf("themes document:get answered %+v", res)
+	}
+	themes := `{"themes":[{"id":"deepSea","name":"Deep Sea","scheme":"dark"}]}`
+	res = h.request(map[string]any{"requestId": "themes-put", "op": "document:put", "name": "themes",
+		"ifMatch": res.Result.ETag, "text": themes})
+	if !res.OK || res.Result.ETag != settings.ETag([]byte(themes)) {
+		t.Fatalf("themes document:put answered %+v", res)
+	}
+	msg = h.readType("settings:changed")
+	if msg["name"] != settings.NameThemes || msg["etag"] != res.Result.ETag {
+		t.Fatalf("settings:changed = %v, want name themes and etag %s", msg, res.Result.ETag)
+	}
+	stored, err = os.ReadFile(filepath.Join(h.cfg.ConfigDir, "themes.json"))
+	if err != nil || string(stored) != themes {
+		t.Fatalf("themes.json = %q, %v", stored, err)
+	}
+	res = h.request(map[string]any{"requestId": "themes-bad", "op": "document:put", "name": "themes",
+		"ifMatch": "*", "text": `{"themes":[{"id":"x","name":"X","scheme":"dark","colors":{"brand":"url(x)"}}]}`})
+	if res.OK || res.Error.Code != server.HubCodeInvalidDocument {
+		t.Fatalf("themes put with url( answered %+v", res)
+	}
 }
 
 // TestHubRequestsWiring checks the inventory and update operations, and

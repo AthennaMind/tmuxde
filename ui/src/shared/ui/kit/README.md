@@ -1,7 +1,12 @@
 # UI kit
 
 The kit is the set of token based primitives that TmuxDE screens are built from. Import
-everything from `@/shared/ui/kit`. The token values live in `src/theme/tokens.css`. The behavior
+everything from `@/shared/ui/kit`. Boot code imports that barrel, so all it holds loads at boot.
+Three primitives stay out of it because only lazy code uses them: import `Slider`, `Disclosure`
+and `Swatch` from `@/shared/ui/kit/Slider`, `@/shared/ui/kit/Disclosure` and
+`@/shared/ui/kit/Swatch`. They then load with the code that uses them, Base UI's slider and
+collapsible included. Move a primitive into the barrel once boot code needs it. oxlint allows
+deep imports of these three only. The token values live in `src/theme/tokens.css`. The behavior
 under every overlay and form control comes from Base UI (`@base-ui/react`), and only this folder
 may import it. oxlint rejects the import anywhere else.
 
@@ -36,10 +41,22 @@ buttons and fields, and `rounded-panel` for every floating panel and card.
 The chrome face (`font-chrome`) sets titles, labels, buttons, fields, menu items, tabs, badges
 and keycaps, like the sidebar. The sans face is kept for help text that runs over a line.
 
+Fields, selects and secondary buttons draw their border in `line-control`, and every focus outline
+uses `focus-ring` at the `outline-focus` width. A row that draws focus as a ring uses `ring-focus`,
+the same width, or `ring-focus-thin`, half of it and never under 1px. A focus mark never takes a
+fixed width such as `outline-2` or `ring-1`; `app/focusRing.test.ts` checks this. A theme can raise
+the color or the width without darkening dividers or moving the brand. The sizes above are the
+defaults. A theme's UI scale scales the type ramp, its density changes `row`, `control` and `bar`,
+its radius scales every radius, its border width reaches every bare `border` utility, its focus
+width sets `outline-focus`, `ring-focus` and `ring-focus-thin`, and its fonts
+change the chrome, sans and code faces. `touch` stays 44px and phone fields keep 16px text in every
+theme. So size and round with these tokens, never with fixed pixels. Theme files and the full token list are in
+[docs/THEMES.md](../../../../../docs/THEMES.md).
+
 ## The one overlay recipe
 
 Dialogs, confirm dialogs, sheets, menus, context menus, selects, popovers, toasts and the
-palette share one recipe from `overlayStyles.ts`: the page's own `surface-base` black, a 1px
+palette share one recipe from `overlayStyles.ts`: the page's own `surface-base`, a 1px
 `line-strong` border, the panel radius and no shadow. They open and close at once, with no fade or
 scale; only a phone sheet slides. Dialogs and sheets share one scrim and one layout. A title
 bar one header high holds the title and description over a hairline, the body has 16px padding,
@@ -67,8 +84,16 @@ is a bare field for a row that labels it, and `variant="bare"` drops the frame f
 a bar that draws one. `Field` is the label, hint and error wiring on its own, for another control.
 `TextArea` is the framed field of several lines. `Select` picks one value from a short `options`
 list. `SegmentedControl` picks one of a few as native radios. `RadioList` does the same for
-choices that each need a line of description. `Stepper` steps a number down and up and announces
-it. `Switch` turns a setting on and off. `Tabs`, `TabList` and `TabPanel` switch the views of one
+choices that each need a line of description. `CardRadioGroup` picks one of many as a grid of
+cards, each a native radio with a preview the caller draws, its name, optional `badges` and
+`actions` such as Edit. The chosen card carries a brand ring and a check mark. `ColorField` is
+one color: a swatch that opens the native color picker, a text field for exact values, `hint`,
+`error` and an optional reset. While unset it shows the `inherited` value as its placeholder and
+in a dashed swatch. `Stepper` steps a number down and up and announces
+it. `Slider` moves a number along a track, on Base UI's slider, with the value beside its label in
+the caller's `format`. Its `track` takes color stops, such as the stops of one OKLCH channel, and
+paints only `#rrggbb` and `#rrggbbaa`; without stops the track fills in the brand color. `Switch`
+turns a setting on and off. `Tabs`, `TabList` and `TabPanel` switch the views of one
 surface. `controlFrame` and `controlSize` style a native control the kit has no primitive for,
 such as a `<select>` with many options, so it still reads as a field.
 
@@ -100,7 +125,10 @@ screen instead of stacking another, and `duration: Infinity` keeps it until it i
 `Toaster` renders the queue and is mounted once in the root layout. `Callout` sets a short note
 apart from the text around it, in a neutral, info, warning or danger tone, such as the warning
 before a choice that cannot be undone. `Spinner` sits inside a control or a line that waits.
-`EmptyState` stands in for a list with nothing to show, with one recovery action.
+`EmptyState` stands in for a list with nothing to show, with one recovery action. `IssueList`
+lists the problems found in a file or a draft, one per line, each with an error or warning icon,
+an optional path in the code face and its message. It scrolls once it reaches its `size`: `sm`
+in a dialog, `md` in a page section.
 
 Lists. `CommandRoot`, `CommandInput`, `CommandList`, `CommandGroup`, `CommandHeading` and
 `CommandItem` build a search box over rows, as a combobox and a listbox. The list does not filter
@@ -108,9 +136,23 @@ or rank. The caller renders the rows it wants, in order. Up and Down move the ac
 and End jump, Enter runs it, and the pointer moves it too. A new query starts at the first row,
 and the active row scrolls into view. `ScrollArea` is a scrolling box with a thin overlay bar,
 and `useMiniScrollbar` adds the same bar to any scrolling element.
+`useCommandActive` reads and moves the active row from inside `CommandRoot`, for a list that
+opens on the current choice or previews the row under the highlight.
 
-Display. `Badge` holds a short word about a thing, such as its kind or size, as a `soft` chip or
-an `outline` mark. `Kbd` is a keycap. `Panel` is a floating panel that belongs to the page rather
+Sections. `Disclosure` is a section that opens and closes, on Base UI's collapsible: a heading
+with one button in it, a `badge` such as a count of issues, and `actions` beside the button. A
+closed section renders nothing inside. `variant="section"` is a panel of a control column, edged
+below; `variant="group"` sits inside one.
+
+Display. `Swatch` is one color as a filled box over a checkerboard, so alpha shows. It paints only
+`#rrggbb` and `#rrggbbaa` from our own color math and draws a dashed empty box for anything else.
+`size="tile"` holds a short text, such as a palette key, in the `textColor` the caller picks to
+read on the fill. A tile takes its width from the caller, such as `w-full` in a grid cell, and
+cuts a long text, so give it the whole text as `title`. With `onClick` it is a button with an accessible `label`, `selected` sets
+aria-pressed and a brand ring, and it reaches 44px on a coarse pointer. `inherited` dashes its edge.
+`Badge` holds a short word about a thing, such as its kind or size, as a `soft` chip or
+an `outline` mark. `tone="warning"` draws it in the blocked signal color, for a thing with
+problems. `Kbd` is a keycap. `Panel` is a floating panel that belongs to the page rather
 than a popup, such as the transfer queue, drawn with the overlay recipe.
 
 ## Dialog
@@ -189,3 +231,90 @@ Leave `confirmLabel` out to show only the cancel button, for an error that needs
 `onKeyDown` runs first. Call `preventDefault` to keep a key from moving the active row or running
 it. An active row carries `data-selected`, so content inside can style itself with
 `group-data-selected:`.
+
+## CardRadioGroup
+
+```tsx
+<CardRadioGroup
+  aria-labelledby={labelId}
+  value={themeId}
+  onChange={setThemeId}
+  cardWidth="md"
+  options={themes.map((theme) => ({
+    value: theme.id,
+    label: theme.name,
+    preview: <ThemePreviewCard compiled={compiled[theme.id]} />,
+    badges: theme.user ? <Badge size="sm">Yours</Badge> : undefined,
+    actions: theme.user ? <Button size="sm" variant="ghost">Edit</Button> : undefined,
+  }))}
+/>
+```
+
+The preview is decorative and hidden from assistive tech. The name labels the radio. Actions sit
+outside the radio's label, since a label may not hold a second control. `cardWidth` sets the
+narrowest card: `sm` fits a small swatch, `md` a small screen mock.
+
+## Slider
+
+```tsx
+<Slider
+  label="Lightness"
+  value={color.l}
+  min={0}
+  max={1}
+  step={0.005}
+  format={(value) => formatChannel("l", value)}
+  track={channelStops(color, "l", 12)}
+  onValueChange={(value) => move("l", value)}
+/>
+```
+
+Arrows step, Page keys and Shift with an arrow take `largeStep`, Home and End jump. The thumb's
+range input is named by the visible label from the first render, and reads the value in `format`.
+
+## Disclosure
+
+```tsx
+<Disclosure
+  title="Contrast"
+  open={open}
+  onOpenChange={setOpen}
+  badge={failing > 0 ? <Badge size="sm" tone="warning">{failing}</Badge> : undefined}
+>
+  <ContrastRows />
+</Disclosure>
+```
+
+## IssueList
+
+```tsx
+<IssueList
+  issues={[
+    { severity: "error", path: "colors.text", message: "Not a color." },
+    { severity: "warning", message: "Text on Panel is 3.9:1. It needs 4.5:1." },
+  ]}
+  size="md"
+/>
+```
+
+Each line says Error or Warning to screen readers, so the icon is not the only cue. An empty list
+renders nothing, so callers need no check of their own.
+
+## ColorField
+
+```tsx
+<ColorField
+  label="Panel"
+  value={draft.colors["surface.panel"] ?? ""}
+  inherited={compiled.hex["surface.panel"]}
+  onChange={(text) => setColor("surface.panel", text)}
+  onReset={() => setColor("surface.panel", "")}
+  resetLabel="Reset Panel"
+  error={issue}
+/>
+```
+
+The swatch and the picker show only hex the kit writes from a parsed color, never the typed
+text. The native picker has no alpha, so a pick keeps the alpha of the color on show. Text that
+does not parse marks the field invalid and empties the swatch. The caller decides when a value
+counts and what an error says.

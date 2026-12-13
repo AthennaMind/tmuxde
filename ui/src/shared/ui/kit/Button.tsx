@@ -55,7 +55,7 @@ const BASE =
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "border-transparent bg-brand text-brand-contrast hover:bg-brand-hover",
   secondary:
-    "border-line-strong bg-surface-raised text-text hover:bg-surface-hover " +
+    "border-line-control bg-surface-raised text-text hover:bg-surface-hover " +
     "hover:text-text-strong aria-pressed:bg-surface-hover aria-pressed:text-text-strong",
   ghost:
     "border-transparent bg-transparent text-text-muted hover:bg-surface-hover " +

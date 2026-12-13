@@ -87,8 +87,8 @@ Environment:
   STT_SOCKET          unix socket of the speech service. Unset turns
                       dictation off.
   TMUXDE_CONFIG_DIR   state directory, holds access.log, settings.json,
-                      keybindings.json, the node key and paired devices.
-                      Default ~/.config/tmuxde.
+                      keybindings.json, themes.json, the node key and
+                      paired devices. Default ~/.config/tmuxde.
   IDLE_TIMEOUT_MINUTES
                       minutes before an idle browser connection closes.
                       Default 30, 0 disables.

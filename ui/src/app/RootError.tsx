@@ -9,6 +9,13 @@ import { useRouteError } from "react-router";
  * layout provides. That rules out `ThemeProvider` and every kit
  * component that depends on it. The styling is inline and deliberately plain,
  * so the worst case is a legible sentence and a working button.
+ *
+ * Colors read the theme variables, which the pre paint script and the
+ * stylesheet set without React, so the screen follows the theme and the
+ * light scheme. Each fallback is the tmuxde Dark value of its token, for a
+ * page whose stylesheet did not load. Text, border and button are the
+ * token values, a small step from the older literal colors (#f4f6f2,
+ * #3d443c, #171917). The background is unchanged.
  */
 export function RootError() {
   const error = useRouteError();
@@ -30,8 +37,8 @@ export function RootError() {
         padding: "2rem 1rem",
         textAlign: "center",
         fontFamily: "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
-        background: "#0a0b0a",
-        color: "#f4f6f2",
+        background: "var(--surface-base, #0a0b0a)",
+        color: "var(--text-strong, #f4f2ec)",
       }}
     >
       <h1 style={{ fontSize: "1.25rem", fontWeight: 600, margin: 0 }}>TmuxDE failed to start</h1>
@@ -53,8 +60,8 @@ export function RootError() {
           minHeight: "44px",
           padding: "0 1.25rem",
           borderRadius: "0.5rem",
-          border: "1px solid #3d443c",
-          background: "#171917",
+          border: "1px solid var(--line-strong, #333333)",
+          background: "var(--surface-panel, #101210)",
           color: "inherit",
           font: "inherit",
           cursor: "pointer",
