@@ -156,7 +156,7 @@ export function BuilderScene({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {phone && inspecting && (
           <SceneBar>
-            <p className="min-w-0 flex-1">Tap a part to see its colors.</p>
+            <p className="min-w-0 flex-1">Tap a part.</p>
             <Button
               size="sm"
               variant="ghost"

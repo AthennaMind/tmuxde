@@ -274,11 +274,7 @@ export function KeyboardShortcutsList({
     >
       <SettingsSection
         title={SECTION_TITLE}
-        description={
-          touch
-            ? "Shortcuts for a hardware keyboard. Recording a shortcut needs a keyboard."
-            : "Global works everywhere. Outside terminal leaves the key to the shell while the terminal has focus. Changes sync to every browser."
-        }
+        description={touch ? "Recording a shortcut needs a keyboard." : undefined}
         action={
           // A full line under the description. Beside it, three buttons would
           // squeeze the text into a narrow column.
@@ -378,7 +374,7 @@ export function KeyboardShortcutsList({
               : entries === 1
                 ? "The keybindings file has 1 entry."
                 : `The keybindings file has ${entries} entries.`}{" "}
-            Resetting empties it, and every browser uses the default shortcuts again.
+            Every browser uses the default shortcuts again.
           </>
         }
         confirmLabel={saving ? "Resetting…" : "Reset all shortcuts"}

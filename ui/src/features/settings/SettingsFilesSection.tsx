@@ -97,9 +97,7 @@ export function SettingsFilesList({
     setConfirming(false);
     if (outcome === "saved" || outcome === "unchanged") {
       toast.success(
-        target === "settings"
-          ? "All settings use their defaults again"
-          : "Your themes are removed. Built in themes stay.",
+        target === "settings" ? "All settings use their defaults again" : "Your themes are removed",
       );
       return;
     }
@@ -107,20 +105,13 @@ export function SettingsFilesList({
     if (outcome === "conflict") useUserDocumentsStore.getState().dismissConflict(target);
   }
 
-  const settingsDescription = `${settingsSummary(count)} Resetting empties it, and every browser uses the default settings again. Settings marked This device, keyboard shortcuts and themes stay as they are.`;
-  const themesDescription = `${themesSummary(themes)} Resetting empties it on every browser. Devices that use one of these themes go back to the tmuxde theme. Settings and keyboard shortcuts stay as they are.`;
+  const settingsDescription = `${settingsSummary(count)} Every browser uses the default settings again. Settings marked This device stay.`;
+  const themesDescription = `${themesSummary(themes)} Every browser loses these themes. Devices that use one go back to the tmuxde theme.`;
 
   return (
     <>
-      <SettingsSection
-        title="Settings files"
-        description="Settings, keybindings and themes are JSON files on the server. Export them to keep a copy or to move them to another server."
-      >
-        <SettingsRow
-          label="Settings"
-          hint="Synced settings only. Settings marked This device are left out, and Reset keeps them."
-          textLabel
-        >
+      <SettingsSection title="Settings files">
+        <SettingsRow label="Settings" hint="Leaves out settings marked This device." textLabel>
           {() => (
             <div className="flex flex-wrap gap-2">
               <Button ref={exportRef} size="sm" onClick={() => exportUserDocument("settings")}>
@@ -138,7 +129,7 @@ export function SettingsFilesList({
           label="Keybindings"
           hint={
             <>
-              Your changes to the default shortcuts.{" "}
+              Reset in{" "}
               <button
                 type="button"
                 className={cx(
@@ -148,8 +139,8 @@ export function SettingsFilesList({
                 onClick={() => revealSettingsSection(KEYBOARD_SHORTCUTS_SECTION)}
               >
                 Keyboard shortcuts
-              </button>{" "}
-              has the same buttons and Reset all.
+              </button>
+              .
             </>
           }
           textLabel
@@ -160,11 +151,7 @@ export function SettingsFilesList({
             </Button>
           )}
         </SettingsRow>
-        <SettingsRow
-          label="Themes"
-          hint="Your themes and the theme each device uses. Import adds themes and replaces those with the same id."
-          textLabel
-        >
+        <SettingsRow label="Themes" textLabel>
           {() => (
             <div className="flex flex-wrap gap-2">
               <Button ref={themesExportRef} size="sm" onClick={() => exportUserDocument("themes")}>
@@ -179,11 +166,7 @@ export function SettingsFilesList({
             </div>
           )}
         </SettingsRow>
-        <SettingsRow
-          label="Import a file"
-          hint="Replaces settings or keybindings with an exported file, or adds themes. You confirm first."
-          textLabel
-        >
+        <SettingsRow label="Import a file" textLabel>
           {() => <DocumentImport />}
         </SettingsRow>
       </SettingsSection>

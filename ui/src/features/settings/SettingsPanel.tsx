@@ -1,7 +1,6 @@
 import { Spinner, TabList, TabPanel, Tabs, cx, type TabItem } from "@/shared/ui/kit";
 import { lazyComponent } from "@/shared/lazyComponent";
 import { useUiStore } from "@/features/workspace/uiStore";
-import { settingsHint } from "./SettingsRows";
 import {
   closeThemeBuilderView,
   openThemeEditor,
@@ -92,13 +91,8 @@ export function SettingsPanel({
   return (
     <div className={cx("@container overflow-y-auto overscroll-contain bg-surface-base", className)}>
       <div className="mx-auto w-full max-w-2xl space-y-8 px-4 pt-6 pb-16 @lg:px-8 @lg:pt-8">
-        <header className="space-y-1">
+        <header>
           <h1 className="text-ui-xl text-balance">Settings</h1>
-          <p className={settingsHint}>
-            Settings sync through the server to every browser you sign in from. App and terminal
-            themes, UI scale, density, terminal font size, file and diff text size and GPU rendering
-            stay on this device.
-          </p>
         </header>
         <Tabs value={tab} onValueChange={showSettingsTab} className="space-y-8">
           <TabList items={SETTINGS_TAB_ITEMS} aria-label="Settings" className="max-w-sm" />
@@ -106,7 +100,7 @@ export function SettingsPanel({
             <GeneralSettings touch={touch} />
           </TabPanel>
           <TabPanel value="theming">
-            <ThemingSection touch={touch} visible={visible} onEditTheme={openThemeEditor} />
+            <ThemingSection visible={visible} onEditTheme={openThemeEditor} />
           </TabPanel>
         </Tabs>
       </div>

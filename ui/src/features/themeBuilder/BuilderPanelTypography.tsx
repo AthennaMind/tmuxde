@@ -45,17 +45,17 @@ const SURFACES: readonly {
   surface: FontSurface;
   label: string;
   font: string;
-  hint: string;
+  hint?: string;
 }[] = [
   {
     surface: "chrome",
     label: "Interface",
     font: "Interface font",
-    hint: "Titles, labels, buttons, tabs and the sidebar.",
+    hint: "Labels, buttons, tabs and the sidebar.",
   },
-  { surface: "sans", label: "Reading", font: "Reading font", hint: "Help text and other prose." },
-  { surface: "code", label: "Code", font: "Code font", hint: "Files, diffs and the editor." },
-  { surface: "terminal", label: "Terminal", font: "Terminal font", hint: "Terminal text." },
+  { surface: "sans", label: "Reading", font: "Reading font", hint: "Help text and prose." },
+  { surface: "code", label: "Code", font: "Code font" },
+  { surface: "terminal", label: "Terminal", font: "Terminal font" },
 ];
 
 /** Text settings a user can set, which then win over the theme on this device. */
@@ -81,7 +81,7 @@ const SETTINGS: Readonly<
   },
 };
 
-const CUSTOM_WINS = "Your own Text setting wins on this device.";
+const CUSTOM_WINS = "Your Text setting wins here.";
 
 /**
  * Typography per surface: the font, its weight, size, line height,
@@ -132,7 +132,7 @@ export function SurfaceFonts({
   surface,
   font: fontLabel,
   hint,
-}: PanelProps & { surface: FontSurface; font: string; hint: string }) {
+}: PanelProps & { surface: FontSurface; font: string; hint?: string }) {
   const sources = useThemeSettingSources();
   const codeZoom = useTerminalStore((s) => s.codeZoom);
   const ligaturesId = useId();
@@ -160,7 +160,7 @@ export function SurfaceFonts({
   // File and diff text size scales code text on this device, and the scene shows it so.
   const zoomNote =
     surface === "code" && codeZoom !== 1
-      ? `File and diff text size draws it at ${String(Math.round(codeZoom * 100))}% on this device.`
+      ? `Drawn at ${String(Math.round(codeZoom * 100))}% by File and diff text size.`
       : undefined;
   // The list in effect now. Chrome falls back to the code face, as the compile does.
   const shownFamily =
@@ -180,7 +180,7 @@ export function SurfaceFonts({
 
   return (
     <div className="space-y-4">
-      <p className={panelHint}>{hint}</p>
+      {hint && <p className={panelHint}>{hint}</p>}
       <FontPicker
         surface={surface}
         label={fontLabel}
@@ -231,11 +231,9 @@ export function SurfaceFonts({
           format={(value) => `${value}px`}
           hint={note(
             "size",
-            size === null
-              ? "Unset. Each view keeps its own size."
-              : own.size === undefined && surface === "terminal" && from.size === undefined
-                ? "Unset. Each device keeps its own size."
-                : undefined,
+            own.size === undefined && surface === "terminal" && from.size === undefined
+              ? "Each device keeps its own size."
+              : undefined,
             zoomNote,
           )}
           onChange={(value) => set("size", value, true)}
@@ -252,7 +250,7 @@ export function SurfaceFonts({
           max={THEME_LINE_HEIGHT_MAX}
           step={0.01}
           format={(value) => value.toFixed(2)}
-          hint={note("lineHeight", lineHeight === null ? "Auto lets each view pick." : undefined)}
+          hint={note("lineHeight")}
           onChange={(value) => set("lineHeight", Math.round(value * 1000) / 1000, true)}
           onReset={() => set("lineHeight", undefined)}
         />
@@ -294,7 +292,6 @@ export function SurfaceFonts({
       )}
       {takes("features") && (
         <FeaturePicker
-          surface={surface}
           family={family}
           own={own.features}
           inherited={from.features}
@@ -403,13 +400,11 @@ function NumberRow({
  * the surface's default features. Inherit takes the parent's list.
  */
 function FeaturePicker({
-  surface,
   family,
   own,
   inherited,
   onChange,
 }: {
-  surface: FontSurface;
   family: string | null;
   own: readonly string[] | undefined;
   inherited: readonly string[] | undefined;
@@ -426,7 +421,7 @@ function FeaturePicker({
   const set = (tag: string, value: number) => {
     const next = setFeature(list, tag, value);
     if (next === null) {
-      toast.warning(`A font takes at most ${FEATURE_LIMIT} features. Turn one off first.`);
+      toast.warning(`At most ${FEATURE_LIMIT} features. Turn one off first.`);
       return;
     }
     onChange(next);
@@ -482,9 +477,7 @@ function FeaturePicker({
         </div>
       ) : (
         <p className={panelHint}>
-          {family
-            ? `The catalog lists no named features for ${family}.`
-            : "Pick a font to see its features."}
+          {family ? `No named features for ${family}.` : "Pick a font first."}
         </p>
       )}
       <TextInput
@@ -495,7 +488,6 @@ function FeaturePicker({
         autoCorrect="off"
         spellCheck={false}
         placeholder="ss01 cv02=3"
-        hint="OpenType tags, four letters or digits each, such as zero or cv02=3."
         value={otherText}
         onChange={(event) => {
           const text = event.target.value;
@@ -526,11 +518,6 @@ function FeaturePicker({
           Inherit
         </Button>
       </div>
-      <p className={panelHint}>
-        {surface === "code"
-          ? "None turns off the slashed zero and other defaults of the code face."
-          : "None turns off the default features of the interface faces."}
-      </p>
     </div>
   );
 }

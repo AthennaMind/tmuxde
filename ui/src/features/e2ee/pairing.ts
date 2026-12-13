@@ -59,8 +59,7 @@ export interface PairingResult {
 }
 
 /** What a device name field says about a name the node refuses. */
-export const DEVICE_NAME_INVALID =
-  "A device name needs 1 to 64 characters, without control or text direction characters.";
+export const DEVICE_NAME_INVALID = "Use 1 to 64 characters, with no control characters.";
 
 function clampName(name: string): string {
   const trimmed = name.trim();

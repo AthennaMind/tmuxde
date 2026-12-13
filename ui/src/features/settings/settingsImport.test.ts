@@ -277,14 +277,14 @@ describe("themes import", () => {
     expect(importMessage(candidate)).toEqual({
       title: "Import themes?",
       description:
-        "tmuxde-themes.json has 2 themes. It replaces your theme deepSea, which has the same id. Themes sync to every browser. Device choices in the file are left out.",
+        "tmuxde-themes.json has 2 themes. It replaces your theme deepSea, which has the same id. Device choices in the file are left out.",
     });
   });
 
   it("says a themes import drops the parts of the stored file the hub refuses", () => {
     const candidate = importCandidate("deep-sea.json", JSON.stringify(theme("deepSea")));
     expect(importMessage(candidate, "themes", 2).description).toBe(
-      "deep-sea.json has 1 theme. Themes sync to every browser. Your themes file on the server has parts the hub refuses, listed below. The import writes the file without them.",
+      "deep-sea.json has 1 theme. Parts of your themes file the hub refuses are listed below. The import drops them.",
     );
     // Other documents replace their file whole, and an invalid file is never imported.
     const settings = importCandidate("s.json", JSON.stringify({ "terminal.fontSize": 14 }));
@@ -298,9 +298,7 @@ describe("themes import", () => {
       check: { valid: true, count: 1 },
       themes: { themes: [theme("deepSea")], replaced: [], devices: false },
     });
-    expect(importMessage(candidate).description).toBe(
-      "deep-sea.json has 1 theme. Themes sync to every browser.",
-    );
+    expect(importMessage(candidate).description).toBe("deep-sea.json has 1 theme.");
   });
 
   it("takes a list of themes and names every replaced id", () => {
@@ -308,7 +306,7 @@ describe("themes import", () => {
     const candidate = importCandidate("pack.json", text, "themes", ["a", "b", "c"]);
     expect(candidate.themes?.replaced).toEqual(["a", "b", "c"]);
     expect(importMessage(candidate, "themes").description).toBe(
-      "pack.json has 4 themes. It replaces your themes a, b and c, which have the same ids. Themes sync to every browser.",
+      "pack.json has 4 themes. It replaces your themes a, b and c, which have the same ids.",
     );
   });
 

@@ -42,7 +42,7 @@ export function isUploadIn(family: string, uploads: readonly string[]): boolean 
 
 /**
  * The hint under a font list: the names this device lacks, or a note when
- * the font in use is uploaded here. Null leaves the default hint.
+ * the font in use is uploaded here. Null shows no hint.
  */
 export function fontListStatus(
   missing: readonly string[],
@@ -50,10 +50,10 @@ export function fontListStatus(
   uploads: readonly string[],
 ): string | null {
   if (missing.length > 0) {
-    return `Not on this device: ${missing.join(", ")}. The next font in the list shows.`;
+    return `Not on this device: ${missing.join(", ")}.`;
   }
   if (lead && isUploadIn(lead, uploads)) {
-    return `${lead} is uploaded on this device. Other devices show the next font in the list.`;
+    return `${lead} is uploaded on this device only.`;
   }
   return null;
 }

@@ -26,8 +26,6 @@ import { pairOffer, savedThemeLibrary } from "./themeChoices";
 import { setThemeSelection, useThemingStore } from "./themingStore";
 
 export interface ThemingSectionProps {
-  /** Phone layout, as SettingsPanel's `touch`. */
-  touch: boolean;
   /**
    * False while the page is hidden, such as the phone's Settings view behind
    * another view. The gallery, the terminal grid and the devices list
@@ -66,7 +64,7 @@ const REDUCE_MOTION_OPTIONS: { value: ReduceMotion; label: string }[] = [
  * Sections read their stores field by field, as on the General tab. Theme
  * compiles are shared through `themeChoices.ts`.
  */
-export function ThemingSection({ touch, visible, onEditTheme }: ThemingSectionProps) {
+export function ThemingSection({ visible, onEditTheme }: ThemingSectionProps) {
   const themes = useThemingStore((s) => s.themes);
   const library = savedThemeLibrary(themes);
   return (
@@ -79,7 +77,7 @@ export function ThemingSection({ touch, visible, onEditTheme }: ThemingSectionPr
       <ThemesFileProblems />
       <AppearanceSection library={library} visible={visible} onEditTheme={onEditTheme} />
       {visible && <DevicesThemeList library={library} />}
-      <TextSection touch={touch} />
+      <TextSection />
       {/* After Text, whose font rows list these fonts under On this device. */}
       <FontsSection />
       <MotionSection />
@@ -100,9 +98,8 @@ function ThemesFileProblems() {
     <Callout tone="warning">
       <div className="space-y-2">
         <p>
-          The themes file on the server has parts the hub refuses. They are ignored, and this device
-          does not share its theme choice until they are gone. Fix the file on the server, or save a
-          theme here and confirm to write the file without them.
+          The themes file on the server has broken parts. They are ignored, and this device stops
+          sharing its theme choice until they are gone. Fix the file, or save a theme to drop them.
         </p>
         <IssueList issues={issues} size="md" aria-label="Problems in the themes file" />
       </div>
@@ -131,11 +128,7 @@ function AppearanceSection({
         </Button>
       }
     >
-      <SettingsRow
-        label="Mode"
-        hint={<DeviceHint>System follows your device.</DeviceHint>}
-        textLabel
-      >
+      <SettingsRow label="Mode" hint={<DeviceHint />} textLabel>
         {(ids) => (
           <SegmentedControl
             name={ids.controlId}
@@ -187,11 +180,7 @@ function AppearanceSection({
 function UiScaleRow({ scheme }: { scheme: ThemeScheme }) {
   const scale = useThemingStore((s) => s.compiled[scheme].layout.uiScale);
   return (
-    <ThemeSettingRow
-      settingKey="appearance.uiScale"
-      hint="Interface text and its line heights. Terminal and file text keep their own sizes."
-      textLabel
-    >
+    <ThemeSettingRow settingKey="appearance.uiScale" textLabel>
       {(ids) => (
         <Stepper
           aria-labelledby={ids.labelId}
@@ -223,7 +212,7 @@ function DensityRow({ scheme }: { scheme: ThemeScheme }) {
   return (
     <ThemeSettingRow
       settingKey="appearance.density"
-      hint="Rows, buttons and bars. Compact applies with a mouse only. Touch targets stay large."
+      hint="Compact applies with a mouse only."
       textLabel
     >
       {(ids) => (
@@ -264,12 +253,9 @@ function ThemeRow({
     (s) => s.issues.find((issue) => issue.path === field && !issue.themeId)?.message,
   );
   const label = both ? (scheme === "dark" ? "Dark theme" : "Light theme") : "Color theme";
-  const hint = both
-    ? `Shows while your device is ${scheme}.`
-    : "Customize makes your own copy to change.";
 
   return (
-    <SettingsRow label={label} hint={<DeviceHint>{hint}</DeviceHint>} stacked textLabel>
+    <SettingsRow label={label} hint={<DeviceHint />} stacked textLabel>
       {(ids) => (
         <div className="space-y-2">
           <ThemeGallery
@@ -329,9 +315,7 @@ export function PairOfferNote({
 }) {
   return (
     <Callout tone="info">
-      <p>
-        {`${theme} pairs with ${pair}. Use ${pair} as your ${scheme} theme too, so mode System shows them together.`}
-      </p>
+      <p>{`${theme} pairs with ${pair}. Use ${pair} as your ${scheme} theme too?`}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" onClick={onAccept}>
           {`Use ${pair}`}
@@ -349,12 +333,7 @@ function TerminalThemeRow({ library, scheme }: { library: ThemeLibrary; scheme: 
   // The app theme's own palette, compiled from its terminal block or tokens.
   const appPalette = useThemingStore((s) => s.compiled[scheme].terminal);
   return (
-    <SettingsRow
-      label="Terminal theme"
-      hint={<DeviceHint>Match app uses the terminal colors of the app theme.</DeviceHint>}
-      stacked
-      textLabel
-    >
+    <SettingsRow label="Terminal theme" hint={<DeviceHint />} stacked textLabel>
       {(ids) => (
         <TerminalPaletteGrid
           library={library}
@@ -377,11 +356,7 @@ function MotionSection() {
     <SettingsSection title="Motion">
       <SettingsRow
         label="Reduce motion"
-        hint={
-          <DeviceHint>
-            On turns animations off. System and Off follow the device setting.
-          </DeviceHint>
-        }
+        hint={<DeviceHint>Off still follows the device setting.</DeviceHint>}
         textLabel
       >
         {(ids) => (
@@ -427,15 +402,8 @@ function ThemeFilesSection({
 
   return (
     <>
-      <SettingsSection
-        title="Theme files"
-        description="Themes are a JSON file on the server. Export them to keep a copy or to move them to another server."
-      >
-        <SettingsRow
-          label="Themes"
-          hint="Import takes a theme, a list of themes or a themes file, and replaces themes with the same id. You confirm first."
-          textLabel
-        >
+      <SettingsSection title="Theme files">
+        <SettingsRow label="Themes" hint="Import replaces themes with the same id." textLabel>
           {() => (
             <div className="flex flex-wrap gap-2">
               <DocumentImport only="themes" aria-label="Import theme" />
@@ -445,11 +413,7 @@ function ThemeFilesSection({
             </div>
           )}
         </SettingsRow>
-        <SettingsRow
-          label="Terminal colors"
-          hint="Make a theme from a Windows Terminal, iTerm2 or base16 color scheme. It opens in the theme builder, and Save keeps it."
-          textLabel
-        >
+        <SettingsRow label="Terminal colors" hint="Windows Terminal, iTerm2 or base16." textLabel>
           {() => (
             <Button ref={importRef} size="sm" onClick={() => setImporting(true)}>
               Import terminal colors
@@ -462,7 +426,6 @@ function ThemeFilesSection({
         onOpenChange={setImporting}
         finalFocus={importRef}
         title="Import terminal colors"
-        description="A new theme gets these terminal colors. It opens in the theme builder, unsaved."
         confirmLabel="Open in builder"
         offerTint
         onImport={openImported}

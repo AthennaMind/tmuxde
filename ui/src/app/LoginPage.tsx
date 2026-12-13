@@ -59,9 +59,7 @@ function LoginForm() {
         clientRef.current?.disconnect();
         clientRef.current = null;
         setIsLoading(false);
-        toast.error(
-          "No relay answered on this origin. Check that your local Docker stack is running.",
-        );
+        toast.error("No server answered. Try again.");
       }, 5000);
 
       // The hub socket carries channel H only. Its handshake proves the
@@ -110,7 +108,7 @@ function LoginForm() {
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!token.trim()) {
-      toast.error("Please enter a token");
+      toast.error("Enter a token");
       return;
     }
     setIsLoading(true);
@@ -141,7 +139,7 @@ function LoginForm() {
           <p>The server refused the saved sign-in token. Enter the token again.</p>
           {hasSaved && (
             <p className="mt-1 text-text-muted">
-              If the token should still work, something on the network may have interfered.{" "}
+              If it should still work, the network may have interfered.{" "}
               <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
                 Try the saved token again
               </Button>

@@ -141,8 +141,7 @@ export function ThemeBuilder({ layout, onBack, onClose, className }: ThemeBuilde
             {conflicts.length === 1 && conflicts[0] === view.shown.name
               ? "This theme changed"
               : `${conflicts.join(" and ")} changed`}{" "}
-            in another browser after you opened it. Save asks before it replaces that version with
-            yours. Discard shows the new version.
+            in another browser. Discard loads that version.
           </Callout>
         </div>
       )}
@@ -202,12 +201,12 @@ function BuilderProblems({ view, otherErrors }: { view: BuilderTheme; otherError
   if (view.issues.length === 0 && otherErrors === 0) return null;
   return (
     <section aria-label="Problems" className="space-y-2 border-b border-line px-4 py-3">
-      <p className="text-ui-sm leading-5 text-text-muted">
-        {view.errors
-          ? "Fix the errors to save. Warnings do not stop Save."
-          : "Warnings do not stop Save."}
-        {otherErrors > 0 && " The other theme of the pair has errors too."}
-      </p>
+      {(view.errors || otherErrors > 0) && (
+        <p className="text-ui-sm leading-5 text-text-muted">
+          {view.errors ? "Fix the errors to save." : "The other theme of the pair has errors."}
+          {view.errors && otherErrors > 0 && " The other theme of the pair has errors too."}
+        </p>
+      )}
       <IssueList issues={view.issues} />
     </section>
   );
@@ -246,9 +245,6 @@ function EmptyBuilder({
       >
         <Palette aria-hidden className="size-7 text-text-faint" />
         <p className="font-chrome text-ui-md text-text">No theme open</p>
-        <p className="max-w-sm text-ui-sm leading-5 text-text-muted">
-          Start a new theme, or customize the theme on screen.
-        </p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button
             size="sm"

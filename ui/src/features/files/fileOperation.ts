@@ -47,7 +47,7 @@ export function fileOperation(
     });
     offStatus = client.onStatusChange((status) => {
       if (status !== "connected") {
-        fail(new Error("Connection lost. Refresh folder after reconnecting before trying again."));
+        fail(new Error("Connection lost. Refresh folder before trying again."));
       }
     });
     signal.addEventListener("abort", abort, { once: true });

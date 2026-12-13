@@ -106,10 +106,10 @@ export function BuilderHeader({
     const twin = store().drafts[made.scheme]?.theme.name ?? SCHEME_NAMES[made.scheme];
     if (made.unresolved > 0) {
       toast.warning(
-        `Made ${twin}. ${made.unresolved === 1 ? "One contrast pair still fails" : `${made.unresolved} contrast pairs still fail`}. The Contrast panel lists them.`,
+        `Made ${twin}. ${made.unresolved === 1 ? "One contrast pair still fails" : `${made.unresolved} contrast pairs still fail`}.`,
       );
     } else {
-      toast.success(`Made ${twin}. Switch to ${SCHEME_NAMES[made.scheme]} to edit it.`);
+      toast.success(`Made ${twin}`);
     }
   };
 
@@ -195,7 +195,7 @@ export function BuilderHeader({
         size="sm"
         icon={Crosshair}
         label="Inspect"
-        title="Inspect: pick a part of the preview to see its colors"
+        title="Inspect colors"
         data-builder-inspect-toggle=""
         pressed={inspecting}
         onClick={() => store().setInspect(!inspecting)}

@@ -26,7 +26,8 @@ describe("SettingsFilesSection", () => {
       "Import",
     ]);
     expect(markup).not.toContain("Edit");
-    expect(markup).toContain(">Keyboard shortcuts</button> has the same buttons and Reset all.");
+    expect(markup).toContain("Reset in <button");
+    expect(markup).toContain(">Keyboard shortcuts</button>.");
     expect(markup).toContain('aria-label="Import themes"');
     expect(markup.match(/type="file"/g)).toHaveLength(2);
   });

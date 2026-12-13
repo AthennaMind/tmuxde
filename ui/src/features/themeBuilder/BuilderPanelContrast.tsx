@@ -13,11 +13,7 @@ import { useThemeBuilderStore } from "./themeBuilderStore";
 /** How a fix went, as a toast. */
 function reportFix(moved: number, unresolved: number): void {
   if (moved === 0) {
-    toast.warning(
-      unresolved > 0
-        ? "Nothing could move far enough. Both colors may be surfaces, or translucent."
-        : "Nothing to fix.",
-    );
+    toast.warning(unresolved > 0 ? "No color could move far enough." : "Nothing to fix.");
     return;
   }
   const what = moved === 1 ? "One color moved" : `${moved} colors moved`;
@@ -26,7 +22,7 @@ function reportFix(moved: number, unresolved: number): void {
       `${what}. ${unresolved === 1 ? "One pair still fails" : `${unresolved} pairs still fail`}.`,
     );
   } else {
-    toast.success(`${what}. Undo takes it back.`);
+    toast.success(`${what}.`);
   }
 }
 
@@ -62,8 +58,8 @@ export function BuilderPanelContrast({
     <div className="space-y-3">
       <p className={panelHint}>
         {report.failing === 0
-          ? `All ${total} pairs reach their floor. Text needs 4.5:1. Hints, rings and lanes need 3:1.`
-          : `${report.failing} of ${total} pairs are under their floor. You can still save. Text needs 4.5:1. Hints, rings and lanes need 3:1.`}
+          ? `All ${total} pairs pass.`
+          : `${report.failing} of ${total} pairs fail.`}
       </p>
       <div className="flex flex-wrap gap-2">
         {report.failing > 0 && (

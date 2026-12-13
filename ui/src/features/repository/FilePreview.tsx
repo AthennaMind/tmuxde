@@ -91,7 +91,7 @@ export function FilePreview({
         />
       );
   }
-  if (result.binary) return <Notice>Binary file. Text preview is unavailable.</Notice>;
+  if (result.binary) return <Notice>Binary file.</Notice>;
   if (!result.content && (result.kind === "diff" || markdown))
     return (
       <Notice>
@@ -108,7 +108,7 @@ export function FilePreview({
           role="status"
           className="shrink-0 border-b bg-signal-blocked/10 px-3 py-2 text-xs text-text"
         >
-          Preview shortened. Only part of this file is shown.
+          Preview shortened.
         </p>
       )}
       {markdown ? (

@@ -45,32 +45,32 @@ const SECTIONS: CheatsheetSection[] = [
     entries: [
       {
         gesture: "Press and hold",
-        effect: "Options for the pane under your finger — zoom, split, close",
+        effect: "Pane options: zoom, split, close",
         setting: "longPressPaneMenu",
       },
       {
         gesture: "Drag up or down",
-        effect: "Scroll back through this pane's history",
+        effect: "Scroll history",
         setting: "dragToScroll",
       },
       {
         gesture: "Flick and release",
-        effect: "Keeps scrolling, and slows to a stop",
+        effect: "Scroll with momentum",
         setting: "dragToScroll",
       },
       {
         gesture: "Pinch",
-        effect: "Font size, from 8 up to 24",
+        effect: "Font size",
         setting: "pinchToZoom",
       },
       {
         gesture: "Swipe left or right",
-        effect: "Step to the next pane, window or session",
+        effect: "Next pane, window or session",
         setting: "swipeToSwitchPanes",
       },
       {
         gesture: "Tap",
-        effect: "Focus the terminal, and leave copy mode if you were in it",
+        effect: "Focus the terminal and leave copy mode",
       },
     ],
   },
@@ -79,15 +79,15 @@ const SECTIONS: CheatsheetSection[] = [
     entries: [
       {
         gesture: "Copy mode",
-        effect: "Grab this pane's text where you can select and copy it",
+        effect: "Select and copy pane text",
       },
-      { gesture: "Compose", effect: "Write several lines before running them" },
-      { gesture: "Swipe the row", effect: "More keys — it scrolls sideways" },
+      { gesture: "Compose", effect: "Write several lines, then run" },
+      { gesture: "Swipe the row", effect: "More keys" },
       {
         gesture: "⌃ or ⌥",
-        effect: "Latches for the next key in this row only",
+        effect: "Latches for the next key",
       },
-      { gesture: "···", effect: "Every key there is. Pin the ones you use" },
+      { gesture: "···", effect: "All keys. Pin the ones you use" },
     ],
   },
   {
@@ -95,16 +95,16 @@ const SECTIONS: CheatsheetSection[] = [
     entries: [
       {
         gesture: "The round button",
-        effect: "Sessions, windows and panes, in one sheet",
+        effect: "Sessions, windows and panes",
       },
       {
         gesture: "Hold it",
-        effect: "Split this pane without opening the sheet",
+        effect: "Split this pane",
       },
       { gesture: "Tap a window tab", effect: "Switch to that window" },
       {
         gesture: "Hold a window tab",
-        effect: "Opens that sheet on it — rename and close are in there",
+        effect: "Window options: rename, close",
       },
     ],
   },

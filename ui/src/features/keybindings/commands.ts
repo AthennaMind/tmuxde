@@ -186,8 +186,7 @@ const BEHAVIOUR: Record<CommandId, Behaviour> = {
     run: () =>
       confirmAfterPalette({
         title: "Disconnect this browser?",
-        description:
-          "The relay token is removed from this browser. You need it to sign in again. Your tmux sessions keep running.",
+        description: "You need the relay token to sign in again. Your tmux sessions keep running.",
         label: "Disconnect",
         run: disconnectDevice,
       }),

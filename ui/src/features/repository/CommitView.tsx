@@ -179,7 +179,7 @@ export function FileChangesDetail({
       {header}
       {result.truncated && (
         <p role="status" className="border-b bg-signal-blocked/10 px-4 py-2 text-xs text-text">
-          Changes are too large to show in full. Later files are cut short or missing.
+          Changes too large. Later files are cut short or missing.
         </p>
       )}
       {result.hidden > 0 && (
@@ -785,18 +785,18 @@ const FileDiff = memo(function FileDiff({
   }, [rows]);
 
   if (file.error) return <Note>{file.error}</Note>;
-  if (file.binary) return <Note>Binary file. Text diff is unavailable.</Note>;
+  if (file.binary) return <Note>Binary file.</Note>;
   if (!file.patch)
     return (
       <Note>
         {(file.truncated ?? truncated)
-          ? "Diff not loaded. Preview reached size limit."
+          ? "Diff not loaded. Size limit reached."
           : "No text changes."}
       </Note>
     );
   return (
     <>
-      {file.truncated && <Note>Preview shortened. Only part of this file is shown.</Note>}
+      {file.truncated && <Note>Preview shortened.</Note>}
       {meta.length > 0 && (
         <div className="px-4 py-2 font-mono text-xs text-text-muted">
           {meta.map((line, index) => (

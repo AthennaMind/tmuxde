@@ -216,7 +216,7 @@ export function CurrentChangesView({
           </button>
         )}
       </div>
-      {error && <Notice error>{error} Use Refresh changes to try again.</Notice>}
+      {error && <Notice error>{error}</Notice>}
       {!result ? (
         !error && <Notice>Loading current changes</Notice>
       ) : !result.root ? (
@@ -229,8 +229,7 @@ export function CurrentChangesView({
           header={
             <header className="border-b px-4 py-4">
               <h2 className="text-base font-semibold">Uncommitted changes</h2>
-              <p className="mt-1 text-sm text-text-muted">Staged, unstaged and untracked files.</p>
-              <p className="mt-3 break-all text-xs text-text-muted">{result.root}</p>
+              <p className="mt-1 break-all text-xs text-text-muted">{result.root}</p>
               {result.branch && <p className="mt-1 text-sm">{result.branch}</p>}
             </header>
           }

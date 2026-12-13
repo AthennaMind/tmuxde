@@ -135,10 +135,7 @@ function MicrophoneSection() {
   const available = useDictationAvailable();
   if (!available) return null;
   return (
-    <SettingsSection
-      title="Microphone"
-      description="Audio is captured only while dictation is running."
-    >
+    <SettingsSection title="Microphone" description="Audio is captured only during dictation.">
       <details className="px-4 py-1">
         <summary
           className={cx(
@@ -150,18 +147,11 @@ function MicrophoneSection() {
           Remember microphone access
         </summary>
         <div className="space-y-2 pb-3 text-ui-sm leading-5 text-text-muted">
-          <p>
-            Browser controls permission for each site and device. To avoid repeated prompts, choose
-            Allow for this site.
-          </p>
+          <p>Choose Allow for this site to stop repeated prompts.</p>
           <p>iPhone Safari: Page Menu &gt; Website Settings &gt; Microphone &gt; Allow.</p>
           <p>Mac Safari: Settings &gt; Websites &gt; Microphone &gt; Allow.</p>
           <p>
             Chrome: site controls beside address bar &gt; Site settings &gt; Microphone &gt; Allow.
-          </p>
-          <p>
-            Permission is reused between recordings while app stays open. Microphone stays muted
-            between recordings and is released when app hides or disconnects.
           </p>
         </div>
       </details>
@@ -215,7 +205,6 @@ function TerminalSection({ touch }: { touch: boolean }) {
       <SettingsRow
         label={SETTINGS["terminal.cursorInactiveStyle"].label}
         reveal="terminal.cursorInactiveStyle"
-        hint="While another part of the app has focus."
         textLabel
       >
         {(ids) => (
@@ -231,7 +220,6 @@ function TerminalSection({ touch }: { touch: boolean }) {
       <SettingsRow
         label={SETTINGS["terminal.minimumContrastRatio"].label}
         reveal="terminal.minimumContrastRatio"
-        hint="Text colors move until they reach this contrast with their background. 4.5:1 is the usual minimum for text."
         textLabel
       >
         {(ids) => (
@@ -250,27 +238,15 @@ function TerminalSection({ touch }: { touch: boolean }) {
       <SwitchRow
         label={SETTINGS["terminal.boldIsBright"].label}
         reveal="terminal.boldIsBright"
-        hint="Bold text in the first eight colors uses their bright versions."
         checked={boldIsBright}
         onChange={setBoldIsBright}
       />
-      <SwitchRow
-        label="Copy on select"
-        hint="Copy selected terminal text, including copies from tmux and terminal apps."
-        checked={copyOnSelect}
-        onChange={setCopyOnSelect}
-      />
-      <SettingsRow label="Scrollback lines" hint="How far back you can scroll. 100 to 100,000.">
-        {(ids) => <ScrollbackInput ids={ids} />}
-      </SettingsRow>
+      <SwitchRow label="Copy on select" checked={copyOnSelect} onChange={setCopyOnSelect} />
+      <SettingsRow label="Scrollback lines">{(ids) => <ScrollbackInput ids={ids} />}</SettingsRow>
       {!touch && (
         <SwitchRow
           label="GPU rendering"
-          hint={
-            <DeviceHint>
-              Faster with heavy output. Text looks softer. Applies after reload.
-            </DeviceHint>
-          }
+          hint={<DeviceHint>Applies after reload.</DeviceHint>}
           checked={gpuRendering}
           onChange={setGpuRendering}
         />
@@ -293,13 +269,11 @@ function SessionsSection() {
     <SettingsSection title="Sessions">
       <SwitchRow
         label="Keep terminal tabs first"
-        hint="Keep sessions before other tabs. New tabs open after last terminal. Reorder within each group."
         checked={terminalsFirst}
         onChange={setTerminalsFirst}
       />
       <SwitchRow
         label="Show pane indexes"
-        hint="The number tmux gives each pane, in the corner of its box."
         checked={showPaneIndexes}
         onChange={setShowPaneIndexes}
       />
@@ -354,7 +328,6 @@ function KeyboardToolbarSection() {
   return (
     <SettingsSection
       title="Pinned terminal keys"
-      description="Choose keys shown in Controls > Keys > Pinned keys. Esc, Tab, Ctrl, Alt, and arrows stay beside terminal."
       action={
         <Button variant="ghost" size="sm" onClick={() => resetToolbarKeys()}>
           Reset keys
@@ -436,24 +409,9 @@ function FileEditingSection() {
   const setRendered = useSettingsStore((state) => state.setMarkdownPreview);
   return (
     <SettingsSection title="File editing">
-      <SwitchRow
-        label="Autosave"
-        hint="Save after one second without typing. Conflicts and connection loss pause autosave."
-        checked={autoSave}
-        onChange={setAutoSave}
-      />
-      <SwitchRow
-        label="Wrap long lines"
-        hint="Fit long lines to editor width in files and diffs."
-        checked={wrap}
-        onChange={setWrap}
-      />
-      <SwitchRow
-        label="Render Markdown"
-        hint="Show Markdown preview. Turn off to edit source."
-        checked={rendered}
-        onChange={setRendered}
-      />
+      <SwitchRow label="Autosave" checked={autoSave} onChange={setAutoSave} />
+      <SwitchRow label="Wrap long lines" checked={wrap} onChange={setWrap} />
+      <SwitchRow label="Render Markdown" checked={rendered} onChange={setRendered} />
     </SettingsSection>
   );
 }
@@ -501,24 +459,17 @@ function EditorSection() {
   const set = useSettingsStore((state) => state.setEditorSetting);
   const switchRow = (
     field: "minimap" | "smoothScrolling" | "bracketPairColors" | "indentGuides" | "stickyScroll",
-    hint: string,
   ) => (
     <SwitchRow
       label={editorLabel(field)}
       reveal={`editor.${field}`}
-      hint={hint}
       checked={editor[field]}
       onChange={(on) => set(field, on)}
     />
   );
   return (
     <SettingsSection title="Editor">
-      <SettingsRow
-        label={editorLabel("lineNumbers")}
-        reveal="editor.lineNumbers"
-        hint="Relative counts lines from the cursor."
-        textLabel
-      >
+      <SettingsRow label={editorLabel("lineNumbers")} reveal="editor.lineNumbers" textLabel>
         {(ids) => (
           <OptionSelect
             ids={ids}
@@ -532,7 +483,6 @@ function EditorSection() {
       <SettingsRow
         label={editorLabel("renderWhitespace")}
         reveal="editor.renderWhitespace"
-        hint="Which spaces and tabs show as marks. Boundary skips single spaces between words."
         textLabel
       >
         {(ids) => (
@@ -556,12 +506,7 @@ function EditorSection() {
           />
         )}
       </SettingsRow>
-      <SettingsRow
-        label={editorLabel("cursorBlinking")}
-        reveal="editor.cursorBlinking"
-        hint="Solid does not blink."
-        textLabel
-      >
+      <SettingsRow label={editorLabel("cursorBlinking")} reveal="editor.cursorBlinking" textLabel>
         {(ids) => (
           <OptionSelect
             ids={ids}
@@ -572,12 +517,7 @@ function EditorSection() {
           />
         )}
       </SettingsRow>
-      <SettingsRow
-        label={editorLabel("tabSize")}
-        reveal="editor.tabSize"
-        hint="Columns a tab character takes. Files indented with spaces keep the width they use."
-        textLabel
-      >
+      <SettingsRow label={editorLabel("tabSize")} reveal="editor.tabSize" textLabel>
         {(ids) => (
           <Stepper
             aria-labelledby={ids.labelId}
@@ -591,14 +531,11 @@ function EditorSection() {
           />
         )}
       </SettingsRow>
-      {switchRow("minimap", "A small map of the file beside the editor.")}
-      {switchRow(
-        "stickyScroll",
-        "Keep the lines of the current scope at the top while you scroll.",
-      )}
-      {switchRow("bracketPairColors", "Each level of brackets gets its own color.")}
-      {switchRow("indentGuides", "A line at each indent level.")}
-      {switchRow("smoothScrolling", "Animate scrolling in the editor.")}
+      {switchRow("minimap")}
+      {switchRow("stickyScroll")}
+      {switchRow("bracketPairColors")}
+      {switchRow("indentGuides")}
+      {switchRow("smoothScrolling")}
     </SettingsSection>
   );
 }

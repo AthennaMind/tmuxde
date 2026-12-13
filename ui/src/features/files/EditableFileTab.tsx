@@ -140,7 +140,7 @@ export function EditableFileTab({
         </div>
       ) : draft?.paused && modified && autoSave ? (
         <p className="border-b px-3 py-2 text-xs text-text-muted">
-          Autosave paused. Review your edits and save to resume.
+          Autosave paused until you save.
         </p>
       ) : null}
       {draft?.base ? (

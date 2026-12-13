@@ -1030,9 +1030,7 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
         // a second "couldn't open session" toast per switch is just noise.
         getRelayClient()?.status === "connected"
       ) {
-        useAlertStore
-          .getState()
-          .push("error", `Couldn't open session "${sessionName}" — try again or check the relay.`);
+        useAlertStore.getState().push("error", `Couldn't open session "${sessionName}".`);
       }
     }, ATTACH_TIMEOUT_MS);
 
@@ -1122,12 +1120,9 @@ export const TerminalView = forwardRef<TerminalViewHandle, TerminalViewProps>(fu
       {!sessionName && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-text-muted bg-surface-base">
           <Terminal className="h-16 w-16 text-text-muted/20" />
-          <div className="text-center">
-            <p className="font-chrome text-ui-lg font-semibold text-text-strong">
-              No session selected
-            </p>
-            <p className="mt-1 text-ui-md">Create or select a session to get started</p>
-          </div>
+          <p className="font-chrome text-ui-lg font-semibold text-text-strong">
+            No session selected
+          </p>
           {onCreateSession && (
             <Button variant="primary" icon={Plus} onClick={onCreateSession}>
               Create Session

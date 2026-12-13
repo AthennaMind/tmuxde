@@ -192,7 +192,7 @@ export function PaneOptionsSheet() {
           if (!open) setConfirmKill(false);
         }}
         title={`Kill ${title.toLowerCase()}?`}
-        description="Whatever is running in it is killed with it. This cannot be undone."
+        description="All its processes end. This cannot be undone."
         confirmLabel="Kill pane"
         tone="danger"
         onConfirm={() => {

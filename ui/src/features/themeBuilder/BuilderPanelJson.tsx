@@ -21,10 +21,6 @@ export function BuilderPanelJson({ theme, draft, themes, issues, edit }: PanelPr
   return (
     <div className="space-y-3">
       <PanelIssues issues={panelIssues(issues, "json")} />
-      <p className={panelHint}>
-        The theme as it is saved. Edit it here, then apply. Apply is one step, so Undo takes it
-        back.
-      </p>
       <TextArea
         aria-label="Theme JSON"
         rows={16}
@@ -36,7 +32,7 @@ export function BuilderPanelJson({ theme, draft, themes, issues, edit }: PanelPr
         onChange={(event) => setText(event.target.value)}
       />
       {result && <IssueList issues={result.issues} size="md" />}
-      {result?.theme && <p className={panelHint}>The text is a valid theme. Apply to use it.</p>}
+      {result?.theme && <p className={panelHint}>Valid theme.</p>}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"

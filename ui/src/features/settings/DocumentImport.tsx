@@ -113,8 +113,7 @@ export function DocumentImport({
     if (outcome === "conflict") {
       // The server copy is newer. Import again on top of it.
       useUserDocumentsStore.getState().dismissConflict(name);
-      const again = name === "themes" ? "Import again." : "Import again to replace them.";
-      setImportError(`${DOCUMENT_TITLES[name]} changed in another browser just now. ${again}`);
+      setImportError(`${DOCUMENT_TITLES[name]} changed in another browser. Import again.`);
       return;
     }
     const reason = useUserDocumentsStore.getState().documents[name].lastError;

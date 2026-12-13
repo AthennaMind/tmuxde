@@ -156,8 +156,6 @@ describe("Typography panel", () => {
     expect(sliderValue(markup, "Size, inherited")).toBe("Auto");
     expect(sliderValue(markup, "Line height, inherited")).toBe("Auto");
     expect(sliderValue(markup, "Letter spacing, inherited")).toBe("0.000em");
-    expect(markup).toContain("Unset. Each view keeps its own size.");
-    expect(markup).toContain("Auto lets each view pick.");
     // A first move starts where the thumb rests.
     const rests = [...markup.matchAll(/aria-valuetext="Auto"[^>]*value="([^"]+)"/g)];
     expect(rests.map((match) => Number(match[1]))).toEqual([
@@ -174,7 +172,7 @@ describe("Typography panel", () => {
     expect(sliderValue(markup, "Size, inherited")).toBe(`${size}px`);
     expect(sliderValue(markup, "Line height, inherited")).toBe("1.15");
     expect(sliderValue(markup, "Letter spacing, inherited")).toBe("0.000em");
-    expect(markup).toContain("Unset. Each device keeps its own size.");
+    expect(markup).toContain("Each device keeps its own size.");
     // A first move starts from the shown value.
     expect(markup).toMatch(new RegExp(`aria-valuetext="${size}px"[^>]*value="${size}"`));
     expect(markup).toMatch(/aria-valuetext="1.15"[^>]*value="1.15"/);
@@ -183,9 +181,7 @@ describe("Typography panel", () => {
   it("says when File and diff text size scales code text on this device", () => {
     expect(renderSurface("code")).not.toContain("File and diff text size");
     useTerminalStore.setState({ codeZoom: 1.2 });
-    expect(renderSurface("code")).toContain(
-      "Unset. Each view keeps its own size. File and diff text size draws it at 120% on this device.",
-    );
+    expect(renderSurface("code")).toContain("Drawn at 120% by File and diff text size.");
     // Terminal text has its own size setting.
     expect(renderSurface("terminal")).not.toContain("File and diff text size");
   });

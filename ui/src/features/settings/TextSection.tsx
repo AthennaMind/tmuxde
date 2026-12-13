@@ -24,8 +24,6 @@ import {
 import { DEFAULT_FONT_STACKS } from "@/features/theming/compileTheme";
 import { useThemingStore } from "@/features/theming/themingStore";
 import { DEFAULT_CODE_FONT } from "@/features/theming/typography";
-import { useKeybindingsStore } from "@/features/keybindings/keybindingsStore";
-import { shortcutLabel } from "@/features/keybindings/shortcutLabel";
 import { useThemeMode } from "@/theme/useTheme";
 import { followThemeSetting, setCompiledSetting } from "./settingsBridge";
 import { SETTINGS } from "./settingsSchema";
@@ -47,21 +45,17 @@ import { useThemeSettingSources } from "./useThemeSettingSources";
  * Weight rows offer the weights of the font in effect, so they follow a
  * pick at once.
  */
-export function TextSection({ touch }: { touch: boolean }) {
-  const keymap = useKeybindingsStore((s) => s.keymap);
-  const zoomIn = shortcutLabel("terminal.zoomIn", keymap);
-  const zoomOut = shortcutLabel("terminal.zoomOut", keymap);
-  const zoomKeys = !touch && zoomIn && zoomOut ? `${zoomIn} and ${zoomOut}` : null;
+export function TextSection() {
   return (
     <>
-      <TerminalText zoomKeys={zoomKeys} />
-      <CodeText zoomKeys={zoomKeys} />
+      <TerminalText />
+      <CodeText />
       <InterfaceText />
     </>
   );
 }
 
-function TerminalText({ zoomKeys }: { zoomKeys: string | null }) {
+function TerminalText() {
   const fontFamily = useTerminalStore((s) => s.fontFamily);
   const setFontFamily = useTerminalStore((s) => s.setFontFamily);
   const fontSize = useTerminalStore((s) => s.fontSize);
@@ -78,12 +72,7 @@ function TerminalText({ zoomKeys }: { zoomKeys: string | null }) {
 
   return (
     <SettingsSection title="Terminal text">
-      <ThemeSettingRow
-        settingKey="terminal.fontFamily"
-        hint="A bundled font, one uploaded on this device, or names installed here."
-        textLabel
-        stacked
-      >
+      <ThemeSettingRow settingKey="terminal.fontFamily" textLabel stacked>
         {(ids) => (
           <FontFamilyField
             ids={ids}
@@ -94,11 +83,7 @@ function TerminalText({ zoomKeys }: { zoomKeys: string | null }) {
           />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow
-        settingKey="terminal.fontSize"
-        hint={zoomKeys && `${zoomKeys} also work in the terminal.`}
-        textLabel
-      >
+      <ThemeSettingRow settingKey="terminal.fontSize" textLabel>
         {(ids) => (
           <Stepper
             aria-labelledby={ids.labelId}
@@ -113,25 +98,17 @@ function TerminalText({ zoomKeys }: { zoomKeys: string | null }) {
           />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow
-        settingKey="terminal.fontWeight"
-        hint="Keep it lighter than the bold weight, or bold output looks like the rest."
-        textLabel
-      >
+      <ThemeSettingRow settingKey="terminal.fontWeight" textLabel>
         {(ids) => (
           <WeightSelect ids={ids} family={fontFamily} value={weight} onChange={setWeight} />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow settingKey="terminal.boldWeight" hint="Bold terminal output." textLabel>
+      <ThemeSettingRow settingKey="terminal.boldWeight" textLabel>
         {(ids) => (
           <WeightSelect ids={ids} family={fontFamily} value={boldWeight} onChange={setBoldWeight} />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow
-        settingKey="terminal.lineHeight"
-        hint="A multiple of the font size."
-        textLabel
-      >
+      <ThemeSettingRow settingKey="terminal.lineHeight" textLabel>
         {(ids) => (
           <LineHeightStepper
             ids={ids}
@@ -141,11 +118,7 @@ function TerminalText({ zoomKeys }: { zoomKeys: string | null }) {
           />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow
-        settingKey="terminal.letterSpacing"
-        hint="The terminal rounds it to whole pixels."
-        textLabel
-      >
+      <ThemeSettingRow settingKey="terminal.letterSpacing" textLabel>
         {(ids) => (
           <LetterSpacingStepper
             ids={ids}
@@ -165,7 +138,7 @@ function useCompiledCodeFont() {
   return useThemingStore((s) => s.compiled[resolvedTheme].fonts.code);
 }
 
-function CodeText({ zoomKeys }: { zoomKeys: string | null }) {
+function CodeText() {
   const code = useCompiledCodeFont();
   const codeFamily = code.family ?? DEFAULT_CODE_FONT;
   const weight = useTerminalStore((s) => s.codeWeight);
@@ -175,10 +148,10 @@ function CodeText({ zoomKeys }: { zoomKeys: string | null }) {
   const custom = useThemeSettingSources()["editor.fontFamily"] === "custom";
 
   return (
-    <SettingsSection title="Code text" description="Files, diffs and the editor.">
+    <SettingsSection title="Code text">
       <ThemeSettingRow
         settingKey="editor.fontFamily"
-        hint="Names in the sidebar follow it, unless the theme or the interface font gives them their own."
+        hint="Sidebar names use it too, unless the theme or Interface font sets them."
         textLabel
         stacked
       >
@@ -195,7 +168,7 @@ function CodeText({ zoomKeys }: { zoomKeys: string | null }) {
       <SettingsRow
         label="File and diff text size"
         reveal="editor.zoom"
-        hint={<DeviceHint>{zoomKeys && `${zoomKeys} also work in a file or diff.`}</DeviceHint>}
+        hint={<DeviceHint />}
         textLabel
       >
         {(ids) => (
@@ -217,11 +190,7 @@ function CodeText({ zoomKeys }: { zoomKeys: string | null }) {
           <WeightSelect ids={ids} family={codeFamily} value={weight} onChange={setWeight} />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow
-        settingKey="editor.lineHeight"
-        hint="A multiple of the text size. Auto lets each view pick."
-        textLabel
-      >
+      <ThemeSettingRow settingKey="editor.lineHeight" textLabel>
         {(ids) => (
           <LineHeightStepper
             ids={ids}
@@ -243,10 +212,7 @@ function CodeText({ zoomKeys }: { zoomKeys: string | null }) {
           />
         )}
       </ThemeSettingRow>
-      <ThemeSettingRow
-        settingKey="editor.ligatures"
-        hint="Join characters such as -> and != in fonts that draw ligatures."
-      >
+      <ThemeSettingRow settingKey="editor.ligatures">
         {(ids) => (
           <Switch
             id={ids.controlId}
@@ -272,12 +238,7 @@ function InterfaceText() {
 
   return (
     <SettingsSection title="Interface text">
-      <ThemeSettingRow
-        settingKey="appearance.fontFamily"
-        hint="Names, labels, buttons and help text. The theme may use one font for names and another for help text."
-        textLabel
-        stacked
-      >
+      <ThemeSettingRow settingKey="appearance.fontFamily" textLabel stacked>
         {(ids) => (
           <FontFamilyField
             ids={ids}

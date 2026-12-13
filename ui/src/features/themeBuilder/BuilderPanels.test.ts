@@ -167,7 +167,7 @@ describe("panels", () => {
   });
 
   it("says type and layout change both themes of a linked pair", () => {
-    const note = "Changes here apply to both the dark and the light theme.";
+    const note = "Applies to both dark and light.";
     expect(renderPanel(BuilderPanelTypography)).not.toContain(note);
     useThemeBuilderStore.setState({ linked: true });
     try {

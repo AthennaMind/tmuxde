@@ -56,7 +56,7 @@ export function MachineTrustScreen({ target, onRetry, retrying = false }: Machin
       body = <NotShared target={target} titleId={titleId} onRetry={onRetry} />;
       break;
     default:
-      body = <PairServer target={target} titleId={titleId} />;
+      body = <PairServer titleId={titleId} />;
   }
 
   return (
@@ -112,23 +112,15 @@ function useServerRetry(onRetry: () => void): { retry: () => void; busy: boolean
  * This browser is not paired with the server, or the server no longer
  * knows it. One pairing opens every machine, so each machine says the same.
  */
-function PairServer({ target, titleId }: { target: TrustTarget; titleId: string }) {
+function PairServer({ titleId }: { titleId: string }) {
   const serverTrust = useMachineTrust(SERVER_MACHINE);
-  const server = target.machineId === SERVER_MACHINE;
   return (
     <>
       <Lock aria-hidden className="size-7 text-text-muted" />
       <Title id={titleId}>Pair this browser with the server</Title>
-      <Text>
-        {serverTrust === "unknown-device"
-          ? "The server no longer knows this browser. It was removed, or the server lost its device list. Pair again with a new code."
-          : "Sessions, files and changes open only in paired browsers. Pair once with the server, and every machine it lists opens here."}
-      </Text>
-      {!server && <Text>{target.name} opens once this browser is paired with the server.</Text>}
-      <Text>
-        The code comes from <Command>tmuxde pair</Command> on the server&apos;s host, or from Add
-        device on a browser you paired already.
-      </Text>
+      {serverTrust === "unknown-device" && (
+        <Text>The server no longer knows this browser. Pair again with a new code.</Text>
+      )}
       <Button variant="primary" icon={KeyRound} onClick={openPairDialog}>
         Pair with the server
       </Button>
@@ -156,13 +148,10 @@ function NotShared({
     <>
       <Lock aria-hidden className="size-7 text-text-muted" />
       <Title id={titleId}>{target.name} does not know this browser yet</Title>
-      <Text>
-        This browser is paired with the server, but the server has not shared it with {target.name}{" "}
-        yet. This takes a moment after pairing, or after the machine reconnects to the server.
-      </Text>
+      <Text>The server has not shared this browser with {target.name} yet.</Text>
       {waiting && (
         <p role="status" className="font-sans text-ui-md text-pretty text-text-muted">
-          Trying again on its own for a few seconds.
+          Retrying for a few seconds.
         </p>
       )}
       <Button icon={RefreshCw} loading={busy || waiting} onClick={retry}>
@@ -204,14 +193,7 @@ function DeviceKeyDamaged({
     <>
       <ShieldAlert aria-hidden className="size-7 text-signal-failed" />
       <Title id={titleId}>This browser's device key is damaged</Title>
-      <Text>
-        The key this browser uses to prove itself to your machines no longer reads back from browser
-        storage. Browser data may have been changed or partly cleared. No session data was sent.
-      </Text>
-      <Text>
-        Resetting makes a new device key. The server does not know it yet, so you pair this browser
-        with the server again, with a code from <Command>tmuxde pair</Command>.
-      </Text>
+      <Text>Browser storage may have been changed or cleared. No session data was sent.</Text>
       <div className="flex flex-wrap gap-2">
         <Button variant="danger" icon={KeyRound} onClick={() => setConfirming(true)}>
           Reset this device key
@@ -226,7 +208,7 @@ function DeviceKeyDamaged({
           if (!open && !resetting) setConfirming(false);
         }}
         title="Reset this device key?"
-        description="This browser gets a new device key. It must pair with the server again before any session opens here."
+        description="This browser gets a new device key and must pair with the server again."
         confirmLabel={resetting ? "Resetting…" : "Reset device key"}
         tone="danger"
         busy={resetting}
@@ -307,12 +289,11 @@ function AgentKeyChanged({
   const vouched = useServerTrustStore((s) => s.vouched[target.machineId] === true);
   const { retry, busy } = useServerRetry(onRetry);
   // Only a sync after the report may say the key did not change.
-  let check =
-    "This browser has not confirmed the key with the server yet. Try again to ask the server.";
+  let check = "Check the network and any proxy, then try again.";
   if (vouched) {
-    check = `The server still lists the same key for ${target.name}, so its key did not change. Something between this browser and the machine interfered, such as a proxy or the network.`;
+    check = "The server still lists the same key, so the network or a proxy interfered.";
   } else if (busy) {
-    check = `Asking the server which key it holds for ${target.name}.`;
+    check = "Checking the key with the server…";
   }
   return (
     <>
@@ -323,17 +304,6 @@ function AgentKeyChanged({
       </Text>
       <Text>{check}</Text>
       <PinnedFingerprint pin={pin} label="Key the server shared" />
-      <div className="w-full space-y-2">
-        <h3 className="text-ui-md font-semibold text-text-strong">What to do</h3>
-        <ol className="list-decimal space-y-2 ps-5 font-sans text-ui-md text-pretty text-text">
-          <li>Check the network and any proxy between this browser and the server.</li>
-          <li>Try again. This asks the server for the key once more and reconnects.</li>
-          <li>
-            Machine keys come from the server, so there is no key to forget here. A machine with a
-            new key reaches this browser through the server.
-          </li>
-        </ol>
-      </div>
       <Button icon={RefreshCw} loading={busy} onClick={retry}>
         Try again
       </Button>
@@ -376,25 +346,24 @@ function ServerKeyChanged({
       <ShieldAlert aria-hidden className="size-7 text-signal-failed" />
       <Title id={titleId}>Key changed for the server</Title>
       <Text>
-        The server did not prove the key this browser pinned. Either its key changed, or something
-        between this browser and the server interfered. No session data was sent.
+        The server did not prove the key this browser pinned. Its key changed, or something on the
+        network interfered. No session data was sent.
       </Text>
       <PinnedFingerprint pin={pin} label="Pinned fingerprint" />
       <div className="w-full space-y-2">
         <h3 className="text-ui-md font-semibold text-text-strong">What to do</h3>
         <ol className="list-decimal space-y-2 ps-5 font-sans text-ui-md text-pretty text-text">
           <li>
-            Check the host. On the server&apos;s host, run <Command>tmuxde pair</Command> and
-            compare its Fingerprint line with the pinned one above.
+            On the server&apos;s host, run <Command>tmuxde pair</Command> and compare its
+            Fingerprint line with the one above.
           </li>
           <li>
-            Same fingerprint: the key did not change, so something interfered with the connection.
-            Do not pair again. Check the network and any proxy, then try again.
+            Same fingerprint: something interfered. Do not pair again. Check the network and any
+            proxy, then try again.
           </li>
           <li>
-            Different fingerprint: the server has a new key, for example after a reinstall or a new
-            config folder. Only if you expected that, forget the pinned key and pair again with the
-            code from step 1.
+            Different fingerprint: the server has a new key. Only if you expected that, forget the
+            pinned key and pair again.
           </li>
         </ol>
       </div>
@@ -412,7 +381,7 @@ function ServerKeyChanged({
           if (!open && !forgetting) setConfirming(false);
         }}
         title="Forget the pinned key for the server?"
-        description="Do this only if the host shows a new fingerprint and you know why. The next pairing code decides which key this browser trusts."
+        description="Do this only if the host shows a new fingerprint you expected. The next pairing code decides which key this browser trusts."
         confirmLabel={forgetting ? "Forgetting…" : "Forget and pair again"}
         tone="danger"
         busy={forgetting}

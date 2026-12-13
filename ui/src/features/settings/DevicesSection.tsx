@@ -24,7 +24,7 @@ export function DevicesSection() {
   return (
     <SettingsSection
       title="Devices"
-      description="Browsers paired with the server. Each one opens every machine the server lists. Revoke one you no longer use."
+      description="Each paired browser can open every machine."
       action={
         <Button size="sm" icon={UserPlus} disabled={needsPairing} onClick={() => setAdding(true)}>
           Add device
@@ -34,7 +34,7 @@ export function DevicesSection() {
       <MemoryKeystoreNote className="m-3" />
       {needsPairing ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-          <p className={settingsHint}>This browser is not paired with the server yet.</p>
+          <p className={settingsHint}>This browser is not paired.</p>
           <Button size="sm" variant="primary" icon={KeyRound} onClick={openPairDialog}>
             Pair with the server
           </Button>
@@ -121,8 +121,8 @@ function ServerDevices() {
     setDevices(list);
     toast.success(
       device.current
-        ? "The server no longer knows this browser. Pair again to open your machines here."
-        : `${device.name} can no longer open your machines.`,
+        ? "This browser is revoked. Pair again to open machines here."
+        : `${device.name} is revoked`,
     );
   };
 
@@ -132,7 +132,7 @@ function ServerDevices() {
       {devices && (
         <ul className="divide-y divide-line-subtle rounded-control border border-line">
           {devices.length === 0 && (
-            <li className={`px-3 py-2 ${settingsHint}`}>The server has no paired device.</li>
+            <li className={`px-3 py-2 ${settingsHint}`}>No paired devices.</li>
           )}
           {devices.map((device) => (
             <li key={device.id} className="space-y-2 px-3 py-2">
@@ -220,7 +220,7 @@ function ServerDevices() {
         }
         description={
           revoking?.current
-            ? "This browser can no longer open any machine until it pairs with the server again. Its open sessions close now."
+            ? "This browser can no longer open any machine until it pairs again. Its open sessions close now."
             : `${revoking?.name ?? "The device"} can no longer open any machine. Its open sessions close now.`
         }
         confirmLabel={busy ? "Revoking…" : "Revoke"}

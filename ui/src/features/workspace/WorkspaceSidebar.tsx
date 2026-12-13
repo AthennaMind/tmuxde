@@ -433,7 +433,7 @@ function ResizeHandle() {
       aria-valuemax={SIDEBAR_MAX_WIDTH}
       aria-valuenow={width}
       tabIndex={0}
-      title="Drag to resize. Double click to reset."
+      title="Double click to reset"
       onPointerDown={onPointerDown}
       onDoubleClick={() => setWidth(SIDEBAR_DEFAULT_WIDTH)}
       onKeyDown={(event) => {

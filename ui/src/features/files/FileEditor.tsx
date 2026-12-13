@@ -422,7 +422,7 @@ function OpenFileEditor({ path }: { path: string }) {
         open={showDiscardDialog}
         onOpenChange={setShowDiscardDialog}
         title="Unsaved changes"
-        description={`You have unsaved changes to ${fileName}. Are you sure you want to close?`}
+        description={`Changes to ${fileName} will be lost.`}
         confirmLabel="Discard"
         tone="danger"
         onConfirm={() => {

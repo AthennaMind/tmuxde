@@ -113,10 +113,10 @@ export function RepositoryBrowser({
             {filesDisabled(capabilities)
               ? "File access is disabled for this connection."
               : status !== "connected"
-                ? "Connect to browse files and current changes."
+                ? "Connect to browse files."
                 : !supported
-                  ? "Update tmuxde on this machine to browse files and changes."
-                  : "Select a terminal pane to browse its working directory."}
+                  ? "Update tmuxde on this machine to browse files."
+                  : "Select a terminal pane to browse its folder."}
           </Notice>
         </>
       )}
@@ -405,7 +405,7 @@ function BrowserContents({
         ) : empty(contextQuery) ? (
           <Notice>Finding pane directory...</Notice>
         ) : !context ? (
-          <Notice>Pane directory unavailable. Refresh to try again.</Notice>
+          <Notice>Pane directory unavailable.</Notice>
         ) : (
           <>
             {preview ? (
@@ -595,7 +595,7 @@ function BrowserContents({
                     <Notice>This folder is empty.</Notice>
                   )}
                   {listing.result?.kind === "list" && listing.result.truncated && (
-                    <Notice>Folder listing shortened. Some entries are not shown.</Notice>
+                    <Notice>Some entries not shown.</Notice>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 text-ui-xs text-text-muted">

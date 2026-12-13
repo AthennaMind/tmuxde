@@ -50,7 +50,7 @@ export function RootError() {
           opacity: 0.75,
         }}
       >
-        Nothing on your machines was affected. This is the browser app, and reloading it is safe.
+        Nothing on your machines was affected. Reloading is safe.
       </p>
       <button
         type="button"

@@ -20,8 +20,8 @@ export function NoMachineScreen() {
         title="No machine online"
         body={
           listed
-            ? "This server runs no local tmux. Sessions open here once one of its agents connects."
-            : "This server runs no local tmux. Sessions open here once an agent connects. Add one with tmuxde machine add on the server's host."
+            ? "Waiting for an agent to connect."
+            : "Add an agent with tmuxde machine add on the server host."
         }
       />
     </section>

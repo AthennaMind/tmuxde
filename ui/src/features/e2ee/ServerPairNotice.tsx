@@ -14,12 +14,7 @@ export function ServerPairNotice() {
   return (
     <div className="flex flex-col items-start gap-3 border-b border-line/60 px-3 py-4">
       <Lock aria-hidden className="h-5 w-5 text-text-muted" />
-      <div>
-        <p className="text-sm font-medium">Pair this browser with the server</p>
-        <p className="mt-1 text-sm text-pretty text-text-muted">
-          One code from tmuxde pair on the server&apos;s host opens every machine.
-        </p>
-      </div>
+      <p className="text-sm font-medium">Pair this browser with the server</p>
       <Button size="sm" variant="primary" icon={KeyRound} onClick={openPairDialog}>
         Pair with the server
       </Button>

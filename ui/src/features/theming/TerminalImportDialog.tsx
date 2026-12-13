@@ -35,7 +35,8 @@ export interface TerminalImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  /** A line under the title. */
+  description?: string;
   /** Label of the button that takes the colors. */
   confirmLabel: string;
   /** Offers "Also tint the app" and passes the choice on. */
@@ -123,7 +124,7 @@ function TerminalImportForm({
     <>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
+        {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -140,11 +141,7 @@ function TerminalImportForm({
             onChange={(event) => void choose(event)}
           />
         </div>
-        <Field
-          id={pasteId}
-          label="Or paste the text"
-          hint="A Windows Terminal scheme or settings file, an .itermcolors file or a base16 YAML file."
-        >
+        <Field id={pasteId} label="Or paste the text">
           {(ids) => (
             <TextArea
               id={ids.controlId}
@@ -174,11 +171,7 @@ function TerminalImportForm({
         {palette && result?.ok && (
           <div className="space-y-3">
             {palettes.length > 1 && (
-              <Field
-                id={schemeId}
-                label="Color scheme"
-                hint={`${palettes.length} schemes in this file. Pick one.`}
-              >
+              <Field id={schemeId} label="Color scheme">
                 {(ids) => (
                   <select
                     id={ids.controlId}
@@ -200,8 +193,7 @@ function TerminalImportForm({
             <p className={settingsHint}>{paletteSummary(palette)}</p>
             {targetScheme && palette.scheme !== targetScheme && (
               <Callout tone="info">
-                These colors look {palette.scheme}. This theme is {targetScheme}, so check the
-                preview before you save.
+                These colors look {palette.scheme}, but this theme is {targetScheme}.
               </Callout>
             )}
             <IssueList aria-label="Left out" issues={[...result.issues, ...palette.warnings]} />
@@ -217,7 +209,7 @@ function TerminalImportForm({
                 <span className="block min-w-0 space-y-0.5">
                   <span className={settingsName}>Also tint the app</span>
                   <span className={cx("block", settingsHint)}>
-                    The app takes its background, text and accent from these colors.
+                    Uses their background, text and accent.
                   </span>
                 </span>
               </label>

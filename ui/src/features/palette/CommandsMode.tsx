@@ -52,7 +52,6 @@ export function CommandsMode() {
       ? {
           id: "shell:run",
           label: `Run ${command}`,
-          detail: "Send to the active terminal",
           icon: <Terminal />,
           shortcut: [runKeys],
           run: () => {
@@ -66,7 +65,7 @@ export function CommandsMode() {
       <CommandList aria-label="Commands">
         {total === 0 && !run && (
           <PaletteEmpty>
-            {command ? `No commands match “${command}”.` : "Nothing to do here yet."}
+            {command ? `No commands match “${command}”.` : "No commands."}
           </PaletteEmpty>
         )}
         {visible.map(({ group, items }) => (

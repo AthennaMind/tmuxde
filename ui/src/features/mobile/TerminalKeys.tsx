@@ -53,11 +53,6 @@ export function TerminalKeys() {
           ]}
         />
       </div>
-      <p className="text-ui-sm leading-5 text-text-muted">
-        {group === "core"
-          ? "Basic keys always stay beside terminal."
-          : "Tap to send. Pin keys for quick access."}
-      </p>
       {visible.length ? (
         <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {visible.map((key) => (
@@ -99,7 +94,7 @@ export function TerminalKeys() {
         </ul>
       ) : (
         <p role="status" className="py-4 text-ui-md text-text-muted">
-          No pinned keys. Choose another group and pin keys you use often.
+          No pinned keys.
         </p>
       )}
     </div>

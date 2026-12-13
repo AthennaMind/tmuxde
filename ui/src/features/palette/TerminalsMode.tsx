@@ -45,7 +45,7 @@ export function TerminalsMode({ caseSensitive }: { caseSensitive: boolean }) {
     else
       setNavigationError({
         requestId: state.requestId,
-        message: "Could not open the pane. Check the machine connection and try again.",
+        message: "Could not open the pane.",
       });
   };
 
@@ -61,9 +61,9 @@ export function TerminalsMode({ caseSensitive }: { caseSensitive: boolean }) {
   const empty = !loaded
     ? "Loading machines…"
     : !machineCount
-      ? "No machines are registered."
+      ? "No machines registered."
       : !state.requestId
-        ? "Search tmux history on every machine. Press Enter to search."
+        ? "Press Enter to search every machine."
         : !busy && count === 0
           ? `No matches for “${state.query}”.`
           : "";

@@ -147,7 +147,7 @@ export function FontPicker({
       <span className="block text-ui-sm text-text-muted">
         {isFontAvailable(name)
           ? "Installed here. Other devices need it too."
-          : "Not found on this device. The next font in the list shows."}
+          : "Not found on this device."}
       </span>
     </CommandItem>
   ) : null;
@@ -261,9 +261,7 @@ export function FontPicker({
                 <CommandGroup heading={TYPED_GROUP_LABEL}>{typedRow}</CommandGroup>
               )}
               {!byName && groups.length === 0 && (
-                <p className={`${HINT} px-2 py-3`}>
-                  No font matches. Type a plain name to use an installed font.
-                </p>
+                <p className={`${HINT} px-2 py-3`}>No font matches.</p>
               )}
             </CommandList>
           </CommandRoot>
@@ -278,7 +276,7 @@ export function FontPicker({
         spellCheck={false}
         maxLength={256}
         placeholder={shown}
-        hint={status ?? "Names in order, separated by commas. The first one this device has shows."}
+        hint={status ?? undefined}
         error={error}
         value={text}
         onChange={(event) => {

@@ -106,10 +106,7 @@ export function BuilderPanelPalette(props: PanelProps) {
       <PanelIssues issues={panelIssues(props.issues, "palette")} />
       {keys.length === 0 ? (
         <div className="space-y-2">
-          <p className={panelHint}>
-            This theme has no palette yet. Take one from its colors, then Auto map in Roles points
-            every token at it.
-          </p>
+          <p className={panelHint}>No palette yet.</p>
           <Button
             size="sm"
             icon={SwatchBook}
@@ -288,12 +285,8 @@ function PaletteColorEditor({
             <span className="font-mono">${name}</span>
           </PanelHeading>
           <p className={panelHint}>
-            {owned ? "" : "Inherited. A change sets it in this theme. "}
-            {uses === 0
-              ? "Nothing in this theme uses it yet."
-              : uses === 1
-                ? "One value of this theme uses it."
-                : `${uses} values of this theme use it.`}
+            {owned ? "" : "Inherited. "}
+            {uses === 0 ? "Unused." : uses === 1 ? "Used by 1 value." : `Used by ${uses} values.`}
           </p>
           {owned && renameUses.length > 0 && (
             <p className={panelHint}>{followersText(renameUses)}</p>
@@ -362,7 +355,6 @@ function PaletteColorEditor({
             spellCheck={false}
             maxLength={32}
             value={newName ?? name}
-            hint="Values that use it follow the new name."
             error={typedProblem ?? undefined}
             onChange={(event) => setNewName(event.target.value)}
             onKeyDown={(event) => {
@@ -394,7 +386,7 @@ function PaletteColorEditor({
       {owned && removing && (
         <div className="space-y-2">
           <p className={panelHint}>
-            {deleteUsersText(uses, deleteUses, name)} Choose what they show after the delete.
+            {deleteUsersText(uses, deleteUses, name)} Pick what they show instead.
           </p>
           <Select
             aria-label={`After deleting $${name}`}
@@ -458,11 +450,6 @@ function HarmonyTool({
   return (
     <div className="space-y-2 border-t border-line-subtle pt-3">
       <PanelHeading>Harmony</PanelHeading>
-      <p className={panelHint}>
-        Colors from the accent&apos;s hue. The first becomes the accent, the rest take the nearest
-        hue slots within 35 degrees. Each one reads on the background. Monochrome sets the accent
-        only.
-      </p>
       {colors.length === 0 ? (
         <p className={panelHint}>Needs bg and accent in the palette.</p>
       ) : (
@@ -516,10 +503,6 @@ function NeutralTool({
   return (
     <div className="space-y-2 border-t border-line-subtle pt-3">
       <PanelHeading>Neutral ramp</PanelHeading>
-      <p className={panelHint}>
-        Rebuilds surfaces, lines and muted text from bg and text. Muted and faint text move until
-        they read on every surface.
-      </p>
       <Button size="sm" disabled={!background || !text} onClick={apply}>
         Rebuild neutrals
       </Button>

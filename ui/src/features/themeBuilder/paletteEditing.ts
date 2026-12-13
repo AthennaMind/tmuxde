@@ -283,7 +283,7 @@ export function childNames(children: readonly ChildPaletteUse[]): string {
 /** The note that names themes based on this one that a rename or a delete changes too. */
 export function followersText(children: readonly ChildPaletteUse[]): string {
   const one = children.length === 1;
-  return `${childNames(children)} ${one ? "is" : "are"} based on this theme and ${one ? "uses" : "use"} it too. A rename or a delete changes ${one ? "that theme" : "those themes"} too when you save.`;
+  return `${childNames(children)} ${one ? "uses" : "use"} it too. A rename or delete changes ${one ? "that theme" : "them"} on save.`;
 }
 
 /** Why a rename to `to` would change a color of a theme based on this one, or null. */

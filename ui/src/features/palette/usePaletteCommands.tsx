@@ -601,7 +601,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       {
         id: "term:interrupt",
         label: "Interrupt",
-        detail: "Ctrl+C to the running process",
         icon: <CircleX />,
         shortcut: ["^C"],
         destructive: true,
@@ -610,7 +609,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       {
         id: "term:eof",
         label: "End input",
-        detail: "Ctrl+D",
         icon: <CircleStop />,
         shortcut: ["^D"],
         run: terminal([{ type: "command:eof" }]),
@@ -618,7 +616,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       {
         id: "term:clear",
         label: "Clear screen",
-        detail: "Ctrl+L",
         icon: <Eraser />,
         shortcut: ["^L"],
         run: terminal([{ type: "command:clear" }]),
@@ -626,7 +623,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       {
         id: "term:suspend",
         label: "Suspend process",
-        detail: "Ctrl+Z",
         icon: <Pause />,
         shortcut: ["^Z"],
         run: terminal([{ type: "command:suspend" }]),
@@ -634,7 +630,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       {
         id: "term:prefix",
         label: "Send tmux prefix",
-        detail: "Then press a tmux key",
         keywords: ["ctrl+b"],
         icon: <Radio />,
         run: terminal([{ type: "tmux:prefix" }]),
@@ -677,7 +672,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       items.push({
         id: "term:draft",
         label: "Draft command",
-        detail: "Multi line editor",
         keywords: ["compose", "write"],
         icon: <PenLine />,
         run: () => {
@@ -792,7 +786,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
           promptInPalette({
             label: "Rename window",
             placeholder: "Window name",
-            hint: `New name for window ${windowName || activeWindowId}. Press Enter to apply.`,
+            hint: `New name for window ${windowName || activeWindowId}.`,
             initial: windowName,
             submit: (name) => send({ type: "window:rename", id: activeWindowId, name }),
           }),
@@ -824,8 +818,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         run: () =>
           confirmAfterPalette({
             title: "Kill this pane?",
-            description:
-              "The pane and every process running in it are terminated. This cannot be undone.",
+            description: "All its processes end. This cannot be undone.",
             label: "Kill pane",
             run: () => send({ type: "pane:kill", id: activePaneId }),
           }),
@@ -842,8 +835,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         run: () =>
           confirmAfterPalette({
             title: windowName ? `Kill window “${windowName}”?` : "Kill this window?",
-            description:
-              "The window, all of its panes and every process in them are terminated. This cannot be undone.",
+            description: "All its panes and processes end. This cannot be undone.",
             label: "Kill window",
             run: () => send({ type: "window:kill", id: activeWindowId }),
           }),
@@ -859,7 +851,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
         promptInPalette({
           label: "Rename session",
           placeholder: "Session name",
-          hint: `New name for session ${session}. Press Enter to apply.`,
+          hint: `New name for session ${session}.`,
           initial: session,
           submit: (newName) => {
             if (newName !== session) send({ type: "session:rename", oldName: session, newName });
@@ -876,8 +868,7 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
       run: () =>
         confirmAfterPalette({
           title: `Kill session “${session}”?`,
-          description:
-            "Every window, pane and process in the session is terminated. This cannot be undone.",
+          description: "All its windows, panes and processes end. This cannot be undone.",
           label: "Kill session",
           run: () => send({ type: "session:kill", name: session }),
         }),
@@ -975,7 +966,6 @@ export function usePaletteCommands(query: string): PaletteGroup[] {
     {
       id: "theme:select",
       label: "Color theme…",
-      detail: "Preview themes as you move",
       keywords: ["appearance", "colors", "scheme", "select color theme"],
       icon: <Palette />,
       shortcut: hint("theme.selectColorTheme"),

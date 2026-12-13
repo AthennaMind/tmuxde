@@ -330,7 +330,7 @@ describe("child themes", () => {
     expect(childNames([use("Kid"), use("Teen"), use("Baby")])).toBe("Kid, Teen and Baby");
     expect(childNames([use("A"), use("B"), use("C"), use("D")])).toBe("A, B and 2 more");
     expect(followersText([use("Kid")])).toBe(
-      "Kid is based on this theme and uses it too. A rename or a delete changes that theme too when you save.",
+      "Kid uses it too. A rename or delete changes that theme on save.",
     );
     expect(renameClashText([], "sea")).toBeNull();
     expect(renameClashText([use("Kid")], "sea")).toBe("Kid already has a $sea. Pick another name.");

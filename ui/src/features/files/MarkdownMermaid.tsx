@@ -49,9 +49,7 @@ export function MarkdownMermaid({ source }: { source: string }) {
         </div>
       ) : (
         <p role="status" className="px-3 pt-3 text-sm text-text-muted">
-          {current?.failed
-            ? "Could not render Mermaid diagram. Check source below."
-            : "Rendering diagram…"}
+          {current?.failed ? "Could not render Mermaid diagram." : "Rendering diagram…"}
         </p>
       )}
       {current?.url ? (

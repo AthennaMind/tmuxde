@@ -35,7 +35,7 @@ const PRESETS: readonly { value: number; label: string }[] = [
   { value: RADIUS_PRESETS.round, label: "Round" },
 ];
 
-const CUSTOM_WINS = "Your own Appearance setting wins on this device.";
+const CUSTOM_WINS = "Your Appearance setting wins here.";
 
 const FOCUS_WIDTHS = Array.from(
   { length: THEME_FOCUS_WIDTH_MAX - THEME_FOCUS_WIDTH_MIN + 1 },
@@ -63,7 +63,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
   const sources = useThemeSettingSources();
   // The user's own Appearance setting wins over the theme on this device.
   const customDensity = sources["appearance.density"] === "custom" ? `${CUSTOM_WINS} ` : "";
-  const customScale = sources["appearance.uiScale"] === "custom" ? ` ${CUSTOM_WINS}` : "";
+  const customScale = sources["appearance.uiScale"] === "custom" ? CUSTOM_WINS : undefined;
   const set = <K extends keyof LayoutValues>(
     key: K,
     value: LayoutValues[K] | undefined,
@@ -78,7 +78,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
       <Row
         labelId={densityId}
         label="Density"
-        hint={`${own.density === undefined ? `${from} ` : ""}${customDensity}Compact applies only with a mouse or trackpad. Touch targets stay 44px.`}
+        hint={`${own.density === undefined ? `${from} ` : ""}${customDensity}Compact applies with a mouse only.`}
         onReset={own.density === undefined ? undefined : () => set("density", undefined)}
       >
         <SegmentedControl
@@ -96,7 +96,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
           max={THEME_UI_SCALE_MAX}
           step={0.05}
           format={(value) => `${Math.round(value * 100)}%`}
-          hint={`Size of interface text. Fields on a phone keep 16px text.${customScale}`}
+          hint={customScale}
           onValueChange={(value) =>
             set("uiScale", stepped(value, THEME_UI_SCALE_MIN, THEME_UI_SCALE_MAX, 0.05), true)
           }
@@ -115,7 +115,6 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
             max={THEME_RADIUS_MAX}
             step={0.05}
             format={(value) => `${Math.round(value * 100)}%`}
-            hint="Radius of rows, buttons, fields and panels. 0% is square."
             onValueChange={(value) =>
               set("radius", stepped(value, THEME_RADIUS_MIN, THEME_RADIUS_MAX, 0.05), true)
             }
@@ -142,7 +141,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
       <Row
         labelId={borderId}
         label="Border width"
-        hint={`${own.borderWidth === undefined ? `${from} ` : ""}Width of every line and border.`}
+        hint={own.borderWidth === undefined ? from : undefined}
         onReset={own.borderWidth === undefined ? undefined : () => set("borderWidth", undefined)}
       >
         <SegmentedControl
@@ -155,7 +154,7 @@ export function BuilderPanelLayout({ theme, parent, issues, edit }: PanelProps) 
       <Row
         labelId={focusId}
         label="Focus width"
-        hint={`${own.focusWidth === undefined ? `${from} ` : ""}Width of the keyboard focus outline.`}
+        hint={own.focusWidth === undefined ? from : undefined}
         onReset={own.focusWidth === undefined ? undefined : () => set("focusWidth", undefined)}
       >
         <SegmentedControl
@@ -178,7 +177,7 @@ function Row({
 }: {
   labelId: string;
   label: string;
-  hint: string;
+  hint?: string;
   onReset?: () => void;
   children: React.ReactNode;
 }) {
@@ -191,7 +190,7 @@ function Row({
         {children}
         {onReset && <ResetValue label={`Reset ${label.toLowerCase()}`} onClick={onReset} />}
       </div>
-      <p className={panelHint}>{hint}</p>
+      {hint && <p className={panelHint}>{hint}</p>}
     </div>
   );
 }

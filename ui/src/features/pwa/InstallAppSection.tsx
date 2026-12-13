@@ -93,17 +93,13 @@ export function InstallAppSection() {
   return (
     <SettingsSection title="Install">
       {availability === "installed" && (
-        <SettingsRow label="Installed" hint="TmuxDE is running as an installed app." textLabel>
+        <SettingsRow label="Installed" textLabel>
           {() => <Check className="h-4 w-4 text-brand" aria-hidden />}
         </SettingsRow>
       )}
 
       {availability === "prompt" && (
-        <SettingsRow
-          label="Install as an app"
-          hint="Full height, in its own window, with no browser chrome."
-          textLabel
-        >
+        <SettingsRow label="Install as an app" textLabel>
           {() => (
             <Button
               size="sm"
@@ -130,18 +126,14 @@ export function InstallAppSection() {
             <>
               Tap <Share className="inline h-3.5 w-3.5 align-[-2px]" aria-hidden />{" "}
               <strong className="font-medium text-text">Share</strong>, then{" "}
-              <strong className="font-medium text-text">Add to Home Screen</strong>. You get a full
-              height terminal with no browser chrome.
+              <strong className="font-medium text-text">Add to Home Screen</strong>.
             </>
           }
         />
       )}
 
       {availability === "insecure" && (
-        <SettingsRow
-          label="Install as an app"
-          hint="Installing needs HTTPS. Open TmuxDE at its https:// address to install it."
-        />
+        <SettingsRow label="Install as an app" hint="Installing needs an https:// address." />
       )}
     </SettingsSection>
   );

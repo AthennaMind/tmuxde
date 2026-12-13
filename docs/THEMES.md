@@ -36,9 +36,9 @@ Typing "open settings" finds the **Settings** command, and "open theming setting
 
 Built in themes come first in the gallery, then yours with a **Yours** badge. A card with problems or failing contrast pairs carries a **Warnings** badge. **Customize** sits on the chosen built in card and **Edit** on your own cards. Both open the theme builder.
 
-Picking a theme whose pair counts, while the other scheme shows another theme, offers the pair: "tmuxde Dark pairs with tmuxde Light. Use tmuxde Light as your light theme too, so mode System shows them together." **Use tmuxde Light** sets it. **Not now** closes the note. See [Pairs](#pairs).
+Picking a theme whose pair counts, while the other scheme shows another theme, offers the pair: "tmuxde Dark pairs with tmuxde Light. Use tmuxde Light as your light theme too?" **Use tmuxde Light** sets it. **Not now** closes the note. See [Pairs](#pairs).
 
-While the builder holds unsaved work, the tab starts with "Unsaved changes to Ocean are waiting in the theme builder." **Open in builder** goes back to it. **Drop changes** drops it after a confirm.
+While the builder holds unsaved work, the tab starts with "Unsaved changes to Ocean." **Open in builder** goes back to it. **Drop changes** drops it after a confirm.
 
 Mode, the chosen themes, the terminal palette, UI scale, density, terminal font size, file and diff text size and reduce motion are kept per device.
 
@@ -46,10 +46,10 @@ Settings > General > Settings files also has a Themes row with Export, Import an
 
 ### Text
 
-Text has three sections: **Terminal text**, **Code text** and **Interface text**. Every row but **File and diff text size** follows the active theme until you pick a value. While it does, its hint starts with **From theme.** After a pick the hint starts with **Custom.**, and **Use theme** beside the control drops your pick. Sizes stay on this device. The other rows sync through the server.
+Text has three sections: **Terminal text**, **Code text** and **Interface text**. Every row but **File and diff text size** follows the active theme until you pick a value. While it does, its hint starts with a **From theme** marker. After a pick the marker reads **Custom**, and **Use theme** beside the control drops your pick. Sizes stay on this device. The other rows sync through the server.
 
 - **Font rows.** Terminal font, Code font and Interface font each have a button that opens the font picker, and a **Font list** field under it. The button shows the font in effect, with **From theme** beside it while the theme decides. The picker lists fonts uploaded here first, under **On this device**, then the bundled fonts under **Monospace** and **Sans serif**. Code and terminal rows list only the monospace bundled fonts. Search narrows the list. A plain name the list does not hold shows as **Use** and the name, under **By name**, after the matches. That is for a font installed on this device. A pick applies at once. Text typed in **Font list** applies on blur or Enter, and Escape drops it. An empty list follows the theme again. Each row draws in its own face once it scrolls into view, so opening the picker loads only the faces you see.
-- **Missing fonts.** The field hint names the fonts this device lacks: "Not on this device: Fira Sans. The next font in the list shows."
+- **Missing fonts.** The field hint names the fonts this device lacks: "Not on this device: Fira Sans." The next font in the list shows instead.
 - **Weights.** Weight rows offer the weights the font in effect draws: from the catalog, or from the files uploaded for it. A font the app does not know offers all nine, 100 to 900. The weight in use always shows, even when the font lacks it.
 - **Terminal font size** follows the theme's terminal size while you have not picked one. Larger and smaller text keys pick a size on this device. Ctrl+0, Cmd+0 on a Mac, and the palette's **Reset text size** go back to the theme's size, else the default. In a file or diff the same keys change **File and diff text size**, and Ctrl+0 sets it back to 100%.
 - **Code line height** shows **Auto** while neither you nor the theme set it. Each view then picks its own.
@@ -170,7 +170,7 @@ A saved theme whose pair counts opens with its pair, linked. **Make pair** in th
 
 On a linked pair:
 
-- Typography and Layout edits apply to both sides, as one undo step. Those panels say "Changes here apply to both the dark and the light theme."
+- Typography and Layout edits apply to both sides, as one undo step. Those panels say "Applies to both dark and light."
 - Colors, the palette and shadows stay per scheme.
 - A palette rename covers both sides that have the key. A palette delete changes only the side on screen.
 - Save writes both in one write. Export writes both in one file, see [Import and export](#import-and-export).
@@ -181,7 +181,7 @@ On a linked pair:
 
 **Rename** points every reference in the theme at the new name. **Delete** asks what the references show after it, when anything uses the key: **Keep the color they show now**, **Use** another key, or **Leave the references, inherit**.
 
-Saved themes based on this one, at any depth, follow a rename or a delete when you save, in the same write. The palette color editor names them: "Kid is based on this theme and uses it too. A rename or a delete changes that theme too when you save." A theme on the way that sets the key itself keeps its own uses. A rename is refused when such a theme, or one between, already has the new key: "Kid already has a $wave. Pick another name."
+Saved themes based on this one, at any depth, follow a rename or a delete when you save, in the same write. The palette color editor names them: "Kid uses it too. A rename or delete changes that theme on save." A theme on the way that sets the key itself keeps its own uses. A rename is refused when such a theme, or one between, already has the new key: "Kid already has a $wave. Pick another name."
 
 With **Leave the references, inherit**, those themes point at a key that is gone. Unless a theme above them has the key, they show "Unknown palette color" and the inherited value.
 

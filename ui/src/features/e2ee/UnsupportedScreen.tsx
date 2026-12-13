@@ -9,7 +9,6 @@ import { ShieldOff } from "lucide-react";
 export function UnsupportedScreen() {
   const titleId = useId();
   const insecure = typeof isSecureContext === "boolean" && !isSecureContext;
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
     <section
       aria-labelledby={titleId}
@@ -20,26 +19,13 @@ export function UnsupportedScreen() {
         {insecure ? "HTTPS or localhost required" : "Browser update required"}
       </h1>
       {insecure ? (
-        <div className="space-y-2 text-sm text-text-muted">
-          <p>
-            TmuxDE encrypts every message in this page before it leaves. Browsers allow that only on
-            secure pages.
-            {origin && (
-              <>
-                {" "}
-                <span className="font-mono break-all text-text">{origin}</span> is not one.
-              </>
-            )}
-          </p>
-          <p>
-            Open this server over HTTPS, or at{" "}
-            <span className="font-mono text-text">http://localhost</span> on the same machine.
-          </p>
-        </div>
+        <p className="text-sm text-text-muted">
+          Open this server over HTTPS, or at{" "}
+          <span className="font-mono text-text">http://localhost</span> on the same machine.
+        </p>
       ) : (
         <p className="text-sm text-text-muted">
-          This browser lacks X25519 in WebCrypto, which TmuxDE needs to encrypt. Use a current
-          Chrome, Edge or Firefox, or Safari 17 or later.
+          Use a current Chrome, Edge or Firefox, or Safari 17 or later.
         </p>
       )}
     </section>

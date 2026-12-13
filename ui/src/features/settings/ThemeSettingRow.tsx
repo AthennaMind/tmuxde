@@ -8,7 +8,7 @@ import { SETTINGS } from "./settingsSchema";
 import { DeviceHint, HintLead, SettingsRow, type RowIds } from "./SettingsRows";
 import { useThemeSettingSources } from "./useThemeSettingSources";
 
-/** "From theme." or "Custom." first, then the row's own hint. */
+/** A From theme or Custom marker first, then the row's own hint. */
 function SourceHint({
   source,
   children,
@@ -16,7 +16,13 @@ function SourceHint({
   source: ThemeSettingSource;
   children?: React.ReactNode;
 }) {
-  return <HintLead lead={source === "custom" ? "Custom." : "From theme."}>{children}</HintLead>;
+  return source === "custom" ? (
+    <HintLead lead="Custom" variant="soft">
+      {children}
+    </HintLead>
+  ) : (
+    <HintLead lead="From theme">{children}</HintLead>
+  );
 }
 
 /** Shown while the user's value wins. Drops it, so the theme's value applies. */

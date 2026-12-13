@@ -12,13 +12,7 @@ import {
   withMonacoRules,
 } from "@/features/theming/themeEditing";
 import { Button, IconButton, Select, Switch, TextInput, toast } from "@/shared/ui/kit";
-import {
-  ColorRoleRow,
-  PanelHeading,
-  PanelIssues,
-  panelHint,
-  type PanelProps,
-} from "./BuilderPanelFields";
+import { ColorRoleRow, PanelHeading, PanelIssues, type PanelProps } from "./BuilderPanelFields";
 import { otherScheme, pairCandidates } from "./builderSession";
 import { shownColor } from "./paletteEditing";
 import { panelIssues } from "./panelModel";
@@ -62,7 +56,6 @@ export function BuilderPanelAdvanced(props: PanelProps) {
           onValueChange={(id) => edit((current) => withExtends(current, id))}
           options={options}
         />
-        <p className={panelHint}>Everything this theme leaves unset comes from it.</p>
       </div>
       <PairWith scheme={scheme} themes={themes} shown={shown} />
       <div className="space-y-3 border-t border-line-subtle pt-3">
@@ -72,9 +65,6 @@ export function BuilderPanelAdvanced(props: PanelProps) {
           </label>
           <Switch id={switchId} checked={monaco} onCheckedChange={setMonaco} />
         </div>
-        <p className={panelHint}>
-          Editor colors by Monaco id and token rules. They apply after the colors made from tokens.
-        </p>
         {monaco && <MonacoColors {...props} />}
         {monaco && <MonacoRules {...props} />}
       </div>
@@ -114,16 +104,13 @@ function PairWith({ scheme, themes, shown }: Pick<PanelProps, "scheme" | "themes
           icon={Link2}
           onClick={() => {
             const made = useThemeBuilderStore.getState().makePair({ with: chosen });
-            if (made) toast.success("Paired. Save writes both themes.");
+            if (made) toast.success("Paired");
             else toast.error("Couldn't pair with that theme.");
           }}
         >
           Pair
         </Button>
       </div>
-      <p className={panelHint}>
-        Mode System then shows them together. The header&apos;s Make pair derives a new one instead.
-      </p>
     </div>
   );
 }
@@ -148,7 +135,6 @@ function MonacoColors({ theme, parent, compiled, issues, edit }: PanelProps) {
   return (
     <div className="space-y-2">
       <PanelHeading>Editor colors</PanelHeading>
-      <p className={panelHint}>Monaco color ids, such as editor.lineHighlightBackground.</p>
       {Object.entries(colors).map(([key, value]) => (
         <div key={key} className="flex items-start gap-1">
           <div className="min-w-0 flex-1">
@@ -238,10 +224,6 @@ function MonacoRules({ theme, compiled, issues, edit }: PanelProps) {
   return (
     <div className="space-y-2">
       <PanelHeading>Token rules</PanelHeading>
-      <p className={panelHint}>
-        Colors and styles for token scopes, such as comment or keyword. An empty token is the
-        default rule.
-      </p>
       {rules.map((rule, index) => (
         <fieldset key={index} className="space-y-2 rounded-panel border border-line p-3">
           <legend className="px-1 font-chrome text-ui-md font-medium text-text">

@@ -617,13 +617,12 @@ export async function readTerminalColorsFile(
   }
 }
 
-/** "Paper. Light colors, 2 of 22 set." and where the rest come from. */
+/** A line such as "Paper. Light colors, 2 of 22 set." */
 export function paletteSummary(palette: ImportedPalette): string {
   const count = Object.keys(palette.terminal).length;
   const total = THEME_TERMINAL_KEYS.length;
   const scheme = palette.scheme === "dark" ? "Dark" : "Light";
-  const rest = count < total ? " The rest come from the theme." : "";
-  return `${palette.name}. ${scheme} colors, ${count} of ${total} set.${rest}`;
+  return `${palette.name}. ${scheme} colors, ${count} of ${total} set.`;
 }
 
 // Themes from palettes.

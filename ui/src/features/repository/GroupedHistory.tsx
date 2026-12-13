@@ -48,9 +48,7 @@ export function GroupedHistory({
             : "Update tmuxde on this machine to discover nested repositories."}
         </Note>
       )}
-      {workspace.scanTruncated && (
-        <Note>Repository scan incomplete. Open a pane in a subfolder to see more.</Note>
-      )}
+      {workspace.scanTruncated && <Note>Repository scan incomplete.</Note>}
     </>
   );
 }

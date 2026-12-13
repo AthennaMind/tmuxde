@@ -35,13 +35,13 @@ describe("fonts section", () => {
       font(1, { family: "My Mono", weight: { min: 700, max: 700 }, style: "italic" }),
     ]);
     expect(html).toContain("Fonts on this device");
-    expect(html).toContain("not synced or sent to the server");
+    expect(html).toContain("Not synced or sent to the server.");
     expect(html).toContain("My Mono");
     expect(html).toContain("Bold 700, italic. TTF, 1.5 KB. Added");
     expect(html).toContain('aria-label="Rename My Mono"');
     expect(html).toContain('aria-label="Remove My Mono"');
     expect(html).toContain("1 of 20 used.");
-    expect(html).toContain("WOFF2, TTF or OTF files, up to 10 MB each.");
+    expect(html).toContain("WOFF2, TTF or OTF, up to 10 MB each.");
     // The sample draws this face: its family, weight and style.
     expect(html).toMatch(
       /font-family:&quot;My Mono&quot;, &quot;Symbols Nerd Font Mono&quot;, monospace;font-weight:700;font-style:italic/,
@@ -122,7 +122,9 @@ describe("font picker", () => {
     expect(html).toContain('value="&quot;Fira Code&quot;, monospace"');
   });
 
-  it("hints at the typed list in the font list field", () => {
-    expect(picker()).toContain("Names in order, separated by commas.");
+  it("leaves the font list field without a hint while nothing is missing", () => {
+    const html = picker({ value: '"Fira Code", monospace' });
+    expect(html).not.toMatch(/id="[^"]*-hint"/);
+    expect(html).not.toContain("aria-describedby");
   });
 });
